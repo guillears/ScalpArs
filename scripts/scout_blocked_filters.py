@@ -904,6 +904,38 @@ def run(now_ms=None, dec_paths=None, ord_paths=None, state_path=STATE, store_pat
 EXEC_DL = 660
 
 
+def exec_tight_band_lines(X):
+    """🚦🔒 (DECISION_LOG 667) the 1.0 → 0.95 cap's REVERT read (alert only): FRENZY-family DISLOC / CATCHUP_MOVED refusals whose move against the trade is in
+    (0.95, 1.0] at the ORDER stage — every filter already passed, so exactly what the tighter cap refuses on top of the old one — priced as if opened.
+    First 5 by time (a still-PENDING earlier one holds the read): avg > 0 → REVERT alert (back to 1.0), else KEEP. SCAN-stage rows (judged before the
+    bearish-day block, the armed filters, the depth and funding guards) are counted, never decided. Blind spots: a row shadowed by an earlier refusal
+    of the same pair is hidden; FRENZY_WIDE is not in FRENZY (sleeve off); ≈ 1 such setup in 2 years of backtest → read by hand at each batch review."""
+    L = ["", f"**🔒 Price cap 1.0 → 0.95 revert read (DL {CAP_DL}):** "]
+    z, nscan = [], 0
+    if X is not None and len(X):
+        mv = [_f((sn or {}).get("exec_move_pct")) for sn in X.snap]
+        adv = [(None if m is None else (-m if str(d).upper() == "SHORT" else m)) for m, d in zip(mv, X.direction)]
+        keep = [a is not None and CAP_NEW_PCT < a <= CAP_OLD_PCT for a in adv]
+        z = X[keep & X.sleeve.isin(FRENZY).values & X.lines.astype(str).str.contains("DISLOC|CATCHUP_MOVED").values & (X.status != "SHADOWED").values].sort_values("t_ms")
+        order = [(sn or {}).get("exec_stage") == "order" for sn in z.snap]
+        nscan, z = len(z) - sum(order), z[order]
+    sc = f" (+ {nscan} scan-stage, not counted)" if nscan else ""
+    if not len(z):
+        return [L[0], L[1] + f"0 order-stage refusals{sc} in ({CAP_NEW_PCT}, {CAP_OLD_PCT}] % yet. Gate: first {CAP_MIN_N} priced, avg > 0 → REVERT alert (operator sets 1.0; never automatic)."]
+    ne = int((z.status == "NOT_EVALUABLE").sum())
+    z = z[z.status != "NOT_EVALUABLE"]
+    pend = z[z.status != "PRICED"]
+    g = z[(z.status == "PRICED") & ((z.t_ms < pend.t_ms.min()) if len(pend) else True)]
+    P = g.head(CAP_MIN_N)
+    txt = f"{len(g)} priced (WR {(g.pct > 0).mean():.0%} · avg {g.pct.mean():+.3f} %), {len(pend)} pending. " if len(g) else f"0 priced, {len(pend)} pending. "
+    txt = txt[:-2] + f", {ne} not evaluable{sc}. "
+    if len(P) >= CAP_MIN_N:
+        txt += f"First {CAP_MIN_N} avg {P.pct.mean():+.3f} % → " + ("🔴 **REVERT alert** (set frenzy_max_entry_dislocation_pct back to 1.0 — operator)." if P.pct.mean() > 0 else "🟢 KEEP 0.95.")
+    else:
+        txt += f"⚪ COLLECTING ({len(P)}/{CAP_MIN_N})."
+    return [L[0], L[1] + txt]
+
+
 def exec_move_side(direction, move_pct):
     """🚦 (660) the live price vs the decision price, read from the trade's side: CHEAPER (a long met a lower price / a short a higher one —
     the move went the trade's way before the order) · DEARER (against it) · "–" (no move read: LATE rows, unreadable)."""
@@ -914,6 +946,8 @@ def exec_move_side(direction, move_pct):
 
 
 ADMIT_MIN_N, ADMIT_MIN_DAYS = 10, 5
+ADMIT_CUT_PCT = 1.0                                        # 🔒 (660) frozen: a fill "admitted" by the one-sided guard = book > 1.0 % better than the decision
+CAP_DL, CAP_OLD_PCT, CAP_NEW_PCT, CAP_MIN_N = 667, 1.0, 0.95, 5   # 🔒 (667) frozen: the band the tighter cap refuses on top of the old one
 
 
 def exec_admitted_lines(K, since_ms, max_pct=None):
@@ -922,7 +956,7 @@ def exec_admitted_lines(K, since_ms, max_pct=None):
     same sleeves' other kept fills in the window, same pricer. First 10 on ≥ 5 days: avg < 0 AND below the others → REVERT alert (back to
     two-sided). Blind spot: a scan-stage admit (live vs the signal close in _frenzy_open) carries no stamp — not counted here."""
     if max_pct is None:
-        max_pct = float(th().get("frenzy_max_entry_dislocation_pct", 1.0) or 0)
+        max_pct = ADMIT_CUT_PCT if float(th().get("frenzy_max_entry_dislocation_pct", ADMIT_CUT_PCT) or 0) > 0 else 0.0   # 🔒 (667) FROZEN at DL 660's 1.0: the cap moving to 0.95 must not move this read's threshold
     L = ["", f"**🔒 One-sided guard revert read (DL {EXEC_DL}):** "]
     if K is None or not len(K) or max_pct <= 0:
         return [L[0], L[1] + ("guard off — nothing to read." if max_pct <= 0 else "0 kept fills yet.")]
@@ -950,7 +984,7 @@ def exec_section(dec_paths, K, now_ms, fetch=True, store_path=STORE, since_ms=No
     it had opened — same pricer, same ruler (row price = the price the order would have met, + 8 s, 0.10 % slip, taker) — per sleeve ×
     line × side of the move, beside the sleeve's kept fills. Its own shadow episodes (never shadows a filter refusal). Sleeves the pricer has
     no exit for (EXH / DIST / FLATBASE / SURGE / BULLRUN_LONG) are counted, not priced."""
-    L = ["", f"### 🚦 Execution refusals — price moved / too late / catch-up moved, priced on today's exit (DECISION_LOG {EXEC_DL}, observe only, no gate)", ""]
+    L = ["", f"### 🚦 Execution refusals — price moved / too late / catch-up moved, priced on today's exit (DECISION_LOG {EXEC_DL}; alert-only revert reads: one-sided guard · cap 0.95 DL {CAP_DL})", ""]
     if since_ms is None:
         since_ms = _GK.dl_deploy_ms(EXEC_DL, lag_min=10, label="execution refusals (blocked-trade pricer)")
     if since_ms is None:
@@ -985,6 +1019,7 @@ def exec_section(dec_paths, K, now_ms, fetch=True, store_path=STORE, since_ms=No
                      f"{mark} {P.pct.mean():+.3f} | {P.pct.sum():+.2f} | {tp} / {stp} / {len(P) - tp - stp} | {kept} |")
         else:
             L.append(f"| {sl} · {ln.replace(EXEC_PREFIX, '')} · {sd} | {len(g)} | 0 | – | – | ⚪ – | – | – | {kept} |")
+    L += exec_tight_band_lines(X)
     L += exec_admitted_lines(K, since_ms)
     L += ["", "Read: since DL 660 the price guard is ONE-SIDED — a CHEAPER price no longer refuses, so a CHEAPER row here means the guard "
           "misfired (check the engine); the cheaper entries it now lets through are REAL fills, read in the revert line above. DEARER and LATE are the guard doing its job if they lose. A LATE row is priced from the decision "

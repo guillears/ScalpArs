@@ -47,6 +47,8 @@ Not re-checked (DL 660, 2026-11-28, a RELAXATION — it admits more, never refus
 counted as taken: a small under-count of taken rows, not a wrong taken row.
 Not re-checked (DL 662 / 663): `funding_guard_exempt_frenzy_long` ran True only from 2026-11-28 12:57 UTC to the DL 663 deploy (0 fills
 through 22:35 UTC); a FRENZY-long fill opened in that window inside the guard's 15 min would be refused today.
+Not re-checked (DL 667, 2026-11-29, a TIGHTENING): frenzy_max_entry_dislocation_pct 1.0 → 0.95 — the rows carry no drift stamp; a WILLY / HT row
+TAKEN before the deploy whose price ran 0.95–1.0 % against it stays counted as taken (known: TAGUSDT HT 2026-11-29 10:55, drift 0.979).
 Not re-checked, by design: DL 629 (commit 2026-11-23 01:39 UTC, WILLY turnover-unreadable TIMING bug fix — a routing delay, not a filter; refused
 setups were re-judged on a later red bar and journaled as such). Pure except `fetch_bars_1m` (Binance, through the shared limiter).
 """

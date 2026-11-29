@@ -929,7 +929,7 @@
     "frenzy_catchup_max_bars": 6,
     "frenzy_wide_above_share_min": 0.0,
     "frenzy_wide_hold_green_streak": 12.0,
-    "frenzy_max_entry_dislocation_pct": 1.0,
+    "frenzy_max_entry_dislocation_pct": 0.95,
     "frenzy_pair_blacklist": "BTCUSDT,ETHUSDT",
     "recovery_hold_enabled": true,
     "recovery_hold_rsi_min": 60.0,

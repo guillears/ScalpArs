@@ -183,3 +183,53 @@ def test_bullrun_fallback_leg_one_sided_placement_unchanged():
     # both BULLRUN_DISLOC refusals now write an EXEC_ row
     assert src.count('self._exec_refusal(_wh_es, direction, pair, "DISLOC", (result.get(\'price\') or current_price), live_px=result.get(\'live_px\')') == 2
     assert src.count("'leg': 'placement'") == 2 and src.count("'leg': 'fallback'") == 2
+
+
+def _band(rows, st="order"):
+    """rows = (pct or None = pending, move, lines, sleeve, direction)"""
+    return pd.DataFrame([dict(sleeve=sl, direction=d, lines=ln, t_ms=SINCE + i * 3_600_000, pct=p, status="PRICED" if p is not None else "PENDING",
+                              snap={"exec_move_pct": mv, "exec_stage": st}) for i, (p, mv, ln, sl, d) in enumerate(rows)])
+
+
+def test_cap_095_revert_read_band_and_verdicts():
+    H, D = "FRENZY_WILLY_HT", "EXEC_DISLOC"
+    out = lambda X: " ".join(S.exec_tight_band_lines(X))
+    assert "0 order-stage refusals in (0.95, 1.0]" in out(None) and "0 order-stage refusals" in out(_band([(6.0, 1.2, D, H, "LONG")]))   # above the old cap: refused before too
+    X = _band([(6.0, 0.96, D, H, "LONG")] * 3 + [(-4.1, 1.0, D, H, "LONG")] * 2)
+    assert "REVERT alert" in out(X)                                    # 5 read, avg > 0, 1.0 itself is inside the band
+    assert "KEEP 0.95" in out(_band([(-4.1, 0.97, D, H, "LONG")] * 5))
+    assert "COLLECTING (4/5)" in out(_band([(6.0, 0.97, D, H, "LONG")] * 4))
+    assert "0 order-stage refusals" in out(_band([(6.0, 0.95, D, H, "LONG")] * 5))  # exactly the new cap = allowed
+    assert "0 order-stage refusals" in out(_band([(6.0, -0.97, D, H, "LONG")] * 5))  # a better price
+    assert "0 order-stage refusals" in out(_band([(6.0, 0.97, "EXEC_LATE", H, "LONG")] * 5 + [(6.0, 0.97, D, "SURGE_LONG", "LONG")] * 5))
+    sc = out(_band([(6.0, 0.97, D, H, "LONG")] * 5, st="scan"))         # scan stage = before the other filters: counted, never decided
+    assert "+ 5 scan-stage" in sc and "REVERT alert" not in sc.replace("avg > 0 → REVERT alert", "")
+    assert "KEEP 0.95" in out(_band([(-4.1, -0.97, "EXEC_CATCHUP_MOVED", H, "SHORT")] * 5))   # a short: a lower price is against it
+    X = _band([(6.0, 0.97, D, H, "LONG")] * 6); X.loc[0, "status"] = "SHADOWED"; X.loc[1, "status"] = "NOT_EVALUABLE"
+    assert "COLLECTING (4/5)" in out(X) and "1 not evaluable" in out(X)
+    # an earlier pending row holds the read: only the priced ones before it count
+    assert "COLLECTING (2/5)" in out(_band([(6.0, 0.97, D, H, "LONG")] * 2 + [(None, 0.97, D, H, "LONG")] + [(6.0, 0.97, D, H, "LONG")] * 5))
+
+
+def test_cap_095_setting_and_660_threshold_frozen():
+    import json
+    from pathlib import Path
+    import config
+    assert config.SignalThresholds().frenzy_max_entry_dislocation_pct == 0.95
+    cfg = json.loads((Path(__file__).resolve().parents[1] / "trading_config.json").read_text())
+    vals = [v for v in _walk_key(cfg, "frenzy_max_entry_dislocation_pct")]
+    assert vals == [0.95]
+    assert S.ADMIT_CUT_PCT == 1.0   # DL 660's revert threshold does not follow the cap
+    K = _kept([("FRENZY_WILLY_HT", 6.0, -0.97)] * 3)
+    assert "0 cheaper-admitted" in " ".join(S.exec_admitted_lines(K, SINCE))
+
+
+def _walk_key(o, k):
+    if isinstance(o, dict):
+        for a, b in o.items():
+            if a == k:
+                yield b
+            yield from _walk_key(b, k)
+    elif isinstance(o, list):
+        for b in o:
+            yield from _walk_key(b, k)

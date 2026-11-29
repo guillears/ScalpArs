@@ -1438,7 +1438,8 @@ class SignalThresholds(BaseModel):
     #   multiplies the $ of LONG / WIDE's negative year edge (−0.130 / −0.149 %/fill at +1.5/−3) by 5× / 10× vs 2× / 1×. LONG / WIDE stay ON
     #   (an open LONG still blocks bad LITE entries on the same coin). 🔒 REVERT (per sleeve) LONG / WIDE → 0.1 / 0.05 (2× / 1×), LITE → 0.4
     #   (8×): the first 20 fills of that sleeve at 10× average < 0, OR any UTC day whose FRENZY (LONG + WIDE + LITE) fills lose > 25 % of the book.
-    frenzy_max_entry_dislocation_pct: float = 1.0  # skip the fill when the live price is > this % WORSE than the decision price (LONG above / SHORT below; a better price never refuses — DL 660)
+    frenzy_max_entry_dislocation_pct: float = 0.95  # skip the fill when the live price is > this % WORSE than the decision price (LONG above / SHORT below; a better price never refuses — DL 660)
+    #   1.0 → 0.95 (DL 667, operator DECLARED choice, below the bar; whole FRENZY family): real HT on today's filters 25 → 24 (TAG 11-29 only), backtest 252 → 251 (1 loser); 0.95–1.0 vs 1.0–1.5 "same bag" but the dose is flat (luck p 0.78). 🔒 first 5 priced refusals in (0.95, 1.0] avg > 0 → back to 1.0 (scout_blocked_filters § 🚦)
     frenzy_pair_blacklist: str = "BTCUSDT,ETHUSDT"
     # 🔥🌐 Oct-3 FRENZY-WIDE (operator; DECISION_LOG 193): the FRENZY first candle FRENZY itself refuses ONLY for its ATR cap or a green
     # signal candle (everything else identical: flag, hour above the average, volume ≥ frenzy_state_vol_mult, ≥ min hours, 24 h volume,

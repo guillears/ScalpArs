@@ -653,7 +653,7 @@ def test_exit_and_protection_sites_wired():
 
 FIELDS = {"flatbase_confirm_hours": 24.0, "flatbase_max_open": 0, "flatbase_shares_bot_slots": True, "flatbase_short_enabled": True, "flatbase_flat_max": 0.444, "flatbase_min_vol_usd": 20e6, "flatbase_turnover_min": 1.0,
           "flatbase_tp_pct": 5.0, "flatbase_stop_pct": 10.0, "flatbase_max_hold_hours": 72.0, "flatbase_min_hours_after_spike": 4.0,
-          "flatbase_max_hours_after_spike": 96.0, "flatbase_invest_mult": 0.5, "flatbase_lev_mult": 0.25, "resting_tp_flatbase_enabled": True, "flatbase_min_dist_above_base_pct": None}   # 0.5: DL 577 (was 0.4 DL 528 C5) · lev 0.25 = 5×: DL 544 (DL 533 8× reverted early)
+          "flatbase_max_hours_after_spike": 96.0, "flatbase_invest_mult": 0.2, "flatbase_lev_mult": 0.25, "resting_tp_flatbase_enabled": True, "flatbase_min_dist_above_base_pct": None}   # 0.2: DL 668 (was 0.5 DL 577) · lev 0.25 = 5×: DL 544 (DL 533 8× reverted early)
 
 
 def test_config_defaults_json_ui_and_exports():
@@ -665,7 +665,7 @@ def test_config_defaults_json_ui_and_exports():
             assert mf[k].default == 0.0 and cfg[k] == 2.09, k
             continue
         assert mf[k].default == v and cfg[k] == v, k
-    assert cfg["flatbase_invest_mult"] == 0.5 and cfg["momentum_long_invest_mult"] == 1.0   # DL 528 C5: Flatbase has its own size (no longer the momentum-long one)
+    assert cfg["flatbase_invest_mult"] == 0.2 and cfg["momentum_long_invest_mult"] == 1.0   # DL 528 C5: Flatbase has its own size (no longer the momentum-long one)
     src = open(os.path.join(ROOT, "config.py"), encoding="utf-8").read()
     assert "DECISION_LOG 348" in src and "DISCIPLINE OVERRIDE" in src
     html = open(os.path.join(ROOT, "templates", "index.html"), encoding="utf-8").read()

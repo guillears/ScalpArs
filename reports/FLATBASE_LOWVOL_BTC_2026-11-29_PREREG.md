@@ -1,0 +1,8 @@
+# FLATBASE: "low market volume + weak BTC" — theory and backtest, frozen BEFORE the backtest is read (2026-11-29)
+Cell (from the 27 real fills, never re-fit): market volume ratio ≤ 0.7958 AND BTC ≥ 1.47 % below its 24 h high (btc_off24h ≤ −1.47). Real 7 · 14 % · −8.18 vs 20 · 100 %.
+**Theory for the block:** weak BTC = shorts already crowded on alts; thin market = little money to fade the pump, so one buyer squeezes it (the 11-26 cluster). Predicts: the cell loses, worse with lower volume and deeper BTC.
+**Theory against:** Flatbase needs NO new buyers — a thin market is exactly where a one-off pump dies, and weak BTC is a tailwind for shorts. Predicts: the cell is as good or better.
+So theory is two-sided and weak on sign; the backtest decides sign and stability (it refutes, never proves).
+Data: 545 backtest Flatbase trades (today's stack + exit, reports/FLATBASE_NOPROGRESS_STOP_2026-11-27_data/base.csv, src BT). Volume ratio rebuilt from local 5m klines as the engine does (top-50 by 24 h quote volume, Σ EWM5 base volume ÷ Σ 48-bar mean, closed bars ≤ entry), BTC from 5m. Parity on the real master fills' stamps first; < 2 / 3 on the same side of the cut → the volume half is NOT testable.
+Reads: cell vs rest; each half alone; 3×3 tercile grid; neighbours (cut 0.7 / 0.9 × −1 / −2); half-year and DESIGN (< 2025-07) / HOLDOUT; day-clustered bootstrap P(mean < 0) of the cell; month-stratified shuffle of "best of the grid". Breakeven 67.7 %.
+Supports an observe line only if the frozen cell is below breakeven with P ≥ 0.80 AND ≥ 2/3 of half-years agree AND the neighbours agree; otherwise refuted.

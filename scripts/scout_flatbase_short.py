@@ -765,7 +765,7 @@ FB_SLOT_MARGIN_REF = 456.0                   # ≈ one equal-split slot at ≈ $
 def resize_lines(real, inv_now=None):
     """🔒 the frozen FLATBASE re-size ladder → printed lines (operator decides; nothing automatic). → STEP-UP candidate when flatbase_gate on
     the current run at this size says STEP_UP; STEP-DOWN candidate (rungs above 0.2) when it says OFF or REVIEW. Every step up also needs the
-    operator to re-decide flatbase_max_open (an optional own cap on top of the shared bot slots since DL 515; 0 = none). Above 0.2 the ladder line — not the
+    operator to re-decide flatbase_max_open (an optional own cap on top of the shared bot slots since DL 515; 0 = none). Above 0.2 AND at 0.2 since DL 668 the ladder line — not the
     sleeve gate line above it (all fills, frozen first-30 sample) — is the size verdict. Off the ladder → no step verdict. Never raises."""
     try:
         cap = 0

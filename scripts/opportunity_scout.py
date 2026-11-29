@@ -1596,6 +1596,14 @@ def run():
     except Exception as _tpr_e:
         log(f"DL 636 TP_RUNNER lines failed: {_tpr_e}")
         _rg_sec += ["## 🏃👁 DL 636 TP_RUNNER", "", f"Unavailable this run ({str(_tpr_e)[:120]}).", ""]
+    try:                                               # 🔁🎤 (DECISION_LOG 668) HT_ENCORE observe line — a possible new sleeve that re-buys the coin after HT's +6
+        _sd = os.path.dirname(os.path.abspath(__file__))
+        _sd in sys.path or sys.path.insert(0, _sd)
+        import scout_ht_encore_668 as _hte
+        _rg_sec += _hte.report(now_ms=now_ms)
+    except Exception as _hte_e:
+        log(f"DL 668 HT_ENCORE line failed: {_hte_e}")
+        _rg_sec += ["## 🔁🎤 DL 668 HT_ENCORE", "", f"Unavailable this run ({str(_hte_e)[:120]}).", ""]
     try:                                               # 🧯 Nov-18 EXH_SSC_OIVOL shadow revert gate (DECISION_LOG 582; blocked signals priced with the live exit)
         if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

@@ -149,6 +149,11 @@ EXIT["scout_tp_runner_636.py"] = dict(dl="636 · 647", sleeves="FRENZY_WILLY_HT 
     "frenzy_willy_ht_max_hold_minutes": 1440.0, "frenzy_willy_stop_pct": 4.0,
     "exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,
     "exhaustion_max_hold_hours": 24.0})
+# 🔁🎤 (668) HT_ENCORE re-buys after HT's +6 touch (real fills AND refused setups walked on +6 / −4 / 24 h) → a change of HT's TP, stop or hold makes the line
+# follow a touch the sleeve no longer takes → ⚠ STALE (re-base or retire the same day).
+EXIT["scout_ht_encore_668.py"] = dict(dl="668", sleeves="FRENZY_WILLY_HT (+6 touches)", walks={
+    "frenzy_willy_ht_tp_pct": 6.0, "frenzy_willy_ht_high_target_enabled": False, "frenzy_willy_ht_late_tp_enabled": False,
+    "frenzy_willy_ht_max_hold_minutes": 1440.0, "frenzy_willy_stop_pct": 4.0})
 PROXY = {"scout_bearrun_v2.py": "359", "scout_bearrun_r24.py": "369",
          "scout_g51_band1_watch.py": "463"}   # 👁 (463) refused band-① signals on the audit's +0.40 / −0.70 ruler, never the live exit
 BOOKED = {   # booked P&L — `era` = drops fills by WILLY exit era (registered on the old +1.25 exit)

@@ -16986,7 +16986,7 @@ class TradingEngine:
         # (FUNDING_GUARD). Live INIT 11-16 13:58: a FAN flip opened 96 s before an HOURLY −0.183 % payment ($33.46). Unreadable rate / time → no
         # block (fail-open). Runs BEFORE the FRENZY / SURGE / FLATBASE book read (565 review: no extra lag between that book and the order). services/funding_guard.py · Binance premiumIndex (lastFundingRate + nextFundingTime), cached ≤ 60 s per pair.
         _fg_th = config.trading_config.thresholds
-        _fg_exempt = bool(_frenzy and direction == "LONG" and getattr(_fg_th, 'funding_guard_exempt_frenzy_long', False) is True)   # 🔓 (662) FRENZY longs: cost-only guard, a +2 % trade is never skipped for a ≈ 0.1 % payment
+        _fg_exempt = bool(_frenzy and direction == "LONG" and getattr(_fg_th, 'funding_guard_exempt_frenzy_long', False) is True)   # 🔓 (662 / 663) FRENZY longs skip the guard only when the switch is exactly True
         if bool(getattr(_fg_th, 'funding_guard_enabled', False)) and not _fg_exempt:
             _fg_rate = _fg_next = None
             try:

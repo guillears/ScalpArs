@@ -2014,11 +2014,10 @@ class SignalThresholds(BaseModel):
     funding_guard_enabled: bool = False
     funding_guard_rate_min_pct: float = 0.05
     funding_guard_minutes: float = 15.0
-    # 🔓 (DECISION_LOG 662, operator "yes do it" after the theory audit reports/HT_FILTER_THEORY_AUDIT_2026-11-28.md): FRENZY LONG sleeves
-    # (FRENZY_LONG / WIDE / LITE / RETRY / WILLY / WILLY_HT) are EXEMPT from the funding guard. The guard's only theory is cost: one payment
-    # ≈ 0.05–0.11 % vs a skipped trade worth ≈ +2 % on real HT fills (+6 at TP); high positive funding (crowded longs) carried no warning —
-    # those HT setups won (backtest 83 · 51 % · +1.00 %). The trade still PAYS the funding when it is charged. Shorts / flips keep the guard
-    # (built for the INIT hourly-funding FAN flip). False = the old behaviour (every sleeve guarded).
+    # 🔓 (DECISION_LOG 662 → OFF since DL 663) True = FRENZY LONG sleeves (LONG / WIDE / LITE / RETRY / WILLY / WILLY_HT) skip the funding
+    # guard. A close call, operator's choice: HT fills that pass today's filters 37 · +1.96 % (in-sample: some filters were chosen on them)
+    # vs the 2-year backtest 260 · −0.02 %, against a ≈ 0.05–0.11 % payment; the 6 HT setups the guard refused (5 backtest stops, 1 real TP)
+    # carry no weight (N = 6; the wider next-funding ≥ 0.05 % backtest cohort is 83 · +1.00 %). With the guard on, refusals are still priced (FUNDING_GUARD blocked rows) — re-open on those. False = every sleeve guarded.
     funding_guard_exempt_frenzy_long: bool = False
     # ⏪ Oct-6 FRENZY CATCH-UP (operator-approved build): FRENZY_LONG / FRENZY_WIDE get ONE chance per setup — the 5m bar it turns ON. When that
     # bar closed while no pass judged (bot paused, restarting after a deploy, an outage) the pair showed "ON (entry bar passed)" forever. Live case:

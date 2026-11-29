@@ -1,4 +1,4 @@
-"""🔓 (DECISION_LOG 662) FRENZY long sleeves exempt from the funding guard (cost-only guard: one payment ≈ 0.1 % vs a ≈ +2 % trade) — config
+"""🔓 (DECISION_LOG 662) FRENZY long sleeves exempt from the funding guard — switch OFF since DL 663 — config
 default + JSON value + engine wiring + UI (D11) + export line."""
 import json
 import os
@@ -17,7 +17,7 @@ def test_config_default_and_json():
     assert fld and fld[0].model_fields["funding_guard_exempt_frenzy_long"].default is False          # code default = the old behaviour
     tc = json.loads(_src("trading_config.json"))
     th = tc.get("thresholds", tc)
-    assert th["funding_guard_exempt_frenzy_long"] is True and th["funding_guard_enabled"] is True
+    assert th["funding_guard_exempt_frenzy_long"] is False and th["funding_guard_enabled"] is True
 
 
 def test_engine_exempts_only_frenzy_longs():

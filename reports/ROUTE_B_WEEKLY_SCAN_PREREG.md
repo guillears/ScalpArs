@@ -729,3 +729,7 @@ entries that used to be refused now open. That is a bot change, not a scan chang
 **FRENZY longs exempt from the funding guard** (`funding_guard_exempt_frenzy_long`). Like the one-sided price check (Addendum 11) this is
 a bot RELAXATION, not a scan change: WILLY_HT setups the funding guard used to refuse now open and enter as OPENED. Rows refused by it
 before the deploy stay as recorded (today_stack.py states it; one such HT row, IDOL 11-21). No test, cut or gate of this file moves.
+
+### Addendum 13 — 2026-11-29 (DECISION_LOG 663, written before any DESIGN read; nothing above is changed)
+**The funding-guard exemption of Addendum 12 is switched off again** — the guard applies to every sleeve as before DL 662. It ran only
+between the DL 662 and DL 663 deploys. No test, cut or gate of this file moves.

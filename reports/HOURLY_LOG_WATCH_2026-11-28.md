@@ -77,7 +77,7 @@
 - The helper did not match FLATBASE "SKIPPED" lines, so "FLATBASE: nothing" in check 1 (and silence later) was unproven.
 - Check 4 "PARTI too small for FRENZY", check 6 "qualified on volume … by design", check 8 "low volume": inferred. WILLY later judged PARTI and WCT as flagged; the late-join cause is not known.
 - WILLY_HT refusals since the last fill: NEAR_HIGH is 4 (5 with MMT), not 6; with BURST 1 that is 5 before today, not "about 7". DL 660 carries the wrong 6. "≈ 15" FAILED_SPIKE is right (15, + MMT jointly).
-- Funding exemption rested on "≈ +2 % per trade" (37 re-walked fills that pass today's filters, in-sample). The 2-year backtest reads −0.02 %, where the trade is not worth the ≈ 0.1 % payment. (An earlier version of this line also used 62 fills · +0.35 %, which include fills today's filters refuse — not comparable, withdrawn.)
+- Funding exemption rested on "≈ +2 % per trade" (37 re-walked fills, 19 of which FAILED_SPIKE refuses; the fills that pass today's filters are 21 · +3.67, in-sample — DL 664). The 2-year backtest reads −0.02 %, where the trade is not worth the ≈ 0.1 % payment. (An earlier version of this line also used 62 fills · +0.35 %, which include fills today's filters refuse — not comparable, withdrawn.)
 - Price-check study: the 6 cheaper aborts include 1 plain WILLY with an estimated target, and 8 of 13 moves sit near the rebuild error; DL 660 says "fails the bar", shipped as an override.
 
 ### To decide

@@ -1,0 +1,44 @@
+re-priced 102 of 102 | outcomes moved > 1 pt 7 | burst label changed 0 | audit-dip < 1.4 changed 12
+entry vs booked fill price, median |error| %:  0.26
+booked pnl (old exits, context only) same sign as re-walk: 47 of 62
+rows 102 fills 62 refusals 40 | stamps: vs_vwap 62 spike high 62 | spike high in the FIRST copy (the audit's loader) 62 of 62
+dip: own stamp vs the audit's dip — flag changes 3 of 62 | |diff| median 0.24
+fill-price dip vs the engine decision dip stamp: N 8 median |diff| 0.23 max 0.76 | flag differs on 0
+audit's 'kept' fills (FS empty, its dip): 42 · 64% · +2.44 of which FAILED_SPIKE refuses: 20 · 50% · +0.98
+fills passing all three, own stamps: 21 · 76% · +3.67
+burst unread on fills: 0 | burst values {'rest': 48, 'zone': 14}
+
+## NEAR_HIGH — setups the other two filters pass
+ALL real (fills + priced refusals): blocked 8 · 38% · -0.31 (7 days, LOO -1.21..+0.23, P(mean<0) 0.58, top pair 20% of loss) vs kept 24 · 71% · +3.12 | gap -3.43 CI -7.01..-0.12 | 1-sided trade shuffle p 0.049 (ignores day clustering)
+   WORKED 75% vs 83% · best move in trade (median) +2.8 vs +6.6 · +30 min -0.2 vs +1.3
+fills only: blocked 4 · 25% · -1.57 (4 days) vs kept 21 · 76% · +3.67 | too few to test
+   B25 | blocked 0 | kept 8 · 88% · +4.92
+   B26 | blocked 2 · 50% · +0.95 | kept 3 · 100% · +6.03
+   B27 | blocked 1 · 0% · -4.10 | kept 0
+   current | blocked 1 · 0% · -4.10 | kept 10 · 60% · +1.95
+   live refusals | blocked 4 · 50% · +0.95 | kept 3 · 33% · -0.74
+   live refusals only: 4 · 50% · +0.95
+   ignoring the other filters: blocked 11 · 27% · -1.34 | rest 91 · 42% · +0.20
+
+## BURST — setups the other two filters pass
+ALL real (fills + priced refusals): blocked 4 · 25% · -1.57 (4 days) vs kept 24 · 71% · +3.12 | too few to test
+fills only: blocked 3 · 0% · -4.10 (3 days) vs kept 21 · 76% · +3.67 | too few to test
+   B25 | blocked 0 | kept 8 · 88% · +4.92
+   B26 | blocked 1 · 0% · -4.10 | kept 3 · 100% · +6.03
+   current | blocked 2 · 0% · -4.10 | kept 10 · 60% · +1.95
+   live refusals | blocked 1 · 100% · +6.00 | kept 3 · 33% · -0.74
+   live refusals only: 1 · 100% · +6.00
+   ignoring the other filters: blocked 27 · 26% · -1.41 | rest 75 · 45% · +0.56
+
+## sensitivity — fills passing all three under each dip reading
+   engine stamp, else fill price 21 · 76% · +3.67
+   fill price 21 · 76% · +3.67
+   audit (1m open, its H) 22 · 77% · +3.77
+
+## all eight cells (FS NH BU):
+   (False, False, False) 24 · 71% · +3.12
+   (False, False, True) 4 · 25% · -1.57
+   (False, True, False) 8 · 38% · -0.31
+   (True, False, False) 40 · 35% · -0.46
+   (True, False, True) 23 · 26% · -1.39
+   (True, True, False) 3 · 0% · -4.10

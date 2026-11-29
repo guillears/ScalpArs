@@ -2015,9 +2015,9 @@ class SignalThresholds(BaseModel):
     funding_guard_rate_min_pct: float = 0.05
     funding_guard_minutes: float = 15.0
     # 🔓 (DECISION_LOG 662 → OFF since DL 663) True = FRENZY LONG sleeves (LONG / WIDE / LITE / RETRY / WILLY / WILLY_HT) skip the funding
-    # guard. A close call, operator's choice: HT fills that pass today's filters 37 · +1.96 % (in-sample: some filters were chosen on them)
-    # vs the 2-year backtest 260 · −0.02 %, against a ≈ 0.05–0.11 % payment; the 6 HT setups the guard refused (5 backtest stops, 1 real TP)
-    # carry no weight (N = 6; the wider next-funding ≥ 0.05 % backtest cohort is 83 · +1.00 %). With the guard on, refusals are still priced (FUNDING_GUARD blocked rows) — re-open on those. False = every sleeve guarded.
+    # guard. A close call, operator's choice: HT fills that pass today's filters 21 · +3.67 % (DL 664; in-sample: the
+    # filters and the +6 exit were chosen on them) vs the 2-year backtest 260 · −0.02 %, against a ≈ 0.05–0.11 % payment; the 6 HT setups the guard refused (5 backtest stops, 1 real TP)
+    # carry no weight (N = 6; the wider next-funding ≥ 0.05 % backtest cohort is 73 · +0.87 %). With the guard on, refusals are still priced (FUNDING_GUARD blocked rows) — re-open on those. False = every sleeve guarded.
     funding_guard_exempt_frenzy_long: bool = False
     # ⏪ Oct-6 FRENZY CATCH-UP (operator-approved build): FRENZY_LONG / FRENZY_WIDE get ONE chance per setup — the 5m bar it turns ON. When that
     # bar closed while no pass judged (bot paused, restarting after a deploy, an outage) the pair showed "ON (entry bar passed)" forever. Live case:

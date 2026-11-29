@@ -1,5 +1,7 @@
 # WILLY_HT blockers — theory-first audit (2026-11-28)
 
+> ⚠ **CORRECTED 2026-11-29 (DL 664):** every REAL-data comparison here is wrong (FAILED_SPIKE was empty on the fills, and every real setup was priced about 51 s late; the spike high and vs_vwap are stamped on all 62 fills). Use reports/HT_FILTER_RERUN_2026-11-29.md. NEAR_HIGH and BURST are **not proven** on real setups. The pure-backtest tables stand; the pooled funding table does not.
+
 *Operator ask: "re-audit all here, to make if they really have fundamentals behind to be a filter. Theory first!"*
 Research only — nothing in the bot changed. Script `scripts/HT_FILTER_THEORY_AUDIT_2026-11-28.py` · data `reports/HT_FILTER_THEORY_AUDIT_2026-11-28.csv`
 (one row per setup with its path features) · chart `reports/HT_FILTER_THEORY_AUDIT_2026-11-28_chart.png`.

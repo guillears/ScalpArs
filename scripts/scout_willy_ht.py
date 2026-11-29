@@ -40,6 +40,7 @@ DL = 341
 DL_V2B, DL_STAMP = 358, 365
 LADDER = (0.25, 0.5, 1.0)                    # ¼ (DL 341) → ½ → full WILLY margin
 LADDER_TOL = 0.005
+STEP669_FROM, STEP669_TO, DL_STEP669 = 0.5, 0.75, 669   # 📈 (DECISION_LOG 669) WILLY's invest 0.5 → 0.75 (HT frac 1.0 follows)
 STEP_GAP = 0.10                              # step up iff HT ≥ full-size WILLY avg − 0.10 on the frozen sample …
 STEP_MIN_AVG, STEP_MIN_WR = 0.10, 0.70       # … AND the locked Pattern-W multiplier gate (CLAUDE.md: WR ≥ 70 % ∧ avg ≥ +0.10 % ∧ Σ > 0)
 PRE_STAMP_FRAC = 0.25                        # every HT fill before the DL 365 stamp opened at 0.25 (the only value since DL 341)
@@ -57,10 +58,10 @@ def _frozen_sample(f):
     return None
 
 
-def resize_lines(a, v2b_ms, stamp_ms, frac_now=None, invest_now=None, half_ms=None):
+def resize_lines(a, v2b_ms, stamp_ms, frac_now=None, invest_now=None, half_ms=None, step_ms=None):
     """📈 (DECISION_LOG 365) the frozen WILLY_HT re-size ladder → printed lines. a = the shared loader frame; v2b_ms / stamp_ms = the DL 358 /
     DL 365 deploy floors (ms, None = not deployed). (487) rungs in FULL-WILLY units: frac × WILLY's invest mult (invest_now = today's,
-    half_ms = the DL 487 deploy — fills before it opened at invest 1.0; None = not deployed → every fill at 1.0). Never raises."""
+    half_ms = the DL 487 deploy — fills before it opened at invest 1.0; None = not deployed → every fill at 1.0) · (669) step_ms = the WILLY 0.5 → 0.75 deploy: fills opened before it read 0.5. Never raises."""
     try:
         if v2b_ms is None:
             return ["📈 HT re-size ladder: NOT evaluable — the DECISION_LOG 358 deploy is not in git"]
@@ -90,12 +91,18 @@ def resize_lines(a, v2b_ms, stamp_ms, frac_now=None, invest_now=None, half_ms=No
             sz = sz.where(sz.notna() | ~pre, PRE_STAMP_FRAC)
         if len(ht):   # (487) the stamp is a fraction of WILLY's margin AT THE TIME → full-WILLY units
             _inv = np.where((ht.o >= pd.Timestamp(int(half_ms), unit="ms")) if half_ms is not None else np.zeros(len(ht), bool), invest_now, 1.0)
+            if step_ms is not None:   # (669) between the half-margin deploy and the 0.75 step every fill opened at invest 0.5; a later WILLY margin change adds its own boundary here
+                _pre = (ht.o < pd.Timestamp(int(step_ms), unit="ms")) & ((ht.o >= pd.Timestamp(int(half_ms), unit="ms")) if half_ms is not None else False)
+                _inv = np.where(_pre, STEP669_FROM, _inv)
+                if abs(invest_now - STEP669_TO) > LADDER_TOL:   # WILLY moved again after 669: fills opened since then have an unknown size until their boundary is added
+                    _inv = np.where(ht.o >= pd.Timestamp(int(step_ms), unit="ms"), np.nan, _inv)
             sz = sz * _inv
         ht = ht.assign(_sz=sz.values if len(ht) else [])
         n_unk = int(ht._sz.isna().sum()) if len(ht) else 0
         known = ht[ht._sz.notna()] if len(ht) else ht
-        other = known[(known._sz - LADDER[lvl]).abs() > LADDER_TOL]
-        at = known[(known._sz - LADDER[lvl]).abs() <= LADDER_TOL]
+        _ref = LADDER[lvl] if abs(LADDER[lvl] - frac_now) <= LADDER_TOL else frac_now   # off the ladder: the run at today's own size, never the nearest rung's
+        other = known[(known._sz - _ref).abs() > LADDER_TOL]
+        at = known[(known._sz - _ref).abs() <= LADDER_TOL]
         if len(other):
             at = at[at.o > other.o.max()]
         at = at[np.isfinite(pd.to_numeric(at.pct, errors="coerce"))]                     # the gate drops non-finite pct — the frozen sample must be the gate's own prefix
@@ -103,10 +110,14 @@ def resize_lines(a, v2b_ms, stamp_ms, frac_now=None, invest_now=None, half_ms=No
         L = [f"📈 HT re-size ladder (DECISION_LOG 365, frozen, under today's V2b exit): {' → '.join(f'{x:g}' for x in LADDER)} of a full-size WILLY margin · "
              f"now {frac_now:g} · current run at this size: {len(at)} fills on {days} days" + (f" · avg {at.pct.mean():+.3f} %" if len(at) else "")
              + (f" · ⚠ {n_unk} HT fill(s) with unknown size not counted" if n_unk else "")]
-        if len(known) and abs(float(known._sz.iloc[-1]) - frac_now) > LADDER_TOL:
+        _wait669 = (step_ms is not None and len(known) and known.o.iloc[-1] < pd.Timestamp(int(step_ms), unit="ms")
+                    and abs(invest_now - STEP669_TO) <= LADDER_TOL)   # (669) no fill at the new size yet — not a config mismatch
+        if len(known) and not _wait669 and abs(float(known._sz.iloc[-1]) - frac_now) > LADDER_TOL:
             L.append(f"  ⚠ the newest HT fill opened at {float(known._sz.iloc[-1]):g} but trading_config.json says {frac_now:g} — sync the config")
         if abs(LADDER[lvl] - frac_now) > LADDER_TOL:
-            L.append(f"  ⚠ {frac_now:g} is OFF the ladder — no step verdict (set frenzy_willy_ht_size_frac to a rung)")
+            L.append(f"  {frac_now:g} = the DECISION_LOG 669 step, between the 0.5 and 1 rungs — no ladder verdict; its revert: scout_willy_size_669.py"
+                     if abs(frac_now - STEP669_TO) <= LADDER_TOL else
+                     f"  ⚠ {frac_now:g} is OFF the ladder — no step verdict (set frenzy_willy_ht_size_frac to a rung)")
             return L
         wl = [(r.o.to_pydatetime(), r.pct) for r in w.itertuples()]
         v, txt = frenzy_willy_ht_gate([(r.o.to_pydatetime(), r.pct) for r in at.itertuples()], wl)
@@ -195,7 +206,8 @@ def run(now_ms=None, paths=None, since_ms=None):
     v, txt = frenzy_willy_ht_gate([(r.o.to_pydatetime(), r.pct) for r in ht.itertuples()], [(r.o.to_pydatetime(), r.pct) for r in w.itertuples()])
     L.append(f"Gate verdict: {v} — {txt}")
     L += resize_lines(a, _GK.dl_deploy_ms(DL_V2B, lag_min=10, label="WILLY_HT ladder"), _GK.dl_deploy_ms(DL_STAMP, lag_min=0, label="WILLY_HT size stamp"),
-                      half_ms=_GK.dl_deploy_ms(DL_HALF, lag_min=0, label="WILLY half margin"))
+                      half_ms=_GK.dl_deploy_ms(DL_HALF, lag_min=0, label="WILLY half margin"),
+                      step_ms=_GK.dl_deploy_ms(DL_STEP669, lag_min=0, label="WILLY 0.75 step"))
     return L + [""]
 
 

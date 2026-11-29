@@ -43,19 +43,19 @@ def test_plain_on_is_unchanged(monkeypatch):
     assert frenzy_willy_plain_on(NS()) is True and frenzy_willy_plain_on(NS(frenzy_willy_plain_entries_enabled=False)) is False
 
 
-# ── ② HT size = 0.5 × 5× (the EXHAUSTION / Flatbase size) ─────────────────────────────────────────────────────────────────────────────
+# ── ② HT size = 0.75 × 5× since DL 669 (0.5 × 5× at DL 587) ─────────────────────────────────────────────────────────────────────────────
 
-def test_ht_size_is_half_margin_at_5x(monkeypatch):
+def test_ht_size_is_three_quarters_margin_at_5x(monkeypatch):
     import config as C
     th = C.trading_config.thresholds
-    assert (th.frenzy_willy_invest_mult, th.frenzy_willy_lev_mult, th.frenzy_willy_ht_size_frac) == (0.5, 0.25, 1.0)   # the live JSON
+    assert (th.frenzy_willy_invest_mult, th.frenzy_willy_lev_mult, th.frenzy_willy_ht_size_frac) == (0.75, 0.25, 1.0)  # the live JSON (DL 669)
     r1, _, w = _open(monkeypatch, "FOOUSDT", frenzy_willy=True)
     r2, _, h = _open(monkeypatch, "FOOUSDT", frenzy_willy=True, frenzy_willy_ht=True)
     (_, wes, winv, wlev, wnot, _, _), (_, hes, hinv, hlev, hnot, _, hfr) = w[0], h[0]
     assert hes == "FRENZY_WILLY_HT" and hfr == 1.0 and hlev == wlev == 5                     # 20 × 0.25 = 5×
-    assert hinv == pytest.approx(winv) and hnot == pytest.approx(wnot, rel=1e-3)             # HT = WILLY's full 0.5 × 5× ticket
+    assert hinv == pytest.approx(winv) and hnot == pytest.approx(wnot, rel=1e-3)             # HT = WILLY's full 0.75 × 5× ticket
     ratio = hnot / 5000.0                                                                    # the test account: 5,000 available, nothing else open
-    assert ratio == pytest.approx(0.61, abs=0.02), ratio                                     # ≈ 0.61 × equity notional (the sleeve-set size)
+    assert ratio == pytest.approx(0.915, abs=0.02), ratio                                    # ≈ 0.915 × equity notional (the sleeve-set size)
 
 
 # ── ③ HT take profit +5 net, stop −4: what the exit does ──────────────────────────────────────────────────────────────────────────────

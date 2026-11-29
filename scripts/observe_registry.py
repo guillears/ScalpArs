@@ -232,6 +232,11 @@ BOOKED = {   # booked P&L — `era` = drops fills by WILLY exit era (registered 
     # 🎯🔒 (608) HT_TP6: booked HT fills that reached +5 net (Σ booked − 5) → pinned to the HT +6 / −4 / 24 h exit
     "scout_ht_tp6_608.py": {"frenzy_willy_ht_tp_pct": 6.0, "frenzy_willy_ht_high_target_enabled": False, "frenzy_willy_ht_late_tp_enabled": False,
                             "frenzy_willy_ht_max_hold_minutes": 1440.0, "frenzy_willy_stop_pct": 4.0},
+    # 📈🔒 (669) the WILLY / HT 0.75 revert gates read booked % under each sleeve's live exit and frozen breakevens → pinned to both exits
+    "scout_willy_size_669.py": {"frenzy_willy_ht_tp_pct": 6.0, "frenzy_willy_ht_high_target_enabled": False, "frenzy_willy_ht_late_tp_enabled": False,
+                                "frenzy_willy_ht_max_hold_minutes": 1440.0, "frenzy_willy_stop_pct": 4.0, "frenzy_willy_tp_pct": 1.25,
+                                "frenzy_willy_high_target_enabled": True, "frenzy_willy_high_k_pct": 1.0, "frenzy_willy_high_tp_max_pct": 8.0,
+                                "frenzy_willy_max_hold_minutes": 90, "frenzy_willy_late_tp_minutes": 30.0, "frenzy_willy_late_tp_pct": 0.25},
     "scout_ml_turn.py": None, "scout_rebound.py": None, "scout_willy_hold_off.py": None,
     "scout_willy_ht.py": _OLD_WILLY, "scout_willy_nomiss.py": _OLD_WILLY,
     # (496) FRENZY max-duration read: fills that closed before X keep their BOOKED % → the read is tied to today's FRENZY / WILLY TP + stop

@@ -1604,6 +1604,14 @@ def run():
     except Exception as _hte_e:
         log(f"DL 668 HT_ENCORE line failed: {_hte_e}")
         _rg_sec += ["## 🔁🎤 DL 668 HT_ENCORE", "", f"Unavailable this run ({str(_hte_e)[:120]}).", ""]
+    try:                                               # 📈🔒 Nov-29 WILLY / WILLY_HT size 0.75 revert gates (DECISION_LOG 669; booked %, first 8 fills each, alert only)
+        if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import scout_willy_size_669 as _wsz
+        _rg_sec += _wsz.run(now_ms)
+    except Exception as _wsz_e:
+        log(f"DL 669 WILLY size gates failed: {_wsz_e}")
+        _rg_sec += ["## 📈🔒 DL 669 WILLY / WILLY_HT at 0.75", "", f"Unavailable this run ({str(_wsz_e)[:120]}).", ""]
     try:                                               # 🧯 Nov-18 EXH_SSC_OIVOL shadow revert gate (DECISION_LOG 582; blocked signals priced with the live exit)
         if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

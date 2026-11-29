@@ -1,0 +1,11 @@
+# EXH_AFTER_DIST — pre-registration (written before any outcome was read; research only)
+Ask: "the concept of entering EXH after entering DIST, as it happened [ROBO 11-29]? Theory first, then analysis."
+PRIOR: DL 649 (SHORT_AFTER_LOSS): EXH after a DIST LOSS ≤ 24 h 198 · 47 % · +0.19; after any WIN (either sleeve) 175 · +1.11; pre-DL 650/651 stacks, no DCR, no real fills.
+NEW: today's filters on both sleeves (EXH pool = runner_bt_exh_1129; DIST kept RSI1h ≥ 74.07 minus DIST_CRASH_FUNDING), split DIST WON (ROBO's case) / LOST / STILL OPEN (the engine refuses: EXH_PAIR_HELD), real fills, DCR.
+THEORY (H1 spent: DIST's win is the dump; EXH then sells the bounce → worse, worst at short gaps, when EXH enters below the DIST entry). (H2 trend: two confirmations → better.) (H3 nothing.)
+DEF: prior = latest kept DIST trade on the same coin, DIST entry < EXH entry, DIST entry ≥ EXH spike time if known. Gap = EXH entry − DIST exit. PRIMARY: gap ≤ 6 h. Sensitivity 0.5 / 1 / 24 / 72 h. Second definition (info): any DIST signal incl. refused by RSI1h.
+TEST: mean vs rest; luck p = label permutation within (half-year × hours-after-spike bucket); DESIGN / HOLDOUT; block candidate only on the locked Pattern-C bar (WR < breakeven, P(mean < 0) ≥ 0.95 day bootstrap, N ≥ 15, ≥ 8 days, no pair ≥ 50 %); boost candidate only on N ≥ 30 ∧ WR ≥ 70 % ∧ avg ≥ +0.10.
+
+## Addendum (2026-11-29, before the part-2 outcomes): theory of the post-hoc cell "EXH 6–24 h after a LOST DIST" (86 · −0.86)
+T1 squeeze / absorption (a failed DIST = buyers absorbed it; shorts are fuel): worst RIGHT AFTER the loss and fading; worse with price further above the DIST entry, a new high since, negative funding. T2 stale signal / clock: it is the hours-after-spike effect, same at matched age without a DIST. T3 second leg: EXH after an accepted higher range (new high since the DIST stop, volume kept), worse than without. T4 repeat exhaustion: earlier EXH fills in the spike (n-th signal) carry it, not DIST. T5 chance: a cell of a gap scan.
+CHECKS: gap curve · each T's split inside and outside the cell · fresh data the cell was not found on: (a) LOST DIST signals refused by RSI1h, (b) EXH 2023-07 → 2024-06 (no breadth filter) · max-stat luck over every gap band × WON/LOST, labels permuted in half × age · matched (half × age) controls.

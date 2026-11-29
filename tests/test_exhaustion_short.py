@@ -500,7 +500,7 @@ def test_operator_sleeve_set_dl578():
         assert th[k] is False, k
     assert cfg["paper_trading"] is True
     assert (th["frenzy_long_invest_mult"], th["frenzy_long_lev_mult"]) == (0.2, 0.05)
-    assert (th["frenzy_willy_invest_mult"], th["frenzy_willy_lev_mult"]) == (0.5, 0.25)              # 📈 DECISION_LOG 581: WILLY + HT at the EXH / Flatbase size
+    assert (th["frenzy_willy_invest_mult"], th["frenzy_willy_lev_mult"]) == (0.75, 0.25)             # 📈 DECISION_LOG 669: WILLY + HT 0.5 → 0.75 (581 before)
     assert th["frenzy_willy_ht_size_frac"] == 1.0                                             # HT = WILLY's fields × this → the same size
 
 

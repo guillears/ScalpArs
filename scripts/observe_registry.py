@@ -141,6 +141,11 @@ EXIT["scout_blocked_filters.py"] = dict(dl="527 · 529 · 532 · 608", sleeves="
     # stored HT price re-priced on a change via era_of) and its gate state is namespaced FRENZY_WILLY_HT@608 → a later HT exit change shows ⚠ STALE
     "frenzy_willy_ht_tp_pct": 6.0, "frenzy_willy_ht_high_target_enabled": False, "frenzy_willy_ht_late_tp_enabled": False,
     "frenzy_willy_ht_max_hold_minutes": 1440.0, "frenzy_willy_stop_pct": 4.0})
+# 🧱✂ (675) HT NEAR_HIGH split prices its refusals through scout_blocked_filters (HT's live exit, era-keyed store) → the same HT pins
+EXIT["scout_ht_near_high_split_675.py"] = dict(dl="675 · 608", sleeves="FRENZY_WILLY_HT (NEAR_HIGH refusals)", walks={
+    "frenzy_willy_ht_tp_pct": 6.0, "frenzy_willy_ht_high_target_enabled": False, "frenzy_willy_ht_late_tp_enabled": False,
+    "frenzy_willy_ht_max_hold_minutes": 1440.0, "frenzy_willy_stop_pct": 4.0, "frenzy_willy_ht_min_dip_pct": 1.4,
+    "watch_block_willy_ht_failed_spike": True, "frenzy_willy_ht_burst_rejection_enabled": True})
 # 🏃👁 (636) TP_RUNNER observe lines: the runner is priced from each REAL booked TP fill (HT +6 / EXH TP 7) → a change to either sleeve's TP,
 # stop or hold makes the lines measure a TP that no longer runs → ⚠ STALE (re-base or retire the same day). 🪜 (647) EXH_RUNNER_F6 (the floored
 # EXH runner, floor +6 net) rides the same file and the same EXH pins.

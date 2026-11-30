@@ -1520,6 +1520,14 @@ def run():
     except Exception as _sbf_e:
         log(f"BLOCKED TRADES pricer failed: {_sbf_e}")
         _rg_sec += ["## 🧱💲 BLOCKED TRADES", "", f"Unavailable this run ({str(_sbf_e)[:120]}).", ""]
+    try:                                               # 🧱✂ Nov-30 HT NEAR_HIGH split (DECISION_LOG 675; refusals 0.7–1.4 % vs < 0.7 %, after the pricer above)
+        if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import scout_ht_near_high_split_675 as _hns
+        _rg_sec += _hns.run(now_ms, price_fetch=False)
+    except Exception as _hns_e:
+        log(f"HT NEAR_HIGH split failed: {_hns_e}")
+        _rg_sec += ["## 🧱✂ HT NEAR_HIGH split", "", f"Unavailable this run ({str(_hns_e)[:120]}).", ""]
     # ⛔ scout_ml_bull90_watch RETIRED 2026-11-11 (DECISION_LOG 530): ML_BULL90 — ARMED (DL 527): scout_blocked_filters
     try:                                               # 🏦 Nov-9 MEGACAP_READMIT — top-10 momentum longs with the mega-cap block OFF, frozen bar (DECISION_LOG 506; forward)
         if os.path.dirname(os.path.abspath(__file__)) not in sys.path:

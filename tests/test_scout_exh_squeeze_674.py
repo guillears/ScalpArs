@@ -157,7 +157,8 @@ SINCE = int(pd.Timestamp("2026-11-30").value // 10**6)
 FAR = int(pd.Timestamp("2027-06-01").value // 10**6)
 
 
-def test_whole_batch_is_counted_and_a_read_waits_for_five_fresh_fills(tmp_path):
+def test_whole_batch_is_counted_and_a_read_waits_for_five_fresh_fills(tmp_path, monkeypatch):
+    monkeypatch.setattr(S._GK, "dl_deploy_ms", lambda *a, **k: None)                                  # since_ms None must mean: the commit is not in git
     rows = _rows(-2.0, 4.0) + [LATE]
     a = _run(tmp_path, rows, since=SINCE)                                                               # every zone fill is fresh → candidate
     assert a.count("Frozen verdict @ 15 fills") == 2 and S.ES.CANDIDATE in a

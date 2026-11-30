@@ -1570,6 +1570,14 @@ def run():
     except Exception as _ees_e:
         log(f"EXH_EARLY_SPIKE line failed: {_ees_e}")
         _rg_sec += ["## ⏱ EXH_EARLY_SPIKE", "", f"Unavailable this run ({str(_ees_e)[:120]}).", ""]
+    try:                                               # 🧨 Nov-30 EXH_SQUEEZE watch lines (DECISION_LOG 674; whole batch, today's filters, TP-7 exit)
+        if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import scout_exh_squeeze_674 as _esq
+        _rg_sec += _esq.run(now_ms)
+    except Exception as _esq_e:
+        log(f"EXH_SQUEEZE lines failed: {_esq_e}")
+        _rg_sec += ["## 🧨 EXH_SQUEEZE", "", f"Unavailable this run ({str(_esq_e)[:120]}).", ""]
     # ⛔ (DECISION_LOG 609) the DL 579 exit-override gate (TP 10 vs the study's TP 5) is RETIRED — the sleeve no longer runs TP 10
     # (scout_exh_exit_override.py stays as the shared pricing library); its successor is the EXH_TP7 gate below
     try:                                               # 🎯🔒 (DECISION_LOG 609) EXH TP 7 vs TP 10 on real fills — the revert gate of the TP-7 change

@@ -33,3 +33,9 @@ All other |t| ≤ 2.23, family p ≥ 0.47. 23 four-hour windows on the 24 h read
 ## Verdict
 No separator, nothing armed, nothing added to the 12-10 scan. N2 is NOT registered: testing it on rows ≥ 12-07 needs its own addendum (cut, side, exit, gates) before any such row is read. The two Addendum 9 lines stand.
 Blind spots: 4–5 days, one regime, 20-level book (69 % of rows too thin to walk $6k), no order-by-order read of pulled vs filled asks (needs the raw 0.5 s book and trades).
+
+## 2D around N2 (Addendum 15; scripts H4_ASK_VACUUM_2D_THEORY_2026-11-30.py · H4_ASK_VACUUM_2D_N2_2026-11-30.py)
+- Theory-first, increment inside N2 HIGH, ten partners with the winning side frozen: none adds anything in the predicted direction (best predicted-way t 1.73: buyers aggressors 4 h 65 · 60 % · +1.22 vs +0.12, right way on 5 of 5 days, family p 0.65; nothing at 24 h).
+  Four go the WRONG way: wall above (4 h family p 0.01 / market removed 0.08: a wall just above did better), wide spread (0.11), shorts paying (0.17 … 0.8), bids building (0.24 market removed at 24 h).
+- Blind: 365 pairs × 4 quadrants, 6 reads: best |t| 3.7 – 4.8 against luck bars 4.2 – 5.4, family p 0.07 – 0.21 → nothing beats luck.
+- Post-hoc (not pre-registered, seen while counting trades): N2 HIGH ∧ ask ≥ $6k within 0.5 %: 24 h 43 · 67 % · +1.85 (N2 HIGH ∧ < $6k 69 · 48 % · +0.31; N2 LOW ∧ ≥ $6k 32 · 38 % · −0.46); 4 h 46 · 70 % · +1.76; ≈ 11 a day; 21 coins; 23 of the 43 on 11-21 (without it ≈ +0.45); without its best 3 coins +1.06. Not monotone: ≥ $12k is 19 · 58 % · +0.79.

@@ -90,7 +90,7 @@ def followup(z):
         print("  good side avg", round(g[o].mean(), 2), "hour CI", np.percentile(bs, [2.5, 97.5]).round(2))
 
 
-def main():
+def main(write=True):
     t = pd.read_pickle(TRIG)
     t = t[(t.trigger == "H4_ask_vacuum") & (t.signal_time <= CUT) & (t.h_final == True) & (t.h_cost_src != "no_book")].copy()  # noqa: E712
     t = t.reset_index(drop=True)
@@ -219,7 +219,9 @@ def main():
     print("\nby 4 h window: share of net24 variance between windows",
           round(float(1 - (z.dnet24.dropna() ** 2).sum() / ((a.net24 - a.net24.mean()) ** 2).sum()), 2), "windows", a.h4.nunique())
     followup(z)
-    R.to_csv(os.path.join(ROOT, "reports/H4_ASK_VACUUM_THEORY2_2026-11-30.csv"), index=False)
+    if write:
+        R.to_csv(os.path.join(ROOT, "reports/H4_ASK_VACUUM_THEORY2_2026-11-30.csv"), index=False)
+    return z
 
 
 if __name__ == "__main__":

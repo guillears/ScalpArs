@@ -733,3 +733,10 @@ before the deploy stay as recorded (today_stack.py states it; one such HT row, I
 ### Addendum 13 — 2026-11-29 (DECISION_LOG 663, written before any DESIGN read; nothing above is changed)
 **The funding-guard exemption of Addendum 12 is switched off again** — the guard applies to every sleeve as before DL 662. It ran only
 between the DL 662 and DL 663 deploys. No test, cut or gate of this file moves.
+
+### Addendum 14 — H4 ask-vacuum second theory pass, ALREADY-SEEN rows only (written 2026-11-30 03:59 UTC, before its numbers were computed)
+**Operator (2026-11-30):** "deep dive … separating winners vs loosers … based on theory first". DL 641 already ran 12 theory lines, the 1D and the exhaustive 2D screen and
+the exit grid. New part only: scripts/H4_ASK_VACUUM_THEORY2_2026-11-30.py — the path decomposition and 10 theory lines built from the per-minute summaries (predicted sides in the script),
+on H4_ask_vacuum signals ≤ 2026-11-24 16:00 UTC whose hold ended by 2026-11-24 20:00 UTC. **No signal after that cut-off is read.** Anything found is HOLDOUT-only exploration:
+it adds no scan test, changes no cell, cut or gate, and is not DESIGN evidence.
+**Outcomes and follow-up (added after the first run, before commit):** TP 5 / stop 3 / 24 h and TP 5 / stop 5 / 4 h, raw and market-removed (minus the 4 h window mean), rotation null per read. The stress block (`followup`: placebo, controls T2 / T2b of DL 641, concentration, quarters) was written after the first run.

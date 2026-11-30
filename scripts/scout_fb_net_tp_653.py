@@ -155,8 +155,10 @@ def walk_fill(pair, te, E=None, tp=5.0, sl=10.0, now_ms=None, entry="fill"):
 
 
 def price_fill(pair, te, E):
-    """→ (base_net, ntp_net, base_why, ntp_why) for one closed fill, or None (data not ready / unreadable)."""
+    """→ (base_net, ntp_net, base_why, ntp_why) for one closed fill, "NO_DATA" (never priceable → out) or None (data not ready / unreadable)."""
     w = walk_fill(pair, te, E)
+    if w == "NO_DATA":                                # (671 review) the data does not exist (delisted / cut short) → out of the read, never a permanent hold
+        return "NO_DATA"
     if not isinstance(w, dict):
         return None
     return w["base_net"], w["NTP_net"], w["base_why"], w["NTP_why"]
@@ -186,13 +188,16 @@ def report(frame=None, state_path=STATE, floor_ms="auto", pricer=None):
     pricer = pricer or price_fill
     rows, lines = [], []
     if len(frame):
-        frame = frame.assign(_t=[int(pd.Timestamp(str(v)[:19]).value // 10**6) for v in frame.opened_at])
-        for r in frame[frame._t >= floor_ms].sort_values("_t").itertuples():
+        frame = frame.assign(tms=[int(pd.Timestamp(str(v)[:19]).value // 10**6) for v in frame.opened_at])
+        for r in frame[frame.tms >= floor_ms].sort_values("tms").itertuples():
             try:
-                p = pricer(r.pair, r._t // BAR * BAR, float(r.entry_price))
+                p = pricer(r.pair, r.tms // BAR * BAR, float(r.entry_price))
             except Exception as e:
                 lines.append(f"  ⏸ {r.pair} {str(r.opened_at)[:16]}: not priced ({type(e).__name__}) — later fills wait")
                 break
+            if p == "NO_DATA":
+                lines.append(f"  ✖ {r.pair} {str(r.opened_at)[:16]}: no price data — out of the read")
+                continue
             if p is None:
                 lines.append(f"  ⏸ {r.pair} {str(r.opened_at)[:16]}: path not ready — later fills wait")
                 break

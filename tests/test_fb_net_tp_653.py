@@ -226,3 +226,32 @@ def test_walk_fill_cut_path_waits_then_goes_no_data_656(monkeypatch, tmp_path):
     assert S.walk_fill("XUSDT", te, 100.0, now_ms=te + 74 * 3_600_000) is None          # not a day past the walk's end → wait
     monkeypatch.setattr(S, "_PATHS", {})
     assert S.walk_fill("XUSDT", te, 100.0, now_ms=te + 100 * 3_600_000) == "NO_DATA"    # a day later, still cut → out
+
+
+def test_report_prices_real_fills_not_held_by_a_renamed_column(tmp_path):
+    """(671) itertuples renames a column that starts with an underscore — the gate's frame used `_t`, so EVERY fill raised AttributeError and the
+    gate stayed at 0/20 'later fills wait' forever. The frame's own time column must survive the row iteration."""
+    import pandas as pd
+    import scout_fb_net_tp_653 as S
+    fr = pd.DataFrame([dict(opened_at=f"2026-11-28T0{h}:00:13", pair=p, direction="SHORT", status="CLOSED", entry_strategy="FLATBASE_SHORT", entry_price=1.0)
+                       for h, p in ((8, "BBBUSDT"), (4, "AAAUSDT"))])
+    seen = []
+
+    def pricer(pair, te, E):
+        seen.append((pair, te)); return (-10.2, -10.2, "STOP", "STOP") if pair == "BBBUSDT" else (4.9, 5.1, "TP", "TP")
+    t = S.report(frame=fr, state_path=str(tmp_path / "s.json"), floor_ms=0, pricer=pricer)
+    assert [p for p, _ in seen] == ["AAAUSDT", "BBBUSDT"] and seen[0][1] % S.BAR == 0                # both priced, in open order, at the 5m bar
+    assert "AttributeError" not in t and "2/20" in t and "Δ +0.20" in t
+    # a fill before the floor is out; a pricer failure is named and holds the later fills (unchanged behaviour)
+    assert "1/20" in S.report(frame=fr, state_path=str(tmp_path / "s2.json"), floor_ms=int(pd.Timestamp("2026-11-28T06:00").value // 10**6), pricer=pricer)
+
+    def bad(*a):
+        raise KeyError("x")
+    assert "not priced (KeyError)" in S.report(frame=fr, state_path=str(tmp_path / "s3.json"), floor_ms=0, pricer=bad)
+
+    # (671 review) a coin with no data is out, and the fills after it are still read
+    nd = lambda pair, te, E: "NO_DATA" if pair == "AAAUSDT" else (-10.2, -10.0, "STOP", "STOP")
+    t = S.report(frame=fr, state_path=str(tmp_path / "s4.json"), floor_ms=0, pricer=nd)
+    assert "no price data — out" in t and "1/20" in t and "Δ +0.20" in t
+    import scout_fb_net_tp_653 as S2
+    assert S2.price_fill.__doc__ and "NO_DATA" in S2.price_fill.__doc__

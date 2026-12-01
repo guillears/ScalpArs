@@ -16929,7 +16929,7 @@ class TradingEngine:
             if _dsh:   # 📉 (586) the values the engine USES (a bad value → 0.5 / 0.25, never a wider size)
                 _dsp = distribution_params(_th_sg)
                 _sg_inv, _sg_lev = _dsp['invest'], _dsp['lev']
-            if _enc:   # 🔁💰 (677) the values the engine USES (a bad value → 0.2 / 0.25, never a wider size)
+            if _enc:   # 🔁💰 (677, size 681) the values the engine USES (a bad value → 0.3 / 0.25, never a wider size)
                 _enp = encore_params(_th_sg)
                 _sg_inv, _sg_lev = _enp['invest'], _enp['lev']
             cell_mult = max(0.1, min(1.0 if _sg_inv is None else float(_sg_inv), _inv_cap))

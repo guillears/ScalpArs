@@ -21,6 +21,12 @@ FLOOR    ENCORE_LONG runs; the 20 % trail and the $80–100M / $100–130M halve
          frozen read (key ENCORE_LOW:A5): passes = LOWER_FLOOR_CANDIDATE (operator decides) · DROP = KEEP_130M · 30 → 60 as above. CHURN setups not removed (as ENCORE130) and the bot skips them, so KEEP_130M is
          biased AGAINST the lower floor (2025–26 −4.0 → −1.5 with the skip); a low-volume position blocking a ≥ $130M one of the same coin is ignored.
          Evidence (reports/ENCORE_VOLCUT_2026-12-01.md): $80–130M 2025–26 56 · 23 % · −4.0 (30 · −1.5 after the CHURN skip) · 2021–24 (+ unknown supply) 28 · −2.8 (18 · −4.6).
+LOCK     🔒 ENCORE_LOCK (DECISION_LOG 681, operator 2026-12-01: "yes run it, add the line"): the ≥ $130M cases again under 5 × ATR + a lock — once the best price of an EARLIER
+         minute is ≥ +15 % the stop is never under +5 % net. TWO BOOKS, each with its own one position per coin (a lock sale frees the coin for the next re-buy, as the bot
+         would), over the same window = up to the HT open of the 30th 5 × ATR case. A risk rule, not an edge claim; giants count in full. CHURN not removed.
+         🔒 30 cases on ≥ 8 days (opened ≥ the DL 681 commit + 10 min; key ENCORE_LOCK): Σ of the lock book ≥ Σ of the 5 × ATR book ∧ its longest losing streak and max drawdown
+         (equal size, re-buy order, closed trades) not worse ∧ one of them better → LOCK_CANDIDATE (operator decides) · else KEEP_5ATR. Frozen once. Weak by nature
+         (reports/ENCORE_LOCK_2026-12-01.md: pass rates, and the 2025–26 average that rests on ONE re-buy, FHE +159).
 Usage: venv/bin/python -I scripts/scout_ht_encore130_677.py"""
 import json
 import os
@@ -46,10 +52,11 @@ import scout_dist_tp_shadow as _DT     # noqa: E402
 DL, KEY = 677, "ENCORE130"
 STATE = os.path.join(_R, "reports", "SCOUT_HT_ENCORE130_677.json")
 CACHE = os.path.join(_R, "reports", "backtest_cache", "scout_ht_encore130")
-MEMO, MEMO_VER = os.path.join(CACHE, "cases.json"), "v1"
+MEMO, MEMO_VER = os.path.join(CACHE, "cases.json"), "v2"      # v2 = + the lock walk (DL 681)
 MIN1, HOUR, DAY = E6.MIN1, E6.HOUR, E6.DAY
 VOL_CUT, SL, HOLD_H, WIN_H, DRAWS, STALE_H = 130e6, 10.0, 120, E6.WIN_H, 10, 72      # FROZEN
 DL_LOW, KEY_LOW, LOW_CUT, LOW_MID = 680, "ENCORE_LOW", 80e6, 100e6                   # FROZEN: band [80M, 130M), 5 × ATR decides
+DL_LOCK, KEY_LOCK, LOCK_ARM, LOCK_FLOOR, LOCK_N = 681, "ENCORE_LOCK", 15.0, 5.0, 30          # FROZEN
 LOW_NAME = {"PAPER_CANDIDATE": ("LOWER_FLOOR_CANDIDATE", "a lower volume floor is the operator's call"), "DROP": ("KEEP_130M", "the floor stays at $130M")}
 EXITS = {"T20": ("pct", 20.0), "A5": ("atr", 5.0)}                                  # FROZEN, co-equal
 NAMES = {"T20": "20 % trail", "A5": "5 × ATR(1h) trail"}
@@ -87,8 +94,8 @@ def atr1h(A):
     return pd.Series(v).ffill().shift(1).values
 
 
-def walk(A, q_ms, kind, k, atr=None):
-    """one ENCORE position from the 1m bar opening at q_ms → dict(net ex-funding, why, E, t_out) | None = pending / no ATR. PURE."""
+def walk(A, q_ms, kind, k, atr=None, lock=None):
+    """lock = (arm %, floor net %): once the best high of an earlier minute is ≥ +arm the stop is never under the floor. one ENCORE position from the 1m bar opening at q_ms → dict(net ex-funding, why, E, t_out) | None = pending / no ATR. PURE."""
     i, n = np.searchsorted(A["t"], [int(q_ms), int(q_ms) + HOLD_H * HOUR])
     if i >= len(A["t"]) or int(A["t"][i]) != int(q_ms):
         return None
@@ -103,10 +110,12 @@ def walk(A, q_ms, kind, k, atr=None):
             return None
         ln = pk - k * atr[i:n]
     st = np.fmax(ln, hs)
+    if lock is not None:                                                     # the floor price that nets +floor after the slip and both fees
+        st = np.where(pk >= E * (1 + lock[0] / 100), np.fmax(st, E6.net_px(E, lock[1]) / (1 - E6.SLIP / 100)), st)
     z = np.nonzero(lo <= st)[0]
     if len(z):
         x, px = int(z[0]), None
-        px, why = min(st[x], o[x]), ("trail" if ln[x] > hs else "stop")
+        px, why = min(st[x], o[x]), ("lock" if lock is not None and st[x] > max(ln[x], hs) else "trail" if ln[x] > hs else "stop")
     elif len(h) and int(A["t"][n - 1]) >= int(q_ms) + HOLD_H * HOUR - MIN1:
         x, px, why = len(h) - 1, float(A["c"][n - 1]), "time"
     else:
@@ -164,11 +173,12 @@ def price_case(s, now_ms, bud, bars_fn=None, funding_fn=None):
         return "PENDING" if not stale else "NOT_EVALUABLE: no exit path"
     A = arrays(sorted({int(x[0]): x for x in list(b) + list(more)}.values(), key=lambda x: int(x[0])))
     atr = atr1h(A)
+    fund = funding_fn or (lambda p, a, z: _FB.funding_sum_pct(p, a, z, bud, now_ms))
     for x, (kind, k) in EXITS.items():
         w = walk(A, q, kind, k, atr)
         if w is None:
             return "PENDING" if not stale else "NOT_EVALUABLE: no complete exit path"
-        fs = (funding_fn or (lambda p, a, z: _FB.funding_sum_pct(p, a, z, bud, now_ms)))(s["pair"], q, w["t_out"])
+        fs = fund(s["pair"], q, w["t_out"])
         if fs is None and not stale:
             return "PENDING"
         if fs is None:
@@ -176,6 +186,10 @@ def price_case(s, now_ms, bud, bars_fn=None, funding_fn=None):
         w["funding"] = float(-fs)
         w["n"] = w["net"] + w["funding"]
         out[x] = w
+    if out["vol"] >= VOL_CUT:                                                # the lock walk never touches the other reads: unread = LK None, retried, held by its own line
+        w = walk(A, q, *EXITS["A5"], atr, (LOCK_ARM, LOCK_FLOOR))
+        fs = None if w is None else (-out["A5"]["funding"] if w["t_out"] == out["A5"]["t_out"] else fund(s["pair"], q, w["t_out"]))
+        out["LK"] = None if fs is None else dict(w, funding=float(-fs), n=w["net"] + float(-fs))
     out["c"] = control(A, s["pair"], touch, q, atr)
     return out
 
@@ -185,7 +199,7 @@ def memo_final(pr, now_ms):
         return True
     if not isinstance(pr, dict) or now_ms < pr["touch"] + (PATH_MS if pr["hit"] else (WIN_H + 1) * HOUR):
         return False
-    return not pr["hit"] or all(pr[x]["funding"] is not None for x in EXITS)
+    return not pr["hit"] or (all(pr[x]["funding"] is not None for x in EXITS) and (pr["vol"] < VOL_CUT or pr.get("LK") is not None))
 
 
 def one_per_coin(xs, ex):
@@ -201,6 +215,64 @@ def one_per_coin(xs, ex):
 
 def rows_of(xs, ex):
     return [dict(n=x[ex]["n"], nx=x[ex]["net"], c=x["c"].get(ex), day=x["day"], pair=x["pair"], why=x[ex]["why"], te=x["te"], kind=x["kind"], fund=x[ex]["funding"]) for x in xs]
+
+
+def streak(v):
+    m = c = 0
+    for x in v:
+        c = c + 1 if x <= 0 else 0
+        m = max(m, c)
+    return m
+
+
+def drawdown(v):
+    """the deepest fall of the running sum (% points, equal size). PURE."""
+    e = np.r_[0.0, np.cumsum(np.asarray(v, float))]
+    return float((e - np.maximum.accumulate(e)).min())
+
+
+def lock_books(pool, cut_te=None):
+    """(5 × ATR book, lock book) in re-buy order — each one position per coin under its own exit. PURE."""
+    xs = [x for x in pool if cut_te is None or x["te"] <= cut_te]
+    return tuple(sorted(one_per_coin(xs, ex)[0], key=lambda x: (x["q"], x["te"])) for ex in ("A5", "LK"))
+
+
+def lock_verdict(pool):
+    """cases with A5 and LK, any order → (verdict, text, k of the 5 × ATR book in HT-open order). PURE."""
+    xs = one_per_coin(pool, "A5")[0]
+    k = next((k for k in range(LOCK_N, len(xs) + 1) if len({x["day"] for x in xs[:k]}) >= E6.DAYS_MIN), None)
+    if k is None:
+        return "COLLECTING", f"⏳ {len(xs)}/{LOCK_N} cases on {len({x['day'] for x in xs})}/{E6.DAYS_MIN} days", 0
+    A, B = lock_books(pool, xs[k - 1]["te"])
+    a, b = [x["A5"]["n"] for x in A], [x["LK"]["n"] for x in B]
+    s0, s1, d0, d1, e = streak(a), streak(b), drawdown(a), drawdown(b), 1e-9
+    ok = sum(b) >= sum(a) - e and s1 <= s0 and d1 >= d0 - e and (s1 < s0 or d1 > d0 + e)
+    return (("LOCK_CANDIDATE" if ok else "KEEP_5ATR"), f"first {k}: Σ {sum(a):+.1f} → {sum(b):+.1f} · losing streak {s0} → {s1} · drawdown {d0:.0f} → {d1:.0f} points"
+            + (" → the operator's call" if ok else " → no change"), k)
+
+
+def lock_text(pool):
+    if not pool:
+        return "no cases yet"
+    A, B = lock_books(pool)
+    a, b = np.array([x["A5"]["n"] for x in A]), np.array([x["LK"]["n"] for x in B])
+    d = np.array([x["LK"]["n"] - x["A5"]["n"] for x in pool])
+    return (f"N {len(a)} → {len(b)} · wins {(a > 0).mean() * 100:.0f} → {(b > 0).mean() * 100:.0f} % · avg {a.mean():+.2f} → {b.mean():+.2f} · Σ {a.sum():+.1f} → {b.sum():+.1f} · streak {streak(a)} → {streak(b)} · "
+            f"drawdown {drawdown(a):.0f} → {drawdown(b):.0f} points · same case, info: changed {int((np.abs(d) > .01).sum())} (helped {int((d > .01).sum())} Σ {d[d > .01].sum():+.0f}, hurt {int((d < -.01).sum())} Σ "
+            f"{d[d < -.01].sum():+.0f}, biggest cut {min(d.min(), 0):+.0f})")
+
+
+def lock_pool(xs, now_ms):
+    """cases the lock read may use: up to the first whose lock funding is still unread (a later retry can fill it); a case unread past its stale time is left out → (pool, left out, waiting). PURE."""
+    pool, out = [], 0
+    for x in sorted(xs, key=lambda x: x["te"]):
+        if x.get("LK") is not None:
+            pool.append(x)
+        elif now_ms < x["touch"] + PATH_MS + STALE_H * HOUR:
+            return pool, out, True
+        else:
+            out += 1
+    return pool, out, False
 
 
 def _load_json(p):
@@ -221,18 +293,18 @@ def _save_json(p, d):
     os.replace(p + ".tmp", p)
 
 
-def freeze_read(L, st, state_path, key, f1, ne_o, bud, newest, newest_dec, now_ms, names=None, priced=None):
+def freeze_read(L, st, state_path, key, f1, ne_o, bud, newest, newest_dec, now_ms, names=None, priced=None, read=None):
     """the frozen read of one key on its deciding rows f1: 30 → 60, frozen once, deferred while an input is stale. Appends its lines to L. names = {verdict: (name, what it means)};
     priced = open times of every PRICED forward setup: the 10 % not-evaluable share is taken of them (a thin group must not be deferred by a few unreadable setups of all sizes)."""
     names = names or {}
     rec, s1 = (st.get(key), st.get(key + ":stage1")) if st is not None else (None, None)
-    vd, txt, k = E6.verdict(f1, stage1=bool(s1))
+    vd, txt, k = read(f1) if read else E6.verdict(f1, stage1=bool(s1))
     hold = ["a fetch stopped this run"] if bud.stop else []
     if vd != "COLLECTING":
         dec = f1[:k]
         edge = pd.Timestamp(dec[-1]["te"], unit="ms") + pd.Timedelta(hours=E6.EXPORT_HOLD_H)
         hold += [n for n, x in (("newest orders export < the deciding case's open + 24 h", newest), ("newest decisions export < the deciding case's open + 24 h", newest_dec)) if x is None or x < edge]
-        nf = sum(1 for r in dec if r["fund"] is None)
+        nf = sum(1 for r in dec if r.get("fund", 0) is None)
         nne = sum(1 for o in ne_o if o <= dec[-1]["te"])
         hold += [f"funding unread on {nf} deciding case(s)"] if nf else []
         n_ok = k if priced is None else sum(1 for o in priced if o <= dec[-1]["te"])
@@ -254,7 +326,7 @@ def freeze_read(L, st, state_path, key, f1, ne_o, bud, newest, newest_dec, now_m
              + (f" · 30-case stage frozen {s1.get('run_at')}: EXTEND" if s1 else "") + (" · ⏸ freezing deferred: " + " · ".join(hold) if hold else ""))
 
 
-def report(frame=None, blocked=None, since_ms=None, era_ms=None, state_path=STATE, now_ms=None, bars_fn=None, funding_fn=None, newest=None, newest_dec=None, low_ms=None):
+def report(frame=None, blocked=None, since_ms=None, era_ms=None, state_path=STATE, now_ms=None, bars_fn=None, funding_fn=None, newest=None, newest_dec=None, low_ms=None, lock_ms=None):
     now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
     L = [f"## 🔁💰 {KEY} observe line (DECISION_LOG {DL}) — buy the coin again after HT's +6 only with ≥ $130M of 24 h volume · 5m close ≥ +10 %, −10 stop, 5 days · 20 % trail and 5 × ATR(1h) trail", ""]
     if since_ms is None:
@@ -316,6 +388,18 @@ def report(frame=None, blocked=None, since_ms=None, era_ms=None, state_path=STAT
         L.append(f"     control group < $130M (never traded): {E6.line_text(rows_of(one_per_coin(lo(fwd), ex)[0], ex))}")
         L.append(f"     in-sample real fills ≥ $130M (never deciding, incl. EVAA 11-29): {E6.line_text(rows_of(one_per_coin(hi(ins), ex)[0], ex))}")
         freeze_read(L, st, state_path, f"{KEY}:{ex}", f1, ne_o, bud, newest, newest_dec, now_ms)
+    lock_ms = _GK.dl_deploy_ms(DL_LOCK, lag_min=10, label=KEY_LOCK) if lock_ms is None else lock_ms
+    if lock_ms is None:
+        L.append(f"  🔒 {KEY_LOCK}: ⚠ NOT EVALUABLE — the DECISION_LOG {DL_LOCK} commit is not in git yet; nothing is counted.")
+    else:
+        lk = max(int(lock_ms), int(since_ms))
+        pool, left, wait = lock_pool([x for x in hi(fwd) if x["te"] >= lk], now_ms)
+        L.append(f"  🔒 **{KEY_LOCK} (DECISION_LOG {DL_LOCK}) — 5 × ATR vs 5 × ATR + stop at +{LOCK_FLOOR:g} once +{LOCK_ARM:g} was reached (≥ $130M, cases ≥ {pd.Timestamp(lk, unit='ms'):%Y-%m-%d %H:%M} UTC, two books, alert only)**: {lock_text(pool)}"
+                 + (f" · left out {left} (lock funding never read)" if left else "") + (" · waits at a case whose lock funding is unread" if wait else ""))
+        for kd, nm in (("REAL", "real HT sales"), ("REFUSED", "refused by HT's filters")):
+            L.append(f"     {nm}: {lock_text([x for x in pool if x['kind'] == kd])}")
+        freeze_read(L, st, state_path, KEY_LOCK, one_per_coin(pool, "A5")[0], ne_o=[o for o in ne_o if o >= lk], bud=bud, newest=newest, newest_dec=newest_dec, now_ms=now_ms,
+                    priced=[o for o in ok_te if o >= lk], read=lambda _f1: lock_verdict(pool))
     low_ms = _GK.dl_deploy_ms(DL_LOW, lag_min=10, label=KEY_LOW) if low_ms is None else low_ms
     if low_ms is None:
         return L + [f"  🔉 {KEY_LOW} ($80–130M): ⚠ NOT EVALUABLE — the DECISION_LOG {DL_LOW} commit is not in git yet; nothing is counted.", ""]

@@ -85,3 +85,8 @@ def test_frenzy_green_clock_book_gate():
     assert F._book_ok(9, 1.8, th) and not F._book_ok(10, 2.0, th)       # count ceiling 10
     assert F._book_ok(float("nan"), float("nan"), th)                   # an old stored row without the reading passes
     assert F._book_at("2026-11-13T09:00:00", th, B) == (0, 0.0)         # nothing open before the fills
+
+
+def test_encore_ticket_is_its_own_margin():
+    """🔁💰 DECISION_LOG 681: ENCORE_LONG was read as a full ticket."""
+    assert BK.ticket("ENCORE_LONG", dict(encore_invest_mult=0.3)) == 0.3

@@ -29,7 +29,7 @@ ATR_N = 14
 OI_WIN_MS, OI_TOL_MS, OI_LAG_MAX_MS = 4 * HOUR_MS, 15 * MIN_MS, 30 * MIN_MS
 HT_FILTERS = ("WILLY_FAILED_SPIKE", "WILLY_HT_FAILED_SPIKE", "WILLY_HT_NEAR_HIGH", "WILLY_HT_BURST_REJECTION")
 
-DEFAULTS = dict(up=10.0, min_vol=130e6, churn_taker=0.503, churn_vol=1.613, stop=10.0, atr_k=5.0, oi_gain=100.0, oi_drop=0.0, max_hold_h=120.0, invest=0.2, lev=0.25)
+DEFAULTS = dict(up=10.0, min_vol=130e6, churn_taker=0.503, churn_vol=1.613, stop=10.0, atr_k=5.0, oi_gain=100.0, oi_drop=0.0, max_hold_h=120.0, invest=0.3, lev=0.25)
 FIELDS = dict(up='encore_up_pct', min_vol='encore_min_vol_usd', churn_taker='encore_churn_taker_max', churn_vol='encore_churn_vol_mult', stop='encore_stop_pct',
               atr_k='encore_atr_trail_mult', oi_gain='encore_oi_exit_min_gain_pct', oi_drop='encore_oi_exit_drop_pct', max_hold_h='encore_max_hold_hours',
               invest='encore_invest_mult', lev='encore_lev_mult')

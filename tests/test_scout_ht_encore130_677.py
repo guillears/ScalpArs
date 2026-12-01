@@ -118,14 +118,16 @@ def test_price_case_pending_until_the_whole_path_and_no_trigger():
 def test_memo_needs_funding_and_path():
     r = price()
     assert S.memo_final(r, T0 + 10 * DAYMS) and not S.memo_final(r, T0 + 5 * DAYMS)
-    r["A5"]["funding"] = None
+    k, r["LK"] = r["LK"], None
+    assert not S.memo_final(r, T0 + 10 * DAYMS) and S.memo_final(dict(r, vol=1e6), T0 + 10 * DAYMS)
+    r["LK"], r["A5"]["funding"] = k, None
     assert not S.memo_final(r, T0 + 10 * DAYMS) and S.memo_final("NO_TP", 0) and not S.memo_final("PENDING", 0)
 
 
 def case(i, n=5.0, pair=None, q=None, hold=HR, vol=200e6, kind="REAL", c=0.0):
     q = T0 + i * DAYMS if q is None else q
     w = dict(n=n, net=n, why="trail", funding=0.0, t_out=q + hold)
-    return dict(kind=kind, pair=pair or f"P{i}", te=q, q=q, day=q // DAYMS, touch=q, hit=True, vol=vol, T20=dict(w), A5=dict(w, n=n * 2, net=n * 2), c={"T20": c, "A5": c})
+    return dict(kind=kind, pair=pair or f"P{i}", te=q, q=q, day=q // DAYMS, touch=q, hit=True, vol=vol, T20=dict(w), A5=dict(w, n=n * 2, net=n * 2), LK=dict(w, n=n * 2, net=n * 2), c={"T20": c, "A5": c})
 
 
 def test_one_position_per_coin_on_real_overlap():
@@ -139,7 +141,7 @@ def run(tmp_path, monkeypatch, cases, **kw):
     monkeypatch.setattr(S.E6, "setups", lambda *a: [dict(kind=x["kind"], pair=x["pair"], te=x["te"], E=1.0, touch_ms=x["te"]) for x in cases])
     monkeypatch.setattr(S, "price_case", lambda s, *a, **k: by[s["te"]])
     st = str(tmp_path / "s.json")
-    base = dict(frame=pd.DataFrame(), blocked=pd.DataFrame(), since_ms=0, low_ms=T0 + 10_000 * DAYMS, now_ms=T0 + 300 * DAYMS, bars_fn=lambda *a: [], newest=pd.Timestamp("2028-01-01"), newest_dec=pd.Timestamp("2028-01-01"), state_path=st)
+    base = dict(frame=pd.DataFrame(), blocked=pd.DataFrame(), since_ms=0, low_ms=T0 + 10_000 * DAYMS, lock_ms=T0 + 10_000 * DAYMS, now_ms=T0 + 300 * DAYMS, bars_fn=lambda *a: [], newest=pd.Timestamp("2028-01-01"), newest_dec=pd.Timestamp("2028-01-01"), state_path=st)
     return "\n".join(S.report(**{**base, **kw})), st
 
 
@@ -289,7 +291,119 @@ def test_low_unreadable_share_is_of_every_priced_setup(tmp_path, monkeypatch):
         st = str(d / "s.json")
         monkeypatch.setattr(S.E6, "setups", lambda *a: [dict(kind="REAL", pair=x["pair"], te=x["te"], E=1.0, touch_ms=x["te"]) for x in every])
         monkeypatch.setattr(S, "price_case", lambda s, *a, **k: by[s["te"]])
-        S.report(frame=pd.DataFrame(), blocked=pd.DataFrame(), since_ms=0, low_ms=low_ms, now_ms=T0 + 300 * DAYMS, bars_fn=lambda *a: [], newest=pd.Timestamp("2028-01-01"), newest_dec=pd.Timestamp("2028-01-01"), state_path=st)
+        S.report(frame=pd.DataFrame(), blocked=pd.DataFrame(), since_ms=0, low_ms=low_ms, lock_ms=T0 + 10_000 * DAYMS, now_ms=T0 + 300 * DAYMS, bars_fn=lambda *a: [], newest=pd.Timestamp("2028-01-01"), newest_dec=pd.Timestamp("2028-01-01"), state_path=st)
         return low(st)
     assert go("a", 5, 60) != {} and go("b", 5, 0) == {}                       # 5 of 95 priced = fine · 5 of 35 = deferred
     assert go("c", 5, 0, low_ms=T0 + 2 * DAYMS + HR) == {}                    # fewer than 30 cases left — nothing to freeze, and no crash
+
+
+# ── DECISION_LOG 681 · ENCORE_LOCK (+15 → +5) ──
+def test_lock_constants_are_frozen():
+    assert (S.DL_LOCK, S.KEY_LOCK, S.LOCK_ARM, S.LOCK_FLOOR, S.LOCK_N) == (681, "ENCORE_LOCK", 15.0, 5.0, 30)
+
+
+def test_lock_walk_books_plus_5_net_and_only_after_an_earlier_high():
+    q = T0 + 65 * MIN
+    E = 111.5 * 1.001
+    up_down = lambda m: px(111.5, .1) if m < 200 else px(E * 1.16, .1) if m < 260 else px(max(E * 1.16 - (m - 260) * .05, 90.0), .02)
+    a = A(up_down)
+    wide = np.full(len(a["t"]), 20.0)                                              # a trail far below
+    w = S.walk(a, q, "atr", 5.0, wide, (15.0, 5.0))
+    assert w["why"] == "lock" and w["net"] == pytest.approx(5.0, abs=0.06)
+    assert S.walk(a, q, "atr", 5.0, wide)["net"] < -9.0                           # without the lock it runs to the −10 stop
+    spike = A(lambda m: (111.5, E * 1.2, 110.9, 111.5) if m == 300 else px(111.5, .1))
+    sp = S.walk(spike, q, "atr", 5.0, np.full(len(spike["t"]), 20.0), (15.0, 5.0))
+    assert sp["t_out"] == T0 + 301 * MIN                                           # the arming minute itself never sells at the floor; a gap books the open
+    assert S.walk(A(lambda m: px(111.5, .1) if m < 200 else px(E * 1.14, .1)), q, "atr", 5.0, wide, (15.0, 5.0))["why"] == "time"
+
+
+def test_lock_walk_never_loosens_the_trail():
+    a = A(normal)
+    q = T0 + 65 * MIN
+    assert S.walk(a, q, "atr", 5.0, S.atr1h(a), (15.0, 5.0))["net"] >= S.walk(a, q, "atr", 5.0, S.atr1h(a))["net"] - 1e-9
+
+
+def lk(i, a, b, **k):
+    x = case(i, **k)
+    x["A5"].update(n=a, net=a)
+    x["LK"].update(n=b, net=b)
+    return x
+
+
+def lkd(st):
+    return {k: v for k, v in json.load(open(st)).items() if k.startswith("ENCORE_LOCK")} if os.path.exists(st) else {}
+
+
+def test_price_case_carries_the_lock_walk_and_its_own_funding():
+    assert price()["LK"]["funding"] == -0.5 and "n" in price()["LK"]
+
+
+def test_streak_and_drawdown():
+    assert S.streak([-1, 0, 3, -1]) == 2 and S.streak([]) == 0
+    assert S.drawdown([5, -3, -4, 10]) == -7 and S.drawdown([]) == 0
+
+
+def test_lock_verdict_rules(tmp_path, monkeypatch):
+    up = [lk(i, -8.0 if i % 2 else 20.0, 5.0 if i % 2 else 20.0) for i in range(30)]
+    _, st = run(sub(tmp_path, "a"), monkeypatch, up, lock_ms=0)
+    assert lkd(st)["ENCORE_LOCK"]["verdict"] == "LOCK_CANDIDATE"
+    giant = up[:29] + [lk(29, 900.0, 5.0)]                                          # smoother, but one giant cut away → average worse
+    _, st = run(sub(tmp_path, "b"), monkeypatch, giant, lock_ms=0)
+    assert lkd(st)["ENCORE_LOCK"]["verdict"] == "KEEP_5ATR"
+    tie = [lk(i, [.2, -.3, -.7][i % 3], [.1, -.3, -.7][i % 3]) for i in range(30)]
+    _, st = run(sub(tmp_path, "t"), monkeypatch, tie, lock_ms=0)
+    assert lkd(st)["ENCORE_LOCK"]["verdict"] == "KEEP_5ATR"
+    _, st = run(sub(tmp_path, "c"), monkeypatch, [lk(i, 3.0, 4.0) for i in range(30)], lock_ms=0)
+    assert lkd(st)["ENCORE_LOCK"]["verdict"] == "KEEP_5ATR"                         # better average alone is not enough: no streak / drawdown gain
+    worse = [lk(0, 60.0, 400.0)] + [lk(i, -1.0 if i % 2 else 2.0, -4.0 if i % 2 else 2.0) for i in range(1, 30)]
+    _, st = run(sub(tmp_path, "d"), monkeypatch, worse, lock_ms=0)
+    assert lkd(st)["ENCORE_LOCK"]["verdict"] == "KEEP_5ATR"                         # deeper drawdown
+
+
+def test_lock_era_volume_freeze_once_and_not_evaluable(tmp_path, monkeypatch):
+    up = [lk(i, -8.0 if i % 2 else 20.0, 5.0 if i % 2 else 20.0) for i in range(30)]
+    _, st = run(sub(tmp_path, "a"), monkeypatch, up, lock_ms=T0 + 3 * DAYMS)
+    assert lkd(st) == {}
+    _, st = run(sub(tmp_path, "b"), monkeypatch, [lk(i, -8.0, 5.0, vol=90e6) for i in range(30)], lock_ms=0)
+    assert lkd(st) == {}
+    d = sub(tmp_path, "c")
+    run(d, monkeypatch, up, lock_ms=0)
+    _, st = run(d, monkeypatch, [lk(i, 5.0, -9.0) for i in range(30)], lock_ms=0)
+    assert lkd(st)["ENCORE_LOCK"]["verdict"] == "LOCK_CANDIDATE"
+    txt, st = run(sub(tmp_path, "e"), monkeypatch, up, lock_ms=0, newest=pd.Timestamp("2026-12-04"))
+    assert lkd(st) == {} and "freezing deferred" in txt
+    monkeypatch.setattr(S._GK, "dl_deploy_ms", lambda *a, **k: None)
+    txt, st = run(sub(tmp_path, "f"), monkeypatch, up, lock_ms=None, low_ms=0)
+    assert "ENCORE_LOCK: ⚠ NOT EVALUABLE" in txt and "ENCORE_LOW (DECISION_LOG" in txt and lkd(st) == {}
+
+
+def test_lock_drawdown_ties_survive_float_noise():
+    a = [lk(i, v, w) for i, (v, w) in enumerate(zip([.2, -.3, -.7] + [1.0] * 27, [.1, -.3, -.7] + [1.2] * 27))]
+    assert S.drawdown([.2, -.3, -.7]) != S.drawdown([.1, -.3, -.7]) and S.lock_verdict(a)[0] == "KEEP_5ATR"     # same fall, same streak → nothing better
+
+
+def test_lock_books_are_separate_and_the_freed_coin_is_bought_again():
+    a = lk(0, 160.0, 5.0, pair="X")
+    a["A5"]["t_out"], a["LK"]["t_out"] = a["q"] + 6 * DAYMS, a["q"] + HR
+    b = lk(2, 158.0, 158.0, pair="X")                                               # the 5 × ATR book still holds X
+    A_, B_ = S.lock_books([b, a])
+    assert [x["te"] for x in A_] == [a["te"]] and [x["te"] for x in B_] == [a["te"], b["te"]]
+    assert "Σ +160.0 → +163.0" in S.lock_text([a, b])
+    assert len(S.lock_books([a, b], cut_te=a["te"])[1]) == 1                        # the window closes both books at the same HT open
+
+
+def test_lock_pool_waits_then_leaves_out_and_small_coins_have_no_lock():
+    xs = [lk(i, 1.0, 1.0) for i in range(3)]
+    xs[1]["LK"] = None
+    assert [len(q) if isinstance(q, list) else q for q in S.lock_pool(xs, xs[1]["touch"])] == [1, 0, True]
+    assert [len(q) if isinstance(q, list) else q for q in S.lock_pool(xs, xs[1]["touch"] + 60 * DAYMS)] == [2, 1, False]
+    assert "LK" not in price(vol=SMALL)
+
+
+def test_unread_lock_funding_never_touches_the_other_reads(monkeypatch):
+    monkeypatch.setattr(S, "atr1h", lambda A: np.full(len(A["t"]), 20.0))          # a trail far below: the lock sells first
+    b = bars(lambda m: px(100.0 if m < 0 else 107.0 if m < 60 else 111.5 if m < 600 else 135.0 if m < 660 else max(135.0 - (m - 660) * .05, 95.0), .1))
+    ok = S.price_case(SET, T0 + 10 * DAYMS, None, src(b), lambda *a: 0.5)
+    assert ok["LK"]["t_out"] < ok["A5"]["t_out"]
+    part = S.price_case(SET, T0 + 10 * DAYMS, None, src(b), lambda p, q, z: None if z == ok["LK"]["t_out"] else 0.5)
+    assert part["LK"] is None and all(part[k] == ok[k] for k in ("T20", "A5", "c", "vol", "q"))

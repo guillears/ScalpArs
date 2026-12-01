@@ -1823,7 +1823,7 @@ class SignalThresholds(BaseModel):
     encore_oi_exit_min_gain_pct: float = 100.0      # the open-interest exit is read once the best gain reached this
     encore_oi_exit_drop_pct: float = 0.0            # open interest (coins) down ≥ this % in 4 h → exit; 0 = OFF (operator 12-01: shadow only, "we want to catch the EVAAs")
     encore_max_hold_hours: float = 120.0
-    encore_invest_mult: float = 0.2                 # 📈 operator 12-01: 0.2 × 5× (notional ≈ 24 % of the account, a −10 stop ≈ 2.5 %)
+    encore_invest_mult: float = 0.3                 # 📈 DL 681 operator 12-01 (declared, PAPER; 0.2 from DL 677): 0.3 × 5× (notional ≈ 36 % of the account, a −10 stop ≈ 3.7 %)
     encore_lev_mult: float = 0.25
     # 📉 2026-11-18 DISTRIBUTION_SHORT (DECISION_LOG 586 — operator-approved PAPER run, DECLARED OVERRIDE: reports/LEADS_DEEP_2026-11-18.md L1
     # stamped OBSERVE — fails B1 (26-H1 −0.01), B2 best-5 %-out −0.08 and B4 Kelly −0.010 at T5A). Pure rules: services/distribution.py.

@@ -33,3 +33,18 @@ WILLY sells earlier than +6 (its own target / 90-min cap), so for WILLY the same
 2025–26 R < 1 (same machine) decides, after the skip, one position per coin: PASS per exit = avg > 0 · avg without best 3 > 0 · 2025 and 2026 both > 0 · day-bootstrap P ≥ 0.90 · the CHURN zone worse than the kept rows. Shown: before the skip, < $130M, random minute, WILLY's today filters (GAP not rebuilt → FAILED_SPIKE only) kept / refused, 4 half-years, DCR / DD at 0.15 alone and together with HT-like (joint book, one position per coin).
 Master: every real WILLY fill (MASTER_POOL + current batch; stack_keep = today's filters) walked on the same rule; per batch, WITH the caveat that its N is small.
 Decision rule for the recommendation: WILLY in only if PASS on the exit that would run AND the real kept WILLY re-buys are not negative without a reason; else HT only.
+
+## Addendum 4 — winners vs losers, the parts Addendum 1 did not test (operator 2026-12-01: "nothing separates winners vs losers? hard to believe"; written before any number below)
+Prior (not repeated): Addendum 1 = 8,614 zones on NET (winsorised), CHURN confirmed. New: ① the ENTRY labels it skipped (the RAN label was pre-registered and never tested): REACH = log(1 + best gain before −10 %) and WORKED = best ≥ +20 % before −10 %, 5 days;
+② WIN = booked 5 × ATR > 0; ③ new variables: re-buys of the same coin in the last 7 / 30 days (n7, n30), result of its last finished re-buy (last_a5), HT setups market-wide in 24 h (hot24), share of HT setups opened 1–8 days ago that touched +6 (cont7), weekday; ④ path decomposition of the losers (entry never worked vs gave back).
+Rows: ≥ $130M, after the CHURN skip (what trades). DEV 2025–26 R ≥ 1 or unknown finds; OOS 2021–24 all classes confirms once. Score = Welch t per label; same sign 2025 / 2026 on that label AND on booked 5 × ATR (winsorised +100); zone and rest N ≥ 20; top 10 1D + top 10 2D per label frozen (cut values from DEV).
+Confirm: same sign on the label and on booked 5 × ATR, max-null over the 20 (day shuffle 500) p ≤ 0.10. Three labels = three families: a pass must hold p ≤ 0.10 / 3 = 0.033 to be called one; 0.033–0.10 = observe line at most.
+OOS was opened by Addenda 1–3 (levels and the CHURN line seen; these labels were not).
+
+## Addendum 5 — breakeven / low locks (written after Addendum 4's decomposition, before any lock number below)
+Prior: locks tested only from +30 % (Addendum 2). New: once the best price of an earlier minute is ≥ +X (10 / 15 / 20 / 30) the stop moves to a net floor F (0, +5 where X ≥ 15, −5) — 5 × ATR line, −10 stop, 5 days unchanged. 11 cells, rows as Addendum 4.
+Pass = paired Δ vs 5 × ATR (winsorised ± 100) > 0 on DEV (2025 and 2026 both) and OOS, each > 0 without its 3 best Δ; OOS centred day-bootstrap max over the cells p ≤ 0.10.
+
+## Addendum 6 — "+15 → floor +5" as a RISK rule (operator 2026-12-01: "yes run it, add the line"; written before any drawdown / streak number)
+Not an edge claim (Addendum 5: no cell passes). Question: at equal return, is the path smoother? One position per coin under EACH exit, after the CHURN skip, R ≥ 1 (P1) and + unknown (P2), both eras. Shown: N, WR, average, w/o best 3, DCR, max DD, worst day, longest losing streak at 0.2 / 0.3 / 0.5, day-block bootstrap of ΔDCR and ΔDD.
+CANDIDATE (operator) = in BOTH eras (P1 2025–26, P2 2021–24): max DD and losing streak not worse, one of them better, and DCR not lower by more than 10 % of today's. Neighbours (+10 / +15 / +20 / +30 × −5 / 0 / +5) shown: a lone cell between worse neighbours = luck. Real re-buys shown.

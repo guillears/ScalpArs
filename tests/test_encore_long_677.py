@@ -125,7 +125,7 @@ def test_exit_stop_trail_oi_time_and_order():
 
 def test_params_and_config_errors():
     p = X.encore_params(_th(encore_stop_pct=50.0, encore_invest_mult=5, encore_atr_trail_mult="x"))
-    assert (p['stop'], p['invest'], p['atr_k']) == (10.0, 0.2, 5.0)                             # a bad value never widens the rule
+    assert (p['stop'], p['invest'], p['atr_k']) == (10.0, 0.3, 5.0)                             # a bad value never widens the rule
     import services.trading_engine as TE
     th = TE.config.trading_config.thresholds
     assert X.encore_config_errors(th) == []
@@ -449,7 +449,7 @@ def test_open_position_size_stamps_backstop(monkeypatch):
     r, blocks, rows, opened = W._e2e(monkeypatch, "ENCUSDT", encore_long=True, encore_bar_close_ms=int(time.time() * 1000), entry_enc_kind="REAL", entry_enc_ht_price=0.9,
                                      entry_enc_atr1h=0.05, entry_enc_vol24_usd=2e8, entry_enc_taker24=.51, entry_enc_vol24_7d=1.2, entry_enc_touch_min=30.0, entry_enc_up_pct=11.0,
                                      entry_enc_decision_price=1.0, entry_bull_pct=50.0)
-    assert r is not None and r.entry_strategy == r.cell_multiplier_source == "ENCORE_LONG" and r.leverage == 5 and r.cell_multiplier == pytest.approx(0.2)
+    assert r is not None and r.entry_strategy == r.cell_multiplier_source == "ENCORE_LONG" and r.leverage == 5 and r.cell_multiplier == pytest.approx(0.3)
     assert (r.entry_enc_kind, r.entry_enc_atr1h, r.encore_atr1h, r.entry_enc_vol24_7d) == ("REAL", 0.05, 0.05, 1.2) and r.resting_tp_price is None
     assert r.backstop_pct == TE.order_backstop_pct(TE.config.trading_config.thresholds, "ENCORE_LONG", leverage=5) > 10.0
     c = TE._open_orders_cache["ENCUSDT"][-1]
@@ -541,7 +541,7 @@ def test_config_defaults_json_and_ui():
     for k, d in X.DEFAULTS.items():
         assert f[X.FIELDS[k]].default == d == js[X.FIELDS[k]], k
         assert html.count(f"'{X.FIELDS[k]}', ") == 1, k                                        # one list → load + save
-    assert js["encore_oi_exit_drop_pct"] == 0.0 and js["encore_invest_mult"] == 0.2 and js["encore_lev_mult"] == 0.25
+    assert js["encore_oi_exit_drop_pct"] == 0.0 and js["encore_invest_mult"] == 0.3 and "invest ?? 0.2}" not in html.split("ENCORE_NUM_FIELDS", 1)[1][:3000] and "encore_invest_mult ?? 0.3" in html and js["encore_lev_mult"] == 0.25
     ids = [m for m in ("enabled", "refused", "up", "min-vol", "churn-taker", "churn-vol", "stop", "atr", "oi-gain", "oi-drop", "max-hold", "invest-mult", "lev-mult")]
     for m in ids:
         assert html.count(f'id="config-enc-{m}"') == 1, m

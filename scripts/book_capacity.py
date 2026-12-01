@@ -25,7 +25,7 @@ EPS = 1e-9
 SLEEVE_KEY = {
     "FRENZY_LONG": "frenzy_long_invest_mult", "FRENZY_WIDE": "frenzy_wide_invest_mult", "FRENZY_LITE": "frenzy_lite_invest_mult",
     "FRENZY_LITE_RETRY": "frenzy_lite_retry_invest_mult", "FRENZY_WILLY": "frenzy_willy_invest_mult", "FRENZY_WILLY_HT": "frenzy_willy_invest_mult",
-    "FLATBASE_SHORT": "flatbase_invest_mult",
+    "FLATBASE_SHORT": "flatbase_invest_mult", "ENCORE_LONG": "encore_invest_mult",   # 🔁💰 (681)
 }
 OWN_KEY = {
     "BULLRUN_LONG": ("bullrun_invest_mult", 1.0), "BULLRUN": ("bullrun_invest_mult", 1.0),

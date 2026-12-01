@@ -1,0 +1,305 @@
+#!/usr/bin/env python3
+"""🔁💰 Scout — ENCORE130: HT_ENCORE (DECISION_LOG 668) only on coins with ≥ $130M of 24 h volume, held up to 5 days with a wide trail (DECISION_LOG 677, operator
+2026-12-01 after EVAA ran +705 % from HT's entry: "yes run 1, and build the watch line with 2" · "i want with both exits please"). OBSERVE only — HT keeps its +6.
+
+RULE     after HT's +6 touch, the first finished 5m candle (≥ 5 min after the touch, ≤ 24 h) that closes ≥ +10 % above HT's entry, with the coin's last 24 h
+         $ volume (closed 1m: base volume × close) ≥ $130M → buy the next 1m open. Stop −10 % net · 5 days · TWO co-equal exits, read apart:
+         T20 = sell 20 % under the best price so far · A5 = sell 5 × ATR(1h) under it (mean true range of the last 14 closed hours, refreshed each hour, so the line
+         may widen again, exactly as tested). A first candle under $130M refuses that HT setup for good.
+CASES    as DL 668: REAL HT fills sold at +6 and the setups HT's FILTERS refused (②, 3.7 × more cases; weaker, shown apart). One ENCORE position per coin and exit, in
+         re-entry order. Cases opened before the DL 677 commit (+ 10 min) are IN-SAMPLE and never decide. A case is priced once its whole 24 h + 5 day path is past.
+PRICE    1m public klines, taker 0.05 + 0.10 slip, real funding; the line of a minute uses the best high of earlier minutes; a gap books the open.
+CONTROL  the same exit bought at a random minute AT OR AFTER the trigger, up to 24 h after the touch (≥ 1 h wide; 10 draws, seeded by coin and touch; ex-funding both
+         sides) — never before it: a draw before the +10 % candle already knows the +10 % came (the look-ahead of scout 668's control and of the first ENCORE_OOS read).
+🔒 READ  per exit, frozen ONCE (reports/SCOUT_HT_ENCORE130_677.json, gitignored): N ≥ 30 on ≥ 8 days → average WITHOUT its best case > 0 ∧ beats the control = PAPER
+         CANDIDATE (operator decides) · plain average > 0 only = one extension to 60 · ≤ 0 = DROP. Weak by nature: a no-edge sleeve shows a positive plain
+         average at 30 trades 46 % of the time (backtest redraws), without its best case ≈ 21 %.
+EVIDENCE (in-sample, 2025-02 → 2026-11; reports/HT_GOOD_COIN_2026-12-01.md): all setups ≥ $130M 154 · T20 +6.25 (without best 3 +3.5) · A5 +6.6 (+2.4); < $130M −2.5; luck p 0.11
+         (0.43 over every exit); CHURN setups are NOT removed here (ENCORE_LONG skips them — its own scout_encore_long_677.py); today's-filter setups 42 · +9.7 / +15.3 (without best 3 +0.6 / +0.9). Unseen 2021-12 → 2024-12 read: reports/ENCORE_OOS_2026-12-01.md.
+Usage: venv/bin/python -I scripts/scout_ht_encore130_677.py"""
+import json
+import os
+import sys
+import time
+import zlib
+
+import numpy as np
+import pandas as pd
+
+_D = os.path.dirname(os.path.abspath(__file__))
+_D in sys.path or sys.path.insert(0, _D)
+_R = os.path.dirname(_D)
+_R in sys.path or sys.path.insert(0, _R)
+import scout_gatekit as _GK            # noqa: E402
+import scout_ht_encore_668 as E6       # noqa: E402  (cases, triggers, bars, verdict text: one ruler)
+import scout_long_stop4 as LS          # noqa: E402
+import scout_flatbase_short as _FB     # noqa: E402
+import scout_exh_wide_585 as _W        # noqa: E402
+import scout_blocked_filters as _BF    # noqa: E402
+import scout_dist_tp_shadow as _DT     # noqa: E402
+
+DL, KEY = 677, "ENCORE130"
+STATE = os.path.join(_R, "reports", "SCOUT_HT_ENCORE130_677.json")
+CACHE = os.path.join(_R, "reports", "backtest_cache", "scout_ht_encore130")
+MEMO, MEMO_VER = os.path.join(CACHE, "cases.json"), "v1"
+MIN1, HOUR, DAY = E6.MIN1, E6.HOUR, E6.DAY
+VOL_CUT, SL, HOLD_H, WIN_H, DRAWS, STALE_H = 130e6, 10.0, 120, E6.WIN_H, 10, 72      # FROZEN
+EXITS = {"T20": ("pct", 20.0), "A5": ("atr", 5.0)}                                  # FROZEN, co-equal
+NAMES = {"T20": "20 % trail", "A5": "5 × ATR(1h) trail"}
+PATH_MS = (WIN_H + HOLD_H) * HOUR + 75 * MIN1
+
+
+def arrays(bars):
+    a = np.array([[float(x) for x in q[:6]] for q in bars]).reshape(-1, 6)
+    return dict(t=a[:, 0].astype("int64"), o=a[:, 1], h=a[:, 2], l=a[:, 3], c=a[:, 4], v=a[:, 5])
+
+
+def vol24(A, q_ms):
+    """$ volume of the 1,440 closed minutes before q (base volume × close). None = more than 40 minutes missing."""
+    i, j = np.searchsorted(A["t"], [int(q_ms) - DAY, int(q_ms)])
+    return float((A["v"][i:j] * A["c"][i:j]).sum()) if j - i >= 1400 else None
+
+
+def atr1h(A):
+    """per minute: mean true range of the last 14 hours closed by the END of the previous minute, in price (NaN before 14 full hours + a previous close). PURE."""
+    b = A["t"] // HOUR
+    u, st, n = np.unique(b, return_index=True, return_counts=True)
+    e = st + n - 1
+    done = (A["t"][e] + MIN1) % HOUR == 0                                   # the hour's last minute is in the data
+    u, st, e = u[done], st[done], e[done]
+    H = np.array([A["h"][x:y + 1].max() for x, y in zip(st, e)])
+    Lo = np.array([A["l"][x:y + 1].min() for x, y in zip(st, e)])
+    K = A["c"][e]
+    out = np.full(len(A["t"]), np.nan)
+    if not len(K):
+        return out
+    pc = np.r_[np.nan, K[:-1]]
+    tr = np.maximum(H - Lo, np.maximum(np.abs(H - pc), np.abs(Lo - pc)))
+    v = np.full(len(A["t"]), np.nan)
+    v[e] = pd.Series(tr).rolling(14).mean().values
+    return pd.Series(v).ffill().shift(1).values
+
+
+def walk(A, q_ms, kind, k, atr=None):
+    """one ENCORE position from the 1m bar opening at q_ms → dict(net ex-funding, why, E, t_out) | None = pending / no ATR. PURE."""
+    i, n = np.searchsorted(A["t"], [int(q_ms), int(q_ms) + HOLD_H * HOUR])
+    if i >= len(A["t"]) or int(A["t"][i]) != int(q_ms):
+        return None
+    E = float(A["o"][i]) * (1 + E6.SLIP / 100)
+    hs = E6.net_px(E, -SL)
+    h, lo, o = A["h"][i:n], A["l"][i:n], A["o"][i:n]
+    pk = np.maximum.accumulate(np.r_[E, h])[:-1]
+    if kind == "pct":
+        ln = pk * (1 - k / 100)
+    else:
+        if atr is None or not np.isfinite(atr[i]):
+            return None
+        ln = pk - k * atr[i:n]
+    st = np.fmax(ln, hs)
+    z = np.nonzero(lo <= st)[0]
+    if len(z):
+        x, px = int(z[0]), None
+        px, why = min(st[x], o[x]), ("trail" if ln[x] > hs else "stop")
+    elif len(h) and int(A["t"][n - 1]) >= int(q_ms) + HOLD_H * HOUR - MIN1:
+        x, px, why = len(h) - 1, float(A["c"][n - 1]), "time"
+    else:
+        return None
+    px = float(px) * (1 - E6.SLIP / 100)
+    return dict(net=(px / E - 1) * 100 - E6.FEE - E6.FEE * px / E, why=why, E=E, t_out=int(A["t"][i + x]))
+
+
+def control(A, pair, touch_ms, q_ms, atr):
+    """→ {exit: mean net ex-funding of DRAWS random minutes of [trigger, max(trigger + 1 h, touch + 24 h))} (None = no draw priced)."""
+    m0 = int(touch_ms) // MIN1 * MIN1
+    lo = int((int(q_ms) - m0) // MIN1)
+    off = np.random.default_rng(zlib.crc32(f"{pair}|{m0}".encode())).integers(lo, max(lo + 60, WIN_H * 60), DRAWS)
+    out = {}
+    for x, (kind, k) in EXITS.items():
+        w = [walk(A, m0 + int(q) * MIN1, kind, k, atr) for q in off]
+        w = [q["net"] for q in w if q is not None]
+        out[x] = float(np.mean(w)) if w else None
+    return out
+
+
+def price_case(s, now_ms, bud, bars_fn=None, funding_fn=None):
+    """s as scout_ht_encore_668.price_case. → 'NO_TP' · 'PENDING' · 'NOT_EVALUABLE: …' · dict(hit = False: never +10 %) ·
+    dict(hit = True, vol = 24 h $, T20 = {...}, A5 = {...}, c = control)."""
+    get = bars_fn or (lambda p, a, b: E6._bars(p, a, b, now_ms, bud))
+    te, E = int(s["te"]), float(s["E"])
+    m_te, touch = te // MIN1 * MIN1, s.get("touch_ms")
+    if touch is None:
+        b = get(s["pair"], m_te, m_te + E6.HT_HOLD_H * HOUR)
+        if b is None:
+            return "PENDING" if now_ms < m_te + (E6.HT_HOLD_H + STALE_H) * HOUR else "NOT_EVALUABLE: no HT path"
+        why, touch = E6.ht_touch(b, te, E)
+        if why == "PENDING":
+            return "PENDING" if now_ms < m_te + (E6.HT_HOLD_H + STALE_H) * HOUR else "NOT_EVALUABLE: no complete HT path"
+        if why != "TP":
+            return "NO_TP"
+    touch = int(touch) // MIN1 * MIN1
+    stale = now_ms >= touch + PATH_MS + STALE_H * HOUR
+    b = get(s["pair"], touch - 26 * HOUR, touch + WIN_H * HOUR + 10 * MIN1)
+    if not b:
+        return "PENDING" if not stale else "NOT_EVALUABLE: no price path"
+    q = E6.triggers(b, E, touch).get("UP10")
+    if q is None and int(b[-1][0]) < touch + WIN_H * HOUR - 10 * MIN1:
+        return "PENDING" if not stale else "NOT_EVALUABLE: no complete 24 h window"
+    out = dict(kind=s["kind"], pair=s["pair"], te=te, day=te // DAY, touch=touch, hit=q is not None, q=q)
+    if q is None:
+        return out
+    out["vol"] = vol24(arrays(b), q)
+    if out["vol"] is None:
+        return "NOT_EVALUABLE: 24 h volume unread"
+    if now_ms < touch + PATH_MS:
+        return "PENDING"                                                     # re-entry ≤ 24 h + 5 days, and the control's latest draw needs the same path
+    more = get(s["pair"], touch + WIN_H * HOUR + 10 * MIN1, touch + PATH_MS)
+    if not more:
+        return "PENDING" if not stale else "NOT_EVALUABLE: no exit path"
+    A = arrays(sorted({int(x[0]): x for x in list(b) + list(more)}.values(), key=lambda x: int(x[0])))
+    atr = atr1h(A)
+    for x, (kind, k) in EXITS.items():
+        w = walk(A, q, kind, k, atr)
+        if w is None:
+            return "PENDING" if not stale else "NOT_EVALUABLE: no complete exit path"
+        fs = (funding_fn or (lambda p, a, z: _FB.funding_sum_pct(p, a, z, bud, now_ms)))(s["pair"], q, w["t_out"])
+        if fs is None and not stale:
+            return "PENDING"
+        if fs is None:
+            return "NOT_EVALUABLE: funding unread"
+        w["funding"] = float(-fs)
+        w["n"] = w["net"] + w["funding"]
+        out[x] = w
+    out["c"] = control(A, s["pair"], touch, q, atr)
+    return out
+
+
+def memo_final(pr, now_ms):
+    if pr == "NO_TP":
+        return True
+    if not isinstance(pr, dict) or now_ms < pr["touch"] + (PATH_MS if pr["hit"] else (WIN_H + 1) * HOUR):
+        return False
+    return not pr["hit"] or all(pr[x]["funding"] is not None for x in EXITS)
+
+
+def one_per_coin(xs, ex):
+    """drop re-entries that overlap an earlier counted one of the coin under exit ex (the live bot holds one position per coin) → (kept, dropped count)."""
+    end, keep = {}, []
+    ys = sorted(xs, key=lambda x: (x["q"], x["te"]))
+    for x in ys:
+        if x["q"] >= end.get(x["pair"], 0):
+            keep.append(x)
+            end[x["pair"]] = x[ex]["t_out"] + MIN1
+    return sorted(keep, key=lambda x: x["te"]), len(ys) - len(keep)
+
+
+def rows_of(xs, ex):
+    return [dict(n=x[ex]["n"], nx=x[ex]["net"], c=x["c"].get(ex), day=x["day"], pair=x["pair"], why=x[ex]["why"], te=x["te"], kind=x["kind"], fund=x[ex]["funding"]) for x in xs]
+
+
+def _load_json(p):
+    try:
+        with open(p) as fh:
+            d = json.load(fh)
+        return d if isinstance(d, dict) else None
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError):
+        return None
+
+
+def _save_json(p, d):
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p + ".tmp", "w") as fh:
+        json.dump(d, fh, indent=1)
+    os.replace(p + ".tmp", p)
+
+
+def report(frame=None, blocked=None, since_ms=None, era_ms=None, state_path=STATE, now_ms=None, bars_fn=None, funding_fn=None, newest=None, newest_dec=None):
+    now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
+    L = [f"## 🔁💰 {KEY} observe line (DECISION_LOG {DL}) — buy the coin again after HT's +6 only with ≥ $130M of 24 h volume · 5m close ≥ +10 %, −10 stop, 5 days · 20 % trail and 5 × ATR(1h) trail", ""]
+    if since_ms is None:
+        since_ms = _GK.dl_deploy_ms(DL, lag_min=10, label=KEY)
+    if since_ms is None:
+        return L + [f"⚠ NOT EVALUABLE — the DECISION_LOG {DL} commit is not in git yet; nothing is counted.", ""]
+    st = _load_json(state_path)
+    if frame is None:
+        frame = _W.load(sleeve=E6.HT, cols=E6.COLS)
+        era_ms = _GK.dl_deploy_ms(608, lag_min=10, label=KEY + " era") if era_ms is None else era_ms
+    if blocked is None:
+        b = _BF.load_blocked(since_ms=int(since_ms))
+        blocked = b[b.sleeve == E6.HT] if len(b) else b
+    newest = _DT.newest_export() if newest is None else newest
+    newest_dec = E6._newest_dec() if newest_dec is None else newest_dec
+    bud, live = LS.Budget(), bars_fn is None
+    memo, dirty = ((_load_json(MEMO) or {}) if live else {}), False
+    fwd, ins, ne, pend, not_tp, no_up, ne_o = [], [], {}, 0, 0, 0, []
+    for s in E6.setups(frame, blocked, since_ms, era_ms):
+        is_f = s["te"] >= int(since_ms)
+        mk = f"{MEMO_VER}|{s['kind']}|{s['pair']}|{s['te']}|{s['E']:.10g}"
+        pr = memo.get(mk) if live else None
+        if pr is None:
+            pr = price_case(s, now_ms, bud, bars_fn, funding_fn)
+            if live and memo_final(pr, now_ms):
+                memo[mk], dirty = pr, True
+        if pr == "PENDING":
+            pend += 1
+            if is_f:
+                break                                  # open-time prefix: the read waits at the first unpriced setup (up to 6 days)
+            continue
+        if pr == "NO_TP":
+            not_tp += is_f
+        elif isinstance(pr, str):
+            ne[pr] = ne.get(pr, 0) + 1
+            if is_f:
+                ne_o.append(s["te"])
+        elif not pr["hit"]:
+            no_up += is_f
+        else:
+            (fwd if is_f else ins).append(pr)
+    if dirty:
+        try:
+            _save_json(MEMO, memo)
+        except (OSError, TypeError, ValueError):
+            pass
+    hi = lambda xs: [x for x in xs if x["vol"] >= VOL_CUT]
+    lo = lambda xs: [x for x in xs if x["vol"] < VOL_CUT]
+    L.append(f"  FORWARD (HT setups opened ≥ {pd.Timestamp(int(since_ms), unit='ms'):%Y-%m-%d %H:%M} UTC) that touched +6 and closed ≥ +10 %: {len(fwd)} · ≥ $130M {len(hi(fwd))} · never ≥ +10 in 24 h {no_up}"
+             f" · refused setups that never touched +6 {not_tp}" + (f" · ≥ {pend} pending (the read waits at the first; a case needs 6 days)" if pend else "") + (f" · not evaluable {ne}" if ne else ""))
+    for ex in EXITS:
+        d, sh = one_per_coin(hi(fwd), ex)
+        f1 = rows_of(d, ex)
+        key = f"{KEY}:{ex}"
+        rec, s1 = (st.get(key), st.get(key + ":stage1")) if st is not None else (None, None)
+        L.append(f"  **{NAMES[ex]}** · DECIDING (≥ $130M, real + refused; {sh} overlap dropped): {E6.line_text(f1)}")
+        for kd, nm in (("REAL", "real HT sales"), ("REFUSED", "refused by HT's filters")):
+            L.append(f"     {nm}: {E6.line_text([r for r in f1 if r['kind'] == kd])}")
+        L.append(f"     control group < $130M (never traded): {E6.line_text(rows_of(one_per_coin(lo(fwd), ex)[0], ex))}")
+        L.append(f"     in-sample real fills ≥ $130M (never deciding, incl. EVAA 11-29): {E6.line_text(rows_of(one_per_coin(hi(ins), ex)[0], ex))}")
+        vd, txt, k = E6.verdict(f1, stage1=bool(s1))
+        hold = ["a fetch stopped this run"] if bud.stop else []
+        if vd != "COLLECTING":
+            dec = f1[:k]
+            edge = pd.Timestamp(dec[-1]["te"], unit="ms") + pd.Timedelta(hours=E6.EXPORT_HOLD_H)
+            hold += [n for n, x in (("newest orders export < the deciding case's open + 24 h", newest), ("newest decisions export < the deciding case's open + 24 h", newest_dec)) if x is None or x < edge]
+            nf = sum(1 for r in dec if r["fund"] is None)
+            nne = sum(1 for o in ne_o if o <= dec[-1]["te"])
+            hold += [f"funding unread on {nf} deciding case(s)"] if nf else []
+            hold += [f"{nne} forward setups NOT EVALUABLE (> 10 %) — check before reading"] if nne > 0.10 * (k + nne) else []
+        if st is None or (rec is not None and not (isinstance(rec, dict) and rec.get("verdict"))):
+            L.append("     ⚠ state file corrupt — operator restore needed; not frozen this run.")
+            rec = None
+        elif vd != "COLLECTING" and not hold and rec is None:
+            new = dict(verdict=vd, detail=txt, run_at=pd.Timestamp(now_ms, unit="ms").strftime("%Y-%m-%d %H:%M UTC"))
+            st[key + ":stage1" if vd == "EXTEND" else key] = new
+            rec = None if vd == "EXTEND" else new
+            try:
+                _save_json(state_path, st)
+            except OSError as e:
+                L.append(f"     ⚠ state not saved ({e})")
+        L.append(f"     **FROZEN ({rec.get('run_at')}): {rec.get('verdict')}** — {rec.get('detail')}" if rec else f"     Now: {vd} — {txt}"
+                 + (f" · 30-case stage frozen {s1.get('run_at')}: EXTEND" if s1 else "") + (" · ⏸ freezing deferred: " + " · ".join(hold) if hold else ""))
+    return L + [""]
+
+
+if __name__ == "__main__":
+    print("\n".join(report()))

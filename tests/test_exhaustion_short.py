@@ -477,7 +477,7 @@ def test_config_defaults_json_ui_and_exports():
     assert html.count("..._buildConfigLines(cfg, changelog, hr, hr2, status)") == 2 and "🪫 EXHAUSTION_SHORT (DECISION_LOG 578" in html
     assert "⛔ Momentum entries (DECISION_LOG 578)" in html and "+ exhaustionMonitorStr(m)" in html
     assert html.count("...frenzyReportLines(perf, hr2)") == 2
-    assert html.count("FRENZY_WILLY_HT · FLATBASE_SHORT · EXHAUSTION_SHORT · DISTRIBUTION_SHORT)") == 2   # 📉 (586) appended
+    assert html.count("FRENZY_WILLY_HT · FLATBASE_SHORT · EXHAUSTION_SHORT · DISTRIBUTION_SHORT · ENCORE_LONG)") == 2   # 📉 (586) appended
     main = open(os.path.join(ROOT, "main.py"), encoding="utf-8").read()
     assert '("EXHAUSTION_SHORT", "🪫 EXHAUSTION_SHORT (' in main and 'if _fz_es == "EXHAUSTION_SHORT":' in main
     assert "_exh_cfg_errors(new_config.thresholds, _sb_lev)" in main and "'EXHAUSTION_SHORT': ('exhaustion_short_enabled',)" in main

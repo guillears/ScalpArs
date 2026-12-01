@@ -53,6 +53,7 @@ def _iso(v):
 # a direction where one strategy name serves both (MOMENTUM). Display / report only — never read by trading.
 SLEEVE_SWITCHES = (
     ("EXHAUSTION_SHORT", ("exhaustion_short_enabled",), ("EXHAUSTION_SHORT",), None, None),
+    ("ENCORE_LONG", ("encore_long_enabled",), ("ENCORE_LONG",), None, None),   # 🔁💰 (677)
     ("DISTRIBUTION_SHORT", ("distribution_short_enabled",), ("DISTRIBUTION_SHORT",), None, None),
     ("FLATBASE_SHORT", ("flatbase_short_enabled",), ("FLATBASE_SHORT",), None, None),
     ("FRENZY_WILLY_HT", ("frenzy_willy_enabled", "frenzy_willy_ht_enabled"), ("FRENZY_WILLY_HT",), None, None),

@@ -159,10 +159,15 @@ EXIT["scout_tp_runner_636.py"] = dict(dl="636 · 647", sleeves="FRENZY_WILLY_HT 
 EXIT["scout_ht_encore_668.py"] = dict(dl="668", sleeves="FRENZY_WILLY_HT (+6 touches)", walks={
     "frenzy_willy_ht_tp_pct": 6.0, "frenzy_willy_ht_high_target_enabled": False, "frenzy_willy_ht_late_tp_enabled": False,
     "frenzy_willy_ht_max_hold_minutes": 1440.0, "frenzy_willy_stop_pct": 4.0})
+# 🔁💰 (677) ENCORE130 = the same +6 touches with the ≥ $130M volume gate → the same exit pins
+EXIT["scout_ht_encore130_677.py"] = dict(dl="677", sleeves="FRENZY_WILLY_HT (+6 touches, ≥ $130M)", walks=dict(EXIT["scout_ht_encore_668.py"]["walks"]))
 PROXY = {"scout_bearrun_v2.py": "359", "scout_bearrun_r24.py": "369",
          "scout_g51_band1_watch.py": "463"}   # 👁 (463) refused band-① signals on the audit's +0.40 / −0.70 ruler, never the live exit
 BOOKED = {   # booked P&L — `era` = drops fills by WILLY exit era (registered on the old +1.25 exit)
     # 🤫 (654) FB_QUIET_BASE judges booked FLATBASE fills (quiet base vs the rest) → pinned to the exit the sleeve runs (net TP 653, funding stop 607)
+    # 🔁💰 (677) ENCORE_LONG's revert alert judges booked fills → pinned to the exit the sleeve runs
+    "scout_encore_long_677.py": {"encore_stop_pct": 10.0, "encore_atr_trail_mult": 5.0, "encore_oi_exit_min_gain_pct": 100.0, "encore_oi_exit_drop_pct": 0.0,
+                                 "encore_max_hold_hours": 120.0},
     "scout_fb_quiet_base_654.py": {"flatbase_tp_pct": 5.0, "flatbase_stop_pct": 10.0, "flatbase_max_hold_hours": 72.0,
                                    "flatbase_tp_counts_funding": True, "flatbase_stop_counts_funding": True},
     # 🪫 (578) the EXHAUSTION_SHORT revert gate reads booked fills (re-priced with the modelled slippage) → pinned to the exit the sleeve runs

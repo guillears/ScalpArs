@@ -81,6 +81,7 @@ _monitor_task = None
 _bnb_swap_task = None
 _nav_task = None
 _frenzy_task = None
+_encore_task = None   # 🔁💰 (677)
 _orderbook_task = None
 _app_trade_task = None   # 🧾 (DECISION_LOG 329) Binance-app trade recorder
 _alt_corr_task = None   # 📈 (DECISION_LOG 383) alt-correlation regime stamp refresher
@@ -282,6 +283,28 @@ async def frenzy_loop():
             raise
         except Exception as e:
             logger.error(f"[FRENZY_LOOP] error: {e}")
+            await asyncio.sleep(30)
+
+
+async def encore_loop():
+    """🔁💰 (DECISION_LOG 677) ENCORE_LONG: ~2 s after every 5-minute close — setups / triggers / orders while the sleeve is on and the bot runs, and the open ENCORE
+    positions' ATR + open-interest upkeep whether it is on or off. Its own task (never waits for the FRENZY pass or the scan). Never stops on an error."""
+    global should_stop
+    await asyncio.sleep(20)
+    logger.info("[ENCORE_LOOP] started — the ENCORE pass runs ~2 s after every 5-minute close")
+    while not should_stop:
+        try:
+            _now = time.time()
+            await asyncio.sleep(max(1.0, (int(_now // 300) + 1) * 300 + 2 - _now))
+            if should_stop:
+                break
+            async with AsyncSessionLocal() as db:
+                await trading_engine.initialize(db)
+            await trading_engine.encore_pass()   # opens only while the bot runs; the open positions' ATR upkeep always
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            logger.error(f"[ENCORE_LOOP] error: {e}")
             await asyncio.sleep(30)
 
 
@@ -694,7 +717,7 @@ async def nav_snapshot_loop():
 
 async def start_background_tasks():
     """Start background trading tasks"""
-    global _scan_task, _monitor_task, _bnb_swap_task, _nav_task, _frenzy_task, _orderbook_task, _app_trade_task, _alt_corr_task, _mkt_up4h_task, should_stop
+    global _scan_task, _monitor_task, _bnb_swap_task, _nav_task, _frenzy_task, _encore_task, _orderbook_task, _app_trade_task, _alt_corr_task, _mkt_up4h_task, should_stop
     should_stop = False
     
     # Start WebSocket tracker for real-time price tracking
@@ -718,6 +741,7 @@ async def start_background_tasks():
     _bnb_swap_task = asyncio.create_task(bnb_swap_loop())
     _nav_task = asyncio.create_task(nav_snapshot_loop())
     _frenzy_task = asyncio.create_task(frenzy_loop())   # 🔥 Oct-3: FRENZY at the bar close, not after the scan
+    _encore_task = asyncio.create_task(encore_loop())   # 🔁💰 (677) ENCORE_LONG, its own 5m pass
     _orderbook_task = asyncio.create_task(orderbook_loop())   # 📖 Oct-3: order-book snapshots (research)
     _alt_corr_task = asyncio.create_task(alt_corr_loop())   # 📈 (DECISION_LOG 383) alt-correlation stamp, once per 5m close (observe-only)
     _mkt_up4h_task = asyncio.create_task(mkt_up4h_loop())   # 🌡 (DECISION_LOG 489) Market-hot (top-100 up over 4 h) stamp, once per hour (observe-only)
@@ -743,7 +767,7 @@ async def start_background_tasks():
 
 async def stop_background_tasks():
     """Stop background trading tasks"""
-    global _scan_task, _monitor_task, _bnb_swap_task, _nav_task, _frenzy_task, _orderbook_task, _app_trade_task, _alt_corr_task, _mkt_up4h_task, should_stop
+    global _scan_task, _monitor_task, _bnb_swap_task, _nav_task, _frenzy_task, _encore_task, _orderbook_task, _app_trade_task, _alt_corr_task, _mkt_up4h_task, should_stop
     should_stop = True
 
     # Stop WebSocket tracker
@@ -771,7 +795,7 @@ async def stop_background_tasks():
             await _tt
         except (asyncio.CancelledError, Exception):
             pass
-    for task in (_monitor_task, _scan_task, _bnb_swap_task, _nav_task, _frenzy_task, _orderbook_task):
+    for task in (_monitor_task, _scan_task, _bnb_swap_task, _nav_task, _frenzy_task, _encore_task, _orderbook_task):
         if task:
             task.cancel()
             try:
@@ -1402,6 +1426,15 @@ async def _exhaustion_reset_state(db, is_paper):
     await db.execute(delete(DistributionSignal).where(and_(DistributionSignal.is_paper == is_paper, DistributionSignal.signal_at < _keep)))   # 📉 (586) its journal (SHORT-only too)
 
 
+async def _encore_reset_state(db, is_paper):
+    """🔁💰 (DECISION_LOG 677) ENCORE is LONG-only (ALL / LONG resets). Setups younger than the 49 h look-back are KEPT (a decided one stays decided, a waiting one
+    keeps waiting); older rows go (the batch archive's decisions export already carries them)."""
+    from models import EncoreSetup
+    await db.execute(delete(EncoreSetup).where(and_(EncoreSetup.is_paper == is_paper, EncoreSetup.setup_at < datetime.utcnow() - timedelta(hours=55))))
+    for _k in ('_encore_mem', '_encore_cur'):   # order ids restart — never an old position's memory on a new row (setup rows < 55 h and their pending writes stay)
+        trading_engine.__dict__.pop(_k, None)
+
+
 async def _willy_reset_state(db, is_paper):
     """🔒 Oct-8 (DECISION_LOG 251): the WILLY hold's refusal rows of this mode go with the orders they refer to; the engine's pending red-candle
     entries, B one-shots, in-memory hold events, event tally and LITE hold deferrals are cleared. The SEEN-episode map is KEPT on purpose: a
@@ -1463,6 +1496,7 @@ async def reset_trading(direction: str = "ALL", db: AsyncSession = Depends(get_d
         await _willy_reset_state(db, is_paper)   # 🔒 (251) WILLY hold rows + pending / one-shot state (the in-flight writes were drained above)
         await _flatbase_reset_state(db, is_paper)   # 🩳 (348) the FLATBASE episode ledger
         await _exhaustion_reset_state(db, is_paper)   # 🪫 (578) the EXHAUSTION tracking ledger + journal
+        await _encore_reset_state(db, is_paper)   # 🔁💰 (677)
         import services.trading_engine as _te
         _te.reset_phantom_flip_state()
 
@@ -1543,6 +1577,7 @@ async def reset_trading(direction: str = "ALL", db: AsyncSession = Depends(get_d
             )
         if direction == "LONG":   # 🔒 (251) FRENZY_WILLY is LONG-only: its hold rows + pending / one-shot state go with a LONG reset
             await _willy_reset_state(db, is_paper)
+            await _encore_reset_state(db, is_paper)   # 🔁💰 (677) LONG-only
         if direction == "SHORT":   # 🩳 (348) FLATBASE_SHORT is SHORT-only: its ledger goes with a SHORT reset
             await _flatbase_reset_state(db, is_paper)
             await _exhaustion_reset_state(db, is_paper)   # 🪫 (578) SHORT-only too
@@ -2381,6 +2416,9 @@ async def get_open_orders(db: AsyncSession = Depends(get_db)):
                 from services.distribution import row_levels as _dist_rl
                 _exit_lv = _dist_rl(o, _th_sa)
                 _stop_at_pct = _exit_lv[1]
+            elif _es_sa == "ENCORE_LONG":   # 🔁💰 (677) the net stop
+                from services.encore import encore_params as _enc_p
+                _stop_at_pct = _enc_p(_th_sa)['stop']
             elif _es_sa in ("FRENZY_WILLY", "FRENZY_WILLY_HT"):
                 _stop_at_pct = float(getattr(_th_sa, 'frenzy_willy_stop_pct', 0) or 0) or None
             _stop_at_pct = round(float(_stop_at_pct), 2) if _stop_at_pct else None
@@ -2433,6 +2471,7 @@ async def get_open_orders(db: AsyncSession = Depends(get_db)):
             # 🎯 (DECISION_LOG 615) the row's OWN TP / SL stamps — the EXH / DIST badge reads them but they were never sent, so the badge showed
             # today's caps (ENSO 11-21: badge −6 while the engine's stop and the "stop at" line were −5.21)
             "entry_exh_tp_pct": getattr(o, 'entry_exh_tp_pct', None), "entry_exh_sl_pct": getattr(o, 'entry_exh_sl_pct', None),
+            "encore_atr1h": getattr(o, 'encore_atr1h', None), "entry_enc_kind": getattr(o, 'entry_enc_kind', None),   # 🔁💰 (677) the badge
             "entry_dist_tp_pct": getattr(o, 'entry_dist_tp_pct', None), "entry_dist_sl_pct": getattr(o, 'entry_dist_sl_pct', None),
             **{_k: getattr(o, _k, None) for _k in DEPTH_CAP_ORDER_FIELDS},   # 📖📊 (584) capacity at entry (the 📖 badge)
             "size_adopted_at": (o.size_adopted_at.isoformat() if getattr(o, 'size_adopted_at', None) else None),   # 📐 (572) size from Binance
@@ -3546,6 +3585,21 @@ async def export_decisions_csv(days: Optional[int] = None, db: AsyncSession = De
                              **{"exh_" + _k: getattr(b, _k, None) for _k in TradingEngine.DEPTH_CAP_JOURNAL_KEYS}))   # 📖📊 (584) the guard's capacity read
     except Exception as _e:
         logger.warning(f"[DECISIONS_EXPORT] EXHAUSTION rows skipped: {_e}")
+    # 🔁💰 (DECISION_LOG 677) the ENCORE_LONG setups ride this file as ENCORE rows — one per HT setup, whatever happened
+    _enc_cols = ["enc_kind", "enc_setup_at", "enc_status", "enc_block", "enc_reason", "enc_ht_price", "enc_ht_lines", "enc_touch_at", "enc_up_at", "enc_decision_price",
+                 "enc_vol24", "enc_taker24", "enc_vol24_7d", "enc_atr1h", "enc_order_id"] + ["enc_" + _k for _k in TradingEngine.DEPTH_CAP_JOURNAL_KEYS]
+    try:
+        from models import EncoreSetup
+        _fmt = lambda d: d.strftime('%Y-%m-%dT%H:%M:%S') if d else None
+        for b in (await db.execute(select(EncoreSetup).where(and_(EncoreSetup.is_paper == trading_engine.is_paper_mode, EncoreSetup.setup_at >= _day0))
+                                   .order_by(EncoreSetup.setup_at))).scalars().all():
+            rows.append(dict(t=_fmt(b.up_at or b.updated_at or b.setup_at), e="ENCORE", pair=b.pair, dir="LONG", strategy="ENCORE_LONG", price=b.decision_price,
+                             gate=(b.block or b.status), enc_kind=b.kind, enc_setup_at=_fmt(b.setup_at), enc_status=b.status, enc_block=b.block, enc_reason=b.reason,
+                             enc_ht_price=b.entry_price, enc_ht_lines=b.ht_lines, enc_touch_at=_fmt(b.touch_at), enc_up_at=_fmt(b.up_at),
+                             enc_decision_price=b.decision_price, enc_vol24=b.vol24, enc_taker24=b.taker24, enc_vol24_7d=b.vol24_7d, enc_atr1h=b.atr1h,
+                             enc_order_id=b.order_id, **{"enc_" + _k: getattr(b, _k, None) for _k in TradingEngine.DEPTH_CAP_JOURNAL_KEYS}))
+    except Exception as _e:
+        logger.warning(f"[DECISIONS_EXPORT] ENCORE rows skipped: {_e}")
     # 📉 (DECISION_LOG 586) the DISTRIBUTION_SHORT decision journal rides this file as DISTRIBUTION rows — one per evaluated signal (a red VSW
     # candle on a tracked FRENZY coin: OPENED / BLOCKED / REFUSED + every reading): scripts/scout_distribution_586.py reads the revert gate.
     _dist_cols = ["dist_signal_at", "dist_spike_at", "dist_hours_after_spike", "dist_status", "dist_block", "dist_reason", "dist_decision_price",
@@ -3602,7 +3656,7 @@ async def export_decisions_csv(days: Optional[int] = None, db: AsyncSession = De
     except Exception as _e:
         logger.warning(f"[DECISIONS_EXPORT] track-record rows skipped: {_e}")
     _wh_cols = _dj.cols_if_event(rows, "WILLY_HOLD", _wh_cols)   # 🧹 (Nov-19) the dead hold's wh_* only when a WILLY_HOLD row exists
-    _cols = list(_dj.EXPORT_COLS) + _ob_cols + _wh_cols + list(_dj.FRENZY_LIST_COLS) + _fb_cols + _exh_cols + _dist_cols + _mr_cols + _bl_cols + _xd_cols
+    _cols = list(_dj.EXPORT_COLS) + _ob_cols + _wh_cols + list(_dj.FRENZY_LIST_COLS) + _fb_cols + _exh_cols + _dist_cols + _enc_cols + _mr_cols + _bl_cols + _xd_cols
 
     def _write_csv():   # off the event loop: up to ~50k BOOK rows (deep review)
         buf = io.StringIO()
@@ -5078,6 +5132,7 @@ _SLEEVE_LABELS = {   # 🧭 Oct-5 (operator): open positions per sleeve under th
     ("FRENZY_LONG", "LONG"): "FRENZY Long", ("FRENZY_WIDE", "LONG"): "FRENZY WIDE Long", ("FRENZY_LITE", "LONG"): "FRENZY LITE Long", ("FRENZY_LITE_RETRY", "LONG"): "FRENZY LITE RETRY Long", ("FRENZY_WILLY", "LONG"): "FRENZY WILLY Long", ("FRENZY_WILLY_HT", "LONG"): "FRENZY WILLY HT Long (¼)",
     ("FLATBASE_SHORT", "SHORT"): "FLATBASE Short",   # 🩳 (DECISION_LOG 348)
     ("EXHAUSTION_SHORT", "SHORT"): "EXHAUSTION Short",   # 🪫 (DECISION_LOG 578)
+    ("ENCORE_LONG", "LONG"): "ENCORE Long",   # 🔁💰 (DECISION_LOG 677)
     ("DISTRIBUTION_SHORT", "SHORT"): "DISTRIBUTION Short",   # 📉 (DECISION_LOG 586)
     ("BULL_LONG", "LONG"): "Bull Long", ("BOUNCE_LONG", "LONG"): "Bounce Long",
 }
@@ -5237,6 +5292,9 @@ def _frenzy_monitor_payload():
                 "exhaustion": __import__('services.exhaustion', fromlist=['exhaustion_params']).exhaustion_params(_th),
                 "exhaustion_wide_enabled": getattr(_th, 'exhaustion_wide_enabled', False) is True,   # 🌐 (585)
                 # 📉 (586) DISTRIBUTION_SHORT: switch + the values the engine USES (it reads EXHAUSTION's tracked FRENZY episodes)
+                "encore_enabled": getattr(_th, 'encore_long_enabled', False) is True,   # 🔁💰 (677)
+                "encore_refused_on": getattr(_th, 'encore_include_refused', True) is True,
+                "encore": __import__('services.encore', fromlist=['encore_params']).encore_params(_th),
                 "distribution_enabled": getattr(_th, 'distribution_short_enabled', False) is True,
                 "distribution_crash_funding_enabled": getattr(_th, 'distribution_crash_funding_block_enabled', False) is True,   # 📉🌡 (651)
                 "distribution": __import__('services.distribution', fromlist=['distribution_params']).distribution_params(_th),
@@ -5503,6 +5561,8 @@ def _sleeve_label(entry_strategy, direction, import_source=None) -> str:
         return 'Frenzy-Lite'   # 🪶 Oct-7 (243): own row — held above, volume below FRENZY's, first ~17 h
     if (entry_strategy or '') == 'FRENZY_WILLY_HT':
         return 'Frenzy-Willy-HT'   # 🎲¼ (341): own row — quarter-size, turnover-blocked WILLY setups (a reduced-size line, never blended into Frenzy-Willy)
+    if (entry_strategy or '') == 'ENCORE_LONG':
+        return 'Encore-Long'   # 🔁💰 (DECISION_LOG 677): own row — re-buy of an HT coin that keeps running (paper, declared override)
     if (entry_strategy or '') == 'DISTRIBUTION_SHORT':
         return 'Distribution-Short'   # 📉 (DECISION_LOG 586): own row — red VSW 15m candle + top-trader positions falling (paper, declared override)
     if (entry_strategy or '') == 'EXHAUSTION_SHORT':
@@ -5556,7 +5616,7 @@ def _compute_sleeve_performance(orders, start_balance=None, window_days=None):
                         if start_balance and start_balance > 0 and window_days and window_days >= 0.5
                         and sum(o.pnl or 0 for o in g) / start_balance > -1 else None),
         }
-    order = ['Mom-Long', 'Mom-Short', 'Flip-Short', 'Flip-Long', 'BullRun-Long', 'BearRun-Short', 'Surge-Long', 'Surge-Short', 'Frenzy-Long', 'Frenzy-Wide', 'Frenzy-Lite', 'Frenzy-Lite-Retry', 'Frenzy-Willy', 'Frenzy-Willy-HT', 'Flatbase-Short', 'Exhaustion-Short', 'Distribution-Short', 'Manual']   # 🩳 (348) Flatbase-Short   # 🖐 Sep-29: own row · 🔁 (316) Frenzy-Lite-Retry · 🎲¼ (341) HT
+    order = ['Mom-Long', 'Mom-Short', 'Flip-Short', 'Flip-Long', 'BullRun-Long', 'BearRun-Short', 'Surge-Long', 'Surge-Short', 'Frenzy-Long', 'Frenzy-Wide', 'Frenzy-Lite', 'Frenzy-Lite-Retry', 'Frenzy-Willy', 'Frenzy-Willy-HT', 'Flatbase-Short', 'Exhaustion-Short', 'Distribution-Short', 'Encore-Long', 'Manual']   # 🩳 (348) Flatbase-Short   # 🖐 Sep-29: own row · 🔁 (316) Frenzy-Lite-Retry · 🎲¼ (341) HT
     order.append('App')   # 🧾 (DECISION_LOG 329) 📱 Binance-app trades, after 🖐 Manual
     order += sorted(k for k in groups if k not in order)   # (341 review) a sleeve missing from the list above still gets its row — rows always sum to Total
     rows = [s for name in order if (s := stats(name, groups.get(name, [])))]
@@ -5610,7 +5670,7 @@ def _compute_strategy_performance(orders, start_balance=None, window_days=None):
         }
 
     _pref = ['MOMENTUM', 'FAN_RATIO_GATE', 'BULL_LONG', 'PAIR_RSI_OB', 'BOUNCE_LONG',
-             'SPIKE_CHASE', 'SPIKE_FADE', 'SPIKE_BOUNCE', 'BULLRUN_LONG', 'BEARRUN_SHORT', 'SURGE_LONG', 'SURGE_SHORT', 'FRENZY_LONG', 'FRENZY_WIDE', 'FRENZY_LITE', 'FRENZY_LITE_RETRY', 'FRENZY_WILLY'] + ['FRENZY_WILLY_HT'] + ['FLATBASE_SHORT'] + ['EXHAUSTION_SHORT'] + ['DISTRIBUTION_SHORT']   # 🩳 (348)   # 🔁 (316) after LITE · 🎲¼ (341) HT after WILLY
+             'SPIKE_CHASE', 'SPIKE_FADE', 'SPIKE_BOUNCE', 'BULLRUN_LONG', 'BEARRUN_SHORT', 'SURGE_LONG', 'SURGE_SHORT', 'FRENZY_LONG', 'FRENZY_WIDE', 'FRENZY_LITE', 'FRENZY_LITE_RETRY', 'FRENZY_WILLY'] + ['FRENZY_WILLY_HT'] + ['FLATBASE_SHORT'] + ['EXHAUSTION_SHORT'] + ['DISTRIBUTION_SHORT'] + ['ENCORE_LONG']   # 🩳 (348)   # 🔁 (316) after LITE · 🎲¼ (341) HT after WILLY
 
     def _rank(label):
         head = label.split(' · ')[0]
@@ -6756,6 +6816,7 @@ SLEEVE_FILTER_SWITCHES = {
     'FRENZY_WILLY_HT': ('frenzy_willy_enabled', 'frenzy_willy_ht_enabled'),    # HT tries only WILLY's refused red bars
     'FLATBASE_SHORT': ('flatbase_short_enabled',),                             # 🩳 (DECISION_LOG 348) its own master switch
     'EXHAUSTION_SHORT': ('exhaustion_short_enabled',),                         # 🪫 (DECISION_LOG 578) its own master switch
+    'ENCORE_LONG': ('encore_long_enabled',),                     # 🔁💰 (DECISION_LOG 677)
     'DISTRIBUTION_SHORT': ('distribution_short_enabled',),                     # 📉 (DECISION_LOG 586) its own master switch
 }
 _SLEEVE_SWITCH_MISSING = object()
@@ -6977,7 +7038,7 @@ async def _compute_performance(db: AsyncSession, regime: str = None, window_hour
             # are their own program; blending full-size spikes would contaminate the
             # sleeve stats the locked gates read. (Probe-era spike rows carry MOMENTUM
             # labels and stay — cohort key for those = cell_multiplier_source.)
-            _SLEEVES = ('BULL_LONG', 'BOUNCE_LONG', 'SPIKE_CHASE', 'SPIKE_FADE', 'SPIKE_BOUNCE', 'BULLRUN_LONG', 'BEARRUN_SHORT', 'SURGE_LONG', 'SURGE_SHORT', 'FRENZY_LONG', 'FRENZY_WIDE', 'FRENZY_LITE', 'FRENZY_LITE_RETRY', 'FRENZY_WILLY', 'MANUAL') + ('FRENZY_WILLY_HT', 'FLATBASE_SHORT', 'EXHAUSTION_SHORT', 'DISTRIBUTION_SHORT')   # 🖐 Sep-29: manual fills are never pure momentum  # Sep 15 (deep review): both regime sleeves excluded from pure momentum too
+            _SLEEVES = ('BULL_LONG', 'BOUNCE_LONG', 'SPIKE_CHASE', 'SPIKE_FADE', 'SPIKE_BOUNCE', 'BULLRUN_LONG', 'BEARRUN_SHORT', 'SURGE_LONG', 'SURGE_SHORT', 'FRENZY_LONG', 'FRENZY_WIDE', 'FRENZY_LITE', 'FRENZY_LITE_RETRY', 'FRENZY_WILLY', 'MANUAL') + ('FRENZY_WILLY_HT', 'FLATBASE_SHORT', 'EXHAUSTION_SHORT', 'DISTRIBUTION_SHORT', 'ENCORE_LONG')   # 🖐 Sep-29: manual fills are never pure momentum  # Sep 15 (deep review): both regime sleeves excluded from pure momentum too
             orders = [o for o in orders if not _es(o).startswith('FLIP:') and _es(o).upper() not in _SLEEVES]
             if _mom_dir:
                 orders = [o for o in orders if (getattr(o, 'direction', None) or '').upper() == _mom_dir]
@@ -10185,6 +10246,9 @@ async def _compute_performance(db: AsyncSession, regime: str = None, window_hour
         if es == "EXHAUSTION_SHORT":
             return (f" · TP min({_g('exhaustion_tp_atr_mult', 3.0):g}×ATR, {_g('exhaustion_tp_cap_pct', 5.0):g} %) / SL min({_g('exhaustion_sl_atr_mult', 1.5):g}×ATR, "
                     f"{_g('exhaustion_sl_cap_pct', 5.0):g} %) / {_g('exhaustion_max_hold_hours', 24.0):g} h")
+        if es == "ENCORE_LONG":
+            return (f" · SL −{_g('encore_stop_pct', 10.0):g} net / trail {_g('encore_atr_trail_mult', 5.0):g} × ATR(1h) / "
+                    f"{('OI −%g %% after +%g %% / ' % (_g('encore_oi_exit_drop_pct', 0.0), _g('encore_oi_exit_min_gain_pct', 100.0))) if _g('encore_oi_exit_drop_pct', 0.0) > 0 else ''}{_g('encore_max_hold_hours', 120.0):g} h")
         if es == "DISTRIBUTION_SHORT":
             return (f" · TP min({_g('distribution_tp_atr_mult', 20.0):g}×ATR, {_g('distribution_tp_cap_pct', 10.0):g} %) / SL min({_g('distribution_sl_atr_mult', 1.5):g}×ATR, "
                     f"{_g('distribution_sl_cap_pct', 6.0):g} %) / {_g('distribution_max_hold_hours', 24.0):g} h")
@@ -10208,6 +10272,7 @@ async def _compute_performance(db: AsyncSession, regime: str = None, window_hour
                                 ("FRENZY_WILLY_HT", "FRENZY_WILLY_HT (¼ size · WILLY setups refused ONLY by turnover ≥ 1× mcap · own slot · alert-only gates"),
                                 ("FLATBASE_SHORT", "🩳 FLATBASE_SHORT (FLAT 14-d base · S4 4-h close < spike VWAP ≥ 4 h · turnover > 1 · shares the bot slots (DL 515) · discipline override"),
                                 ("EXHAUSTION_SHORT", "🪫 EXHAUSTION_SHORT (FRENZY coin ≤ 72 h · 15m RSI 70 → ≤ 70 · vol_decay ≥ 0.6366 · spot share falling · shares the bot slots · paper, declared override"),
+                                ("ENCORE_LONG", "🔁💰 ENCORE_LONG (HT setup that ran to +10 % · 24 h volume ≥ $130M · CHURN skipped · shares the bot slots · paper, declared override"),
                                 ("DISTRIBUTION_SHORT", "📉 DISTRIBUTION_SHORT (tracked FRENZY coin ≤ 72 h · red 15m candle ≥ 5× volume · top-trader positions −0.011 over 4 h · shares the bot slots · paper, declared override")):
             _fz_all = [o for o in orders if (o.entry_strategy or '') == _fz_es and o.pnl_percentage is not None]
             if _fz_es == "FRENZY_WIDE" and not _fz_all:   # OFF since DL 291: a row only if a fill is in view
@@ -10303,6 +10368,20 @@ async def _compute_performance(db: AsyncSession, regime: str = None, window_hour
                     _fz_gate += " · 🌐 WIDE gate (DL 585) — running (the scout's frozen read decides): " + _ubg(_wf, "WIDE universe", "exhaustion_wide_enabled", 585)[1]
                 except Exception as _wge:
                     logger.debug(f"[PERF] WIDE gate skipped: {_wge}")
+            if _fz_es == "ENCORE_LONG":   # 🔁💰 (677) the revert alert (operator-closed out) + the setup tally
+                from services.encore import revert_gate as _erg
+                _enq = select(Order.opened_at, Order.pnl_percentage, Order.close_reason).where(and_(Order.entry_strategy == "ENCORE_LONG", Order.status == 'CLOSED',
+                              Order.is_paper == trading_engine.is_paper_mode, Order.pnl_percentage.isnot(None)))
+                _fz_gate = _erg([(a, p_) for a, p_, r in (await db.execute(_enq)).all()
+                                 if not (str(r or '').upper().split(' ')[0] in ('MANUAL', 'EXTERNAL_CLOSE') or str(r or '').upper().startswith('MANUAL_'))])[1]
+                try:
+                    from models import EncoreSetup
+                    _el = (await db.execute(select(func.coalesce(EncoreSetup.block, EncoreSetup.status), func.count(EncoreSetup.id)).where(
+                        EncoreSetup.is_paper == trading_engine.is_paper_mode).group_by(func.coalesce(EncoreSetup.block, EncoreSetup.status)))).all()
+                    if _el:
+                        _fz_gate += " · setups: " + " · ".join(f"{k} {v}" for k, v in sorted(_el, key=lambda kv: -kv[1]))
+                except Exception as _ele:
+                    logger.debug(f"[PERF] encore tally skipped: {_ele}")
             if _fz_es == "DISTRIBUTION_SHORT":   # 📉 (586) the frozen revert gate (re-priced with the modelled slippage; operator-closed out) + the journal tally
                 from services.distribution import upper_bound_gate as _ubg
                 from services.exhaustion import gate_net_pct as _gnp, entry_leg_slip as _dels
@@ -10333,6 +10412,9 @@ async def _compute_performance(db: AsyncSession, regime: str = None, window_hour
                     _fz_gate += f" · avg wait {sum(_wwb) / len(_wwb):.1f} bars to the red candle"
                 _fz_gate += " · same stop in paper and live (frenzy_willy_stop_pct)"
             frenzy_rows.append({"row": _fz_lbl + _fz_exit_label(_fz_es) + ")", **_fz_stats(_fz_all), "gate": _fz_gate})
+            if _fz_es == "ENCORE_LONG" and _fz_all:   # 🔁💰 (677) HT sold at +6 vs HT's filters refused — judged apart
+                frenzy_rows.append({"row": "  🔁 HT sold at +6", **_fz_stats([o for o in _fz_all if getattr(o, 'entry_enc_kind', None) == 'REAL']), "gate": ""})
+                frenzy_rows.append({"row": "  🔁 refused by HT's filters", **_fz_stats([o for o in _fz_all if getattr(o, 'entry_enc_kind', None) == 'REFUSED']), "gate": ""})
             if _fz_es == "EXHAUSTION_SHORT" and _fz_all:   # 🌐 (DECISION_LOG 585) one line per universe (WIDE = the 15× / $5M detector; NULL = FRENZY)
                 frenzy_rows.append({"row": "  🌐 universe FRENZY (20× / $20M)", **_fz_stats([o for o in _fz_all if (getattr(o, 'entry_exh_universe', None) or 'FRENZY') != 'WIDE']), "gate": ""})
                 frenzy_rows.append({"row": "  🌐 universe WIDE (15× / $5M, DL 585)", **_fz_stats([o for o in _fz_all if getattr(o, 'entry_exh_universe', None) == 'WIDE']), "gate": ""})
@@ -15960,6 +16042,8 @@ async def update_config(config_update: ConfigUpdate):
     _cfg_errs.extend(_exh_cfg_errors(new_config.thresholds, _sb_lev))
     from services.distribution import distribution_config_errors as _dist_cfg_errors   # 📉 (DECISION_LOG 586) DISTRIBUTION_SHORT
     _cfg_errs.extend(_dist_cfg_errors(new_config.thresholds, _sb_lev))
+    from services.encore import encore_config_errors as _enc_cfg_errors   # 🔁💰 (DECISION_LOG 677) ENCORE_LONG
+    _cfg_errs.extend(_enc_cfg_errors(new_config.thresholds, _sb_lev))
     try:   # ⚖️ (DECISION_LOG 298) the momentum-long margin share: 0.05 – 1 (the UI saves a blank as 1.0 = off)
         _mli = float(getattr(new_config.thresholds, 'momentum_long_invest_mult', 1.0))
         if not (math.isfinite(_mli) and 0.05 - 1e-12 <= _mli <= 1.0 + 1e-12):

@@ -1802,6 +1802,27 @@ class SignalThresholds(BaseModel):
     exhaustion_wide_enabled: bool = False
     exhaustion_wide_spike_vol_mult: float = 15.0   # WIDE spike: last-hour quote volume ≥ this × the pair's normal hour (FRENZY: frenzy_spike_vol_mult 20)
     exhaustion_wide_min_vol_usd: float = 5e6       # WIDE: 24 h quote volume floor at the signal (and for the WIDE read shortlist) — FRENZY: exhaustion_min_vol_usd
+    # 🔁💰 2026-12-01 ENCORE_LONG (DECISION_LOG 677 — operator-approved PAPER run, DECLARED OVERRIDE). Pure rules: services/encore.py. A WILLY_HT setup (bought, or
+    # refused by HT's own filters) that touched +6 net before −4 and then closes a 5m candle ≥ +10 % above HT's entry is bought AGAIN as its own sleeve when the coin
+    # traded ≥ $130M in 24 h and is not in the CHURN zone (market buys ≤ 50.3 % ∧ 24 h volume > 1.613 × its week). −10 net stop, 5 × ATR(1h) trail, 5 days; the
+    # open-interest exit (−8 % / 4 h once the best gain ≥ +100 %) is OFF, shadow-stamped (operator 12-01). Evidence reports/ENCORE_OOS_2026-12-01.md · ENCORE_FINAL_2026-12-01.csv (turnover ≥ 1, this exit, one position per coin): 2025–26 109 · 33 % ·
+    # +10.4 (without best 3 +4.7; in-sample) · 2021-12 → 2024-12 48 · 50 % · +6.5 (+3.3; optimistic — CHURN was confirmed on those rows, first unseen look 54 · +5.0,
+    # +2.1) · + unknown supply 158 · +2.4 (+0.7). FAILS: the first unseen read was MIXED (wider group: bootstrap 0.74–0.90), CHURN p 0.30 on the HT-like group alone,
+    # 2024 ≈ 0 or negative before the skip, giants carry it, losing streaks ≥ 10. 🔒 REVERT (alert only, services.encore.revert_gate):
+    # average ≤ 0 at 15 fills, or Σ ≤ −60 % earlier → operator review. Code default OFF; trading_config.json ON.
+    encore_long_enabled: bool = False
+    encore_include_refused: bool = True             # also the setups HT's own filters refused (tagged REFUSED, judged apart)
+    encore_up_pct: float = 10.0                     # the 5m close above HT's entry that buys
+    encore_min_vol_usd: float = 130e6               # 24 h quote volume floor at the decision
+    encore_churn_taker_max: float = 0.503           # CHURN skip: 24 h market-buy share ≤ this (0 = skip rule off) …
+    encore_churn_vol_mult: float = 1.613            # … AND 24 h volume > this × its 7-day daily mean
+    encore_stop_pct: float = 10.0                   # net stop
+    encore_atr_trail_mult: float = 5.0              # × ATR(1h) below the best price
+    encore_oi_exit_min_gain_pct: float = 100.0      # the open-interest exit is read once the best gain reached this
+    encore_oi_exit_drop_pct: float = 0.0            # open interest (coins) down ≥ this % in 4 h → exit; 0 = OFF (operator 12-01: shadow only, "we want to catch the EVAAs")
+    encore_max_hold_hours: float = 120.0
+    encore_invest_mult: float = 0.2                 # 📈 operator 12-01: 0.2 × 5× (notional ≈ 24 % of the account, a −10 stop ≈ 2.5 %)
+    encore_lev_mult: float = 0.25
     # 📉 2026-11-18 DISTRIBUTION_SHORT (DECISION_LOG 586 — operator-approved PAPER run, DECLARED OVERRIDE: reports/LEADS_DEEP_2026-11-18.md L1
     # stamped OBSERVE — fails B1 (26-H1 −0.01), B2 best-5 %-out −0.08 and B4 Kelly −0.010 at T5A). Pure rules: services/distribution.py.
     # On a FRENZY-universe coin tracked by EXHAUSTION (≤ 72 h after the spike, 24 h quote volume ≥ $20M): a CLOSED red 15m candle whose quote

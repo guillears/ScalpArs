@@ -331,6 +331,19 @@ class Order(Base):
     entry_surge_pair_move_pct = Column(Float, nullable=True)
     entry_surge_trigger_at = Column(DateTime, nullable=True)
     # 🔥 Oct-2 FRENZY sleeve (DECISION_LOG 176): the spike episode behind a FRENZY_LONG fill, read on the entry bar
+    # 🔁💰 (DECISION_LOG 677) ENCORE_LONG stamps (services/encore.py)
+    entry_enc_kind = Column(String(8), nullable=True)              # REAL (HT sold at +6) · REFUSED (HT's filters refused it, the price did the same)
+    entry_enc_ht_price = Column(Float, nullable=True)              # the HT entry price the +10 % is measured from
+    entry_enc_touch_min = Column(Float, nullable=True)             # minutes from the +6 touch to the +10 % candle's close
+    entry_enc_up_pct = Column(Float, nullable=True)                # decision price above HT's entry, %
+    entry_enc_vol24_usd = Column(Float, nullable=True)             # 24 h quote volume (5m bars) at the decision
+    entry_enc_taker24 = Column(Float, nullable=True)               # market-buy share of it
+    entry_enc_vol24_7d = Column(Float, nullable=True)              # it ÷ the 7-day daily mean
+    entry_enc_atr1h = Column(Float, nullable=True)                 # ATR(1h, 14 closed hours) at the decision, price units
+    entry_enc_decision_price = Column(Float, nullable=True)        # the +10 % candle's close
+    encore_atr1h = Column(Float, nullable=True)                    # the LIVE ATR the trail uses (refreshed hourly; restart-proof)
+    encore_oi_shadow_at = Column(DateTime, nullable=True)          # 👁 when the switched-off open-interest exit would have sold (first time)
+    encore_oi_shadow_pnl = Column(Float, nullable=True)            # … and the net % there
     entry_frenzy_spike_at = Column(DateTime, nullable=True)        # close time of the spike bar (naive UTC) = the episode id
     entry_frenzy_hours = Column(Float, nullable=True)              # hours since the spike
     entry_frenzy_vwap = Column(Float, nullable=True)               # the spike-anchored VWAP
@@ -1780,6 +1793,45 @@ class BlockedSignal(Base):
     sole = Column(Boolean, nullable=True)                          # exactly one line refused it (removing that line alone frees the trade)
     entry_fields_json = Column(Text, nullable=True)                # the entry_* snapshot the fill would have been stamped with (JSON object)
     is_paper = Column(Boolean, nullable=False, default=True)
+
+
+class EncoreSetup(Base):
+    """🔁💰 2026-12-01 (DECISION_LOG 677) ENCORE_LONG — one row per WILLY_HT setup (an HT order = REAL, a setup HT's own filters refused = REFUSED): the restart-proof
+    tracker AND the decision journal. status WAIT_TOUCH → WAIT_UP → OPENED · BLOCKED (block ENC_VOL24_LOW / ENC_CHURN / ENC_PAIR_HELD / ENC_NO_DATA) · REFUSED (late or
+    the open path) · ENDED (HT_NOT_TP / NO_TOUCH_STOP / NO_TOUCH_TIME / NO_UP10). Rides the decisions export as e=ENCORE rows."""
+    __tablename__ = "encore_setups"
+    __table_args__ = (UniqueConstraint("pair", "kind", "setup_at", "is_paper", name="uq_encore_setup"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    pair = Column(String(30), nullable=False, index=True)
+    kind = Column(String(8), nullable=False)                       # REAL · REFUSED
+    setup_at = Column(DateTime, nullable=False, index=True)        # the HT order's open / the refusal (naive UTC)
+    is_paper = Column(Boolean, nullable=False, default=True)
+    entry_price = Column(Float, nullable=False)                    # HT's fill / the refused decision price + 0.10 %
+    ht_order_id = Column(Integer, nullable=True)
+    ht_lines = Column(String(80), nullable=True)                   # the HT filters that refused it
+    status = Column(String(12), nullable=False, index=True)
+    block = Column(String(24), nullable=True)
+    reason = Column(String(240), nullable=True)
+    touch_at = Column(DateTime, nullable=True)
+    up_at = Column(DateTime, nullable=True)                        # close of the first +10 % 5m candle
+    decision_price = Column(Float, nullable=True)
+    vol24 = Column(Float, nullable=True)
+    taker24 = Column(Float, nullable=True)
+    vol24_7d = Column(Float, nullable=True)
+    atr1h = Column(Float, nullable=True)
+    order_id = Column(Integer, nullable=True)
+    cap_action = Column(String(8), nullable=True)                  # 📖📊 (584) the depth guard's capacity read (NULL = it did not run)
+    cap_mode = Column(String(8), nullable=True)
+    cap_planned_usd = Column(Float, nullable=True)
+    cap_entry_side_usd = Column(Float, nullable=True)
+    cap_exit_side_usd = Column(Float, nullable=True)
+    cap_binding_side = Column(String(5), nullable=True)
+    cap_final_usd = Column(Float, nullable=True)
+    cap_frac = Column(Float, nullable=True)
+    cap_walk_pct = Column(Float, nullable=True)
+    created_at = Column(DateTime, nullable=True)
+    updated_at = Column(DateTime, nullable=True)
 
 
 class StampGapAck(Base):

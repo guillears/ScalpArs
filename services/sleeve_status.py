@@ -16,7 +16,7 @@ from typing import Dict, Iterable, List, Optional
 
 HOUR_MS = 3_600_000
 
-SLEEVE_OF_STRATEGY = {"EXHAUSTION_SHORT": "EXH", "DISTRIBUTION_SHORT": "DIST", "FLATBASE_SHORT": "FB", "FRENZY_WILLY_HT": "HT",
+SLEEVE_OF_STRATEGY = {"EXHAUSTION_SHORT": "EXH", "DISTRIBUTION_SHORT": "DIST", "ENCORE_LONG": "ENC", "FLATBASE_SHORT": "FB", "FRENZY_WILLY_HT": "HT",
                       "FRENZY_WILLY": "WILLY", "FRENZY_LONG": "LONG"}
 PLAIN_OFF_TXT = "plain WILLY entries OFF"   # 🎲 (DECISION_LOG 587) the engine's WILLY_PLAIN_OFF outcome text (willy_last)
 # 🎲 (DECISION_LOG 646, operator: "HT: WILLY A opened" read as an HT block) a PLAIN FRENZY_WILLY open-path outcome in willy_last — the
@@ -24,7 +24,7 @@ PLAIN_OFF_TXT = "plain WILLY entries OFF"   # 🎲 (DECISION_LOG 587) the engine
 # texts that DO concern HT ("WILLY A armed · …", "… red bar refused: turnover …", "(R_NOMISS) refused") never match. HT's own texts
 # ("WILLY HT A …") live in willy_ht_last.
 PLAIN_OUTCOME_RE = _re.compile(r"\bWILLY [AB] (?:opened\b|refused: |already entered)")
-ICON = {"EXH": "🪫", "WIDE": "🌐", "DIST": "📉", "FB": "🩳", "HT": "🎲", "WILLY": "🎲", "LONG": "🔥"}
+ICON = {"ENC": "🔁", "EXH": "🪫", "WIDE": "🌐", "DIST": "📉", "FB": "🩳", "HT": "🎲", "WILLY": "🎲", "LONG": "🔥"}
 RSI_MAX_AGE_MS = 30 * 60_000
 FB_STATE_TEXT = {"SHADOW": "shadow · turnover ≤ 1, no order", "MISSED": "missed · the S4 close was not judged",
                  "EXPIRED": "expired · no S4 signal in the window", "SKIPPED": "skipped", "REFUSED": "refused"}

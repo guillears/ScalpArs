@@ -338,6 +338,14 @@ async def init_db():
                                 'entry_frenzy_pre_vol15_vs60'):   # 🪫 (DECISION_LOG 578) EXHAUSTION_SHORT stamps (its exit reads tp / sl) · 🧯 (582) OI · 📉📊 (596) observe stamps
                     if _ex_col not in columns:
                         connection.execute(text(f"ALTER TABLE orders ADD COLUMN {_ex_col} FLOAT"))
+                if 'entry_enc_kind' not in columns:   # 🔁💰 (DECISION_LOG 677) ENCORE_LONG
+                    connection.execute(text("ALTER TABLE orders ADD COLUMN entry_enc_kind VARCHAR(8)"))
+                if 'encore_oi_shadow_at' not in columns:
+                    connection.execute(text("ALTER TABLE orders ADD COLUMN encore_oi_shadow_at DATETIME"))
+                for _en_col in ('entry_enc_ht_price', 'entry_enc_touch_min', 'entry_enc_up_pct', 'entry_enc_vol24_usd', 'entry_enc_taker24', 'entry_enc_vol24_7d',
+                                'entry_enc_atr1h', 'entry_enc_decision_price', 'encore_atr1h', 'encore_oi_shadow_pnl'):
+                    if _en_col not in columns:
+                        connection.execute(text(f"ALTER TABLE orders ADD COLUMN {_en_col} FLOAT"))
                 if 'entry_exh_universe' not in columns:   # 🌐 (DECISION_LOG 585) the episode universe (FRENZY · WIDE)
                     connection.execute(text("ALTER TABLE orders ADD COLUMN entry_exh_universe VARCHAR(8)"))
                 if 'entry_exh_spot_symbol' not in columns:   # 🔤 (DECISION_LOG 589) the spot symbol read (1000PEPEUSDT → PEPEUSDT)

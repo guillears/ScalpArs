@@ -1620,6 +1620,14 @@ def run():
     except Exception as _hte_e:
         log(f"DL 668 HT_ENCORE line failed: {_hte_e}")
         _rg_sec += ["## 🔁🎤 DL 668 HT_ENCORE", "", f"Unavailable this run ({str(_hte_e)[:120]}).", ""]
+    try:                                               # 🔁💰 (DECISION_LOG 677) ENCORE130 — HT_ENCORE only on ≥ $130M coins, 5 days, 20 % and 5 × ATR(1h) trails
+        _sd = os.path.dirname(os.path.abspath(__file__))
+        _sd in sys.path or sys.path.insert(0, _sd)
+        import scout_ht_encore130_677 as _he1
+        _rg_sec += _he1.report(now_ms=now_ms)
+    except Exception as _he1_e:
+        log(f"DL 677 ENCORE130 line failed: {_he1_e}")
+        _rg_sec += ["## 🔁💰 DL 677 ENCORE130", "", f"Unavailable this run ({str(_he1_e)[:120]}).", ""]
     try:                                               # 📈🔒 Nov-29 WILLY / WILLY_HT size 0.75 revert gates (DECISION_LOG 669; booked %, first 8 fills each, alert only)
         if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -1677,6 +1685,14 @@ def run():
     except Exception as _xw585_e:
         log(f"DL 585 WIDE gate failed: {_xw585_e}")
         _rg_sec += ["## 🌐 DL 585 EXHAUSTION WIDE", "", f"Unavailable this run ({str(_xw585_e)[:120]}).", ""]
+    try:                                               # 🔁💰 Dec-01 DL 677 ENCORE_LONG booked fills: the revert alert, REAL vs REFUSED, the 20 % trail shadow
+        _sd = os.path.dirname(os.path.abspath(__file__))
+        _sd in sys.path or sys.path.insert(0, _sd)
+        import scout_encore_long_677 as _enl
+        _rg_sec += _enl.report(now_ms=now_ms)
+    except Exception as _enl_e:
+        log(f"DL 677 ENCORE_LONG line failed: {_enl_e}")
+        _rg_sec += ["## 🔁💰 DL 677 ENCORE_LONG", "", f"Unavailable this run ({str(_enl_e)[:120]}).", ""]
     try:                                               # 📉 Nov-18 DL 586 DISTRIBUTION_SHORT revert gate (forward, frozen once)
         if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

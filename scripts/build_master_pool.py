@@ -573,7 +573,7 @@ def stack_pair_blacklist_reason(strat, pair):
     s = str(strat)
     if p in {x.upper() for x in PAIR_BLACKLIST_FROZEN}:
         return "PAIR_BLACKLIST"
-    key = "FRENZY" if (s.startswith("FRENZY_") or s in ("FLATBASE_SHORT", "EXHAUSTION_SHORT", "DISTRIBUTION_SHORT")) else s   # 🩳 10-22 (DECISION_LOG 348): FLATBASE reads the FRENZY pass's universe
+    key = "FRENZY" if (s.startswith("FRENZY_") or s in ("FLATBASE_SHORT", "EXHAUSTION_SHORT", "DISTRIBUTION_SHORT", "ENCORE_LONG")) else s   # 🩳 10-22 (DECISION_LOG 348): FLATBASE reads the FRENZY pass's universe
     if key in NO_TRADE_SLEEVES and p in NO_TRADE_PAIRS_FROZEN:
         return "PAIR_NO_TRADE"
     if p in SLEEVE_BLACKLISTS_FROZEN.get(key, ()):
@@ -1001,6 +1001,8 @@ def main(allow_proxy=False):
                 why = 'EXHAUSTION_SLEEVE'  # 🪫 11-18 (DECISION_LOG 578): its own SHORT sleeve (FRENZY coin RSI exhaustion) — never a momentum / flip row; priced as traded (no master fill at ship)
             elif strat == 'DISTRIBUTION_SHORT':
                 why = 'DISTRIBUTION_SLEEVE'  # 📉 11-18 (DECISION_LOG 586): its own SHORT sleeve (FRENZY coin red volume candle + top traders cutting) — never a momentum / flip row; priced as traded
+            elif strat == 'ENCORE_LONG':
+                why = 'ENCORE_SLEEVE'  # 🔁💰 12-01 (DECISION_LOG 677): its own LONG sleeve (re-buy of an HT coin) — never a momentum row; priced as traded (no master fill at ship)
             elif strat == 'FLATBASE_SHORT':
                 why = 'FLATBASE_SLEEVE'  # 🩳 10-22 (DECISION_LOG 348): its own SHORT sleeve (FRENZY episode on a flat base) — never a momentum / flip row; priced as traded (first master fill B24)
             elif strat == 'FRENZY_LITE_RETRY':

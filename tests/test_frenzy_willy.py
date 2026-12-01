@@ -681,12 +681,13 @@ def test_hold_choke_point_in_open_position_and_not_manual():
     expr = body[body.index("_wh_es = ") + len("_wh_es = "):body.index("\n", body.index("_wh_es = "))]
     base = dict(_frenzy=False, _fz_es="FRENZY_LONG", _surge=False, direction="LONG", bearrun_short=False, bullrun_long=False, spike_bounce=False,
                 spike_fade=False, spike_chase_probe=False, bounce_long=False, bull_long=False, flip_source=None, _fbs=False, FLATBASE_SHORT="FLATBASE_SHORT",
-                _exh=False, EXHAUSTION_SHORT="EXHAUSTION_SHORT", _dsh=False, DISTRIBUTION_SHORT="DISTRIBUTION_SHORT")   # 🪫 (DECISION_LOG 578) · 📉 (586)
+                _exh=False, EXHAUSTION_SHORT="EXHAUSTION_SHORT", _dsh=False, DISTRIBUTION_SHORT="DISTRIBUTION_SHORT", _enc=False, ENCORE_LONG="ENCORE_LONG")   # 🪫 (DECISION_LOG 578) · 📉 (586) · 🔁💰 (677)
     cases = [({}, "MOMENTUM"), ({"flip_source": "FAN"}, "FLIP:FAN"), ({"spike_fade": True}, "SPIKE_FADE"), ({"bullrun_long": True}, "BULLRUN_LONG"),
              ({"_surge": True, "direction": "SHORT"}, "SURGE_SHORT"), ({"_frenzy": True, "_surge": True, "_fz_es": "FRENZY_WILLY"}, "FRENZY_WILLY"),
              ({"bearrun_short": True}, "BEARRUN_SHORT"), ({"spike_chase_probe": True}, "SPIKE_CHASE"), ({"bounce_long": True}, "BOUNCE_LONG"),
              ({"_fbs": True, "_surge": True, "direction": "SHORT"}, "FLATBASE_SHORT"),   # 🩳 (348)
              ({"_exh": True, "_surge": True, "direction": "SHORT"}, "EXHAUSTION_SHORT"),   # 🪫 (DECISION_LOG 578)
+             ({"_enc": True, "_surge": True}, "ENCORE_LONG"),   # 🔁💰 (677)
              ({"_dsh": True, "_surge": True, "direction": "SHORT"}, "DISTRIBUTION_SHORT")]   # 📉 (DECISION_LOG 586)
     for kw, want in cases:
         assert eval(expr, {}, dict(base, **kw)) == want, (kw, want)
@@ -860,7 +861,7 @@ def test_exit_wiring_every_path():
     eng = open(os.path.join(ROOT, "services", "trading_engine.py"), encoding="utf-8").read()
     assert 'FRENZY_STRATEGIES = ("FRENZY_LONG", "FRENZY_WIDE", "FRENZY_LITE", "FRENZY_WILLY")' in eng
     assert eng.count("frenzy_willy_exit_for(") == 2
-    assert eng.count("_held_minutes(order.opened_at)") == 4 and eng.count("_held_minutes(order_info.get('opened_at'))") == 4   # WILLY + 🩳 FLATBASE (348) + 🪫 EXHAUSTION (DECISION_LOG 578) exits
+    assert eng.count("_held_minutes(order.opened_at)") == 5 and eng.count("_held_minutes(order_info.get('opened_at'))") == 5   # WILLY + 🩳 FLATBASE (348) + 🪫 EXHAUSTION (DECISION_LOG 578) exits
     assert "max_hold = frenzy_willy_levels(config.trading_config.thresholds, order.entry_strategy)[2]" in eng
     for a, b in (('elif (order.entry_strategy or "") in WILLY_EXIT_CLASS:   # 🎲¼ (341) + HT · 🎲 Oct-8 (251): its OWN exit', 'elif (order.entry_strategy or "") in FRENZY_STRATEGIES:   # 🔥 its own stop'),
                  ("elif (order_info.get('entry_strategy') or '') in WILLY_EXIT_CLASS:", "elif (order_info.get('entry_strategy') or '') in FRENZY_STRATEGIES:   # 🔥 its own stop")):
@@ -940,7 +941,7 @@ def test_ui_inputs_load_save_and_both_exports():
     assert html.count("lines.push(..._buildConfigLines(cfg, changelog, hr, hr2, status));") == 2
     assert "WILLY ${m.willy_enabled ? (m.willy_plain_enabled === false ? 'plain entries OFF (HT only, DL 587)' : 'ON') : 'OFF'}" in html and "first red candle ≤ ${m.willy_red_wait ?? '-'} min" in html and "waiting red · expires ' + frenzyWillyClock(x.exp_ms)" in html
     assert html.count("lines.push(...frenzyReportLines(perf, hr2));") == 2
-    assert html.count("FRENZY Fills (FRENZY_LONG · FRENZY_LITE · FRENZY_LITE_RETRY · FRENZY_WILLY · FRENZY_WILLY_HT · FLATBASE_SHORT · EXHAUSTION_SHORT · DISTRIBUTION_SHORT)") == 2
+    assert html.count("FRENZY Fills (FRENZY_LONG · FRENZY_LITE · FRENZY_LITE_RETRY · FRENZY_WILLY · FRENZY_WILLY_HT · FLATBASE_SHORT · EXHAUSTION_SHORT · DISTRIBUTION_SHORT · ENCORE_LONG)") == 2
     assert '<option value="FRENZY_WILLY">' in html and "strat === 'FRENZY_WILLY') return tags" in html
     assert "if (['FRENZY_WILLY', 'FRENZY_WILLY_HT'].includes(o.entry_strategy || '')) {" in html   # 🎲¼ (341) HT = WILLY's exit badge and ">🎯 TP +${_wTp}% · ${_wSl} · ${_wMh}m</span>" in html and "'no SL'" in html
     assert "(?:WIDE |LITE |WILLY [AB] )?opened/.exec((f && f.willy_last) || '')" in html

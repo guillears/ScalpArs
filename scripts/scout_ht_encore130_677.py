@@ -16,6 +16,11 @@ CONTROL  the same exit bought at a random minute AT OR AFTER the trigger, up to 
          average at 30 trades 46 % of the time (backtest redraws), without its best case ≈ 21 %.
 EVIDENCE (in-sample, 2025-02 → 2026-11; reports/HT_GOOD_COIN_2026-12-01.md): all setups ≥ $130M 154 · T20 +6.25 (without best 3 +3.5) · A5 +6.6 (+2.4); < $130M −2.5; luck p 0.11
          (0.43 over every exit); CHURN setups are NOT removed here (ENCORE_LONG skips them — its own scout_encore_long_677.py); today's-filter setups 42 · +9.7 / +15.3 (without best 3 +0.6 / +0.9). Unseen 2021-12 → 2024-12 read: reports/ENCORE_OOS_2026-12-01.md.
+LOWER    🔉 ENCORE_LOW (DECISION_LOG 680, operator 2026-12-01: "why not 100M? 80M?"): the same line on coins with $80M ≤ 24 h volume < $130M, 5 × ATR(1h) decides (what
+FLOOR    ENCORE_LONG runs; the 20 % trail and the $80–100M / $100–130M halves shown), cases opened ≥ the DL 680 commit (+ 10 min), its own one-position-per-coin. Same
+         frozen read (key ENCORE_LOW:A5): passes = LOWER_FLOOR_CANDIDATE (operator decides) · DROP = KEEP_130M · 30 → 60 as above. CHURN setups not removed (as ENCORE130) and the bot skips them, so KEEP_130M is
+         biased AGAINST the lower floor (2025–26 −4.0 → −1.5 with the skip); a low-volume position blocking a ≥ $130M one of the same coin is ignored.
+         Evidence (reports/ENCORE_VOLCUT_2026-12-01.md): $80–130M 2025–26 56 · 23 % · −4.0 (30 · −1.5 after the CHURN skip) · 2021–24 (+ unknown supply) 28 · −2.8 (18 · −4.6).
 Usage: venv/bin/python -I scripts/scout_ht_encore130_677.py"""
 import json
 import os
@@ -44,6 +49,8 @@ CACHE = os.path.join(_R, "reports", "backtest_cache", "scout_ht_encore130")
 MEMO, MEMO_VER = os.path.join(CACHE, "cases.json"), "v1"
 MIN1, HOUR, DAY = E6.MIN1, E6.HOUR, E6.DAY
 VOL_CUT, SL, HOLD_H, WIN_H, DRAWS, STALE_H = 130e6, 10.0, 120, E6.WIN_H, 10, 72      # FROZEN
+DL_LOW, KEY_LOW, LOW_CUT, LOW_MID = 680, "ENCORE_LOW", 80e6, 100e6                   # FROZEN: band [80M, 130M), 5 × ATR decides
+LOW_NAME = {"PAPER_CANDIDATE": ("LOWER_FLOOR_CANDIDATE", "a lower volume floor is the operator's call"), "DROP": ("KEEP_130M", "the floor stays at $130M")}
 EXITS = {"T20": ("pct", 20.0), "A5": ("atr", 5.0)}                                  # FROZEN, co-equal
 NAMES = {"T20": "20 % trail", "A5": "5 × ATR(1h) trail"}
 PATH_MS = (WIN_H + HOLD_H) * HOUR + 75 * MIN1
@@ -214,7 +221,40 @@ def _save_json(p, d):
     os.replace(p + ".tmp", p)
 
 
-def report(frame=None, blocked=None, since_ms=None, era_ms=None, state_path=STATE, now_ms=None, bars_fn=None, funding_fn=None, newest=None, newest_dec=None):
+def freeze_read(L, st, state_path, key, f1, ne_o, bud, newest, newest_dec, now_ms, names=None, priced=None):
+    """the frozen read of one key on its deciding rows f1: 30 → 60, frozen once, deferred while an input is stale. Appends its lines to L. names = {verdict: (name, what it means)};
+    priced = open times of every PRICED forward setup: the 10 % not-evaluable share is taken of them (a thin group must not be deferred by a few unreadable setups of all sizes)."""
+    names = names or {}
+    rec, s1 = (st.get(key), st.get(key + ":stage1")) if st is not None else (None, None)
+    vd, txt, k = E6.verdict(f1, stage1=bool(s1))
+    hold = ["a fetch stopped this run"] if bud.stop else []
+    if vd != "COLLECTING":
+        dec = f1[:k]
+        edge = pd.Timestamp(dec[-1]["te"], unit="ms") + pd.Timedelta(hours=E6.EXPORT_HOLD_H)
+        hold += [n for n, x in (("newest orders export < the deciding case's open + 24 h", newest), ("newest decisions export < the deciding case's open + 24 h", newest_dec)) if x is None or x < edge]
+        nf = sum(1 for r in dec if r["fund"] is None)
+        nne = sum(1 for o in ne_o if o <= dec[-1]["te"])
+        hold += [f"funding unread on {nf} deciding case(s)"] if nf else []
+        n_ok = k if priced is None else sum(1 for o in priced if o <= dec[-1]["te"])
+        hold += [f"{nne} forward setups NOT EVALUABLE (> 10 %) — check before reading"] if nne > 0.10 * (n_ok + nne) else []
+    if vd in names:
+        vd, txt = names[vd][0], txt.split(" → ")[0] + " → " + names[vd][1]
+    if st is None or (rec is not None and not (isinstance(rec, dict) and rec.get("verdict"))):
+        L.append("     ⚠ state file corrupt — operator restore needed; not frozen this run.")
+        rec = None
+    elif vd != "COLLECTING" and not hold and rec is None:
+        new = dict(verdict=vd, detail=txt, run_at=pd.Timestamp(now_ms, unit="ms").strftime("%Y-%m-%d %H:%M UTC"))
+        st[key + ":stage1" if vd == "EXTEND" else key] = new
+        rec = None if vd == "EXTEND" else new
+        try:
+            _save_json(state_path, st)
+        except OSError as e:
+            L.append(f"     ⚠ state not saved ({e})")
+    L.append(f"     **FROZEN ({rec.get('run_at')}): {rec.get('verdict')}** — {rec.get('detail')}" if rec else f"     Now: {vd} — {txt}"
+             + (f" · 30-case stage frozen {s1.get('run_at')}: EXTEND" if s1 else "") + (" · ⏸ freezing deferred: " + " · ".join(hold) if hold else ""))
+
+
+def report(frame=None, blocked=None, since_ms=None, era_ms=None, state_path=STATE, now_ms=None, bars_fn=None, funding_fn=None, newest=None, newest_dec=None, low_ms=None):
     now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
     L = [f"## 🔁💰 {KEY} observe line (DECISION_LOG {DL}) — buy the coin again after HT's +6 only with ≥ $130M of 24 h volume · 5m close ≥ +10 %, −10 stop, 5 days · 20 % trail and 5 × ATR(1h) trail", ""]
     if since_ms is None:
@@ -232,7 +272,7 @@ def report(frame=None, blocked=None, since_ms=None, era_ms=None, state_path=STAT
     newest_dec = E6._newest_dec() if newest_dec is None else newest_dec
     bud, live = LS.Budget(), bars_fn is None
     memo, dirty = ((_load_json(MEMO) or {}) if live else {}), False
-    fwd, ins, ne, pend, not_tp, no_up, ne_o = [], [], {}, 0, 0, 0, []
+    fwd, ins, ne, pend, not_tp, no_up, ne_o, ok_te = [], [], {}, 0, 0, 0, [], []
     for s in E6.setups(frame, blocked, since_ms, era_ms):
         is_f = s["te"] >= int(since_ms)
         mk = f"{MEMO_VER}|{s['kind']}|{s['pair']}|{s['te']}|{s['E']:.10g}"
@@ -246,6 +286,8 @@ def report(frame=None, blocked=None, since_ms=None, era_ms=None, state_path=STAT
             if is_f:
                 break                                  # open-time prefix: the read waits at the first unpriced setup (up to 6 days)
             continue
+        if is_f and (pr == "NO_TP" or isinstance(pr, dict)):
+            ok_te.append(s["te"])
         if pr == "NO_TP":
             not_tp += is_f
         elif isinstance(pr, str):
@@ -268,36 +310,27 @@ def report(frame=None, blocked=None, since_ms=None, era_ms=None, state_path=STAT
     for ex in EXITS:
         d, sh = one_per_coin(hi(fwd), ex)
         f1 = rows_of(d, ex)
-        key = f"{KEY}:{ex}"
-        rec, s1 = (st.get(key), st.get(key + ":stage1")) if st is not None else (None, None)
         L.append(f"  **{NAMES[ex]}** · DECIDING (≥ $130M, real + refused; {sh} overlap dropped): {E6.line_text(f1)}")
         for kd, nm in (("REAL", "real HT sales"), ("REFUSED", "refused by HT's filters")):
             L.append(f"     {nm}: {E6.line_text([r for r in f1 if r['kind'] == kd])}")
         L.append(f"     control group < $130M (never traded): {E6.line_text(rows_of(one_per_coin(lo(fwd), ex)[0], ex))}")
         L.append(f"     in-sample real fills ≥ $130M (never deciding, incl. EVAA 11-29): {E6.line_text(rows_of(one_per_coin(hi(ins), ex)[0], ex))}")
-        vd, txt, k = E6.verdict(f1, stage1=bool(s1))
-        hold = ["a fetch stopped this run"] if bud.stop else []
-        if vd != "COLLECTING":
-            dec = f1[:k]
-            edge = pd.Timestamp(dec[-1]["te"], unit="ms") + pd.Timedelta(hours=E6.EXPORT_HOLD_H)
-            hold += [n for n, x in (("newest orders export < the deciding case's open + 24 h", newest), ("newest decisions export < the deciding case's open + 24 h", newest_dec)) if x is None or x < edge]
-            nf = sum(1 for r in dec if r["fund"] is None)
-            nne = sum(1 for o in ne_o if o <= dec[-1]["te"])
-            hold += [f"funding unread on {nf} deciding case(s)"] if nf else []
-            hold += [f"{nne} forward setups NOT EVALUABLE (> 10 %) — check before reading"] if nne > 0.10 * (k + nne) else []
-        if st is None or (rec is not None and not (isinstance(rec, dict) and rec.get("verdict"))):
-            L.append("     ⚠ state file corrupt — operator restore needed; not frozen this run.")
-            rec = None
-        elif vd != "COLLECTING" and not hold and rec is None:
-            new = dict(verdict=vd, detail=txt, run_at=pd.Timestamp(now_ms, unit="ms").strftime("%Y-%m-%d %H:%M UTC"))
-            st[key + ":stage1" if vd == "EXTEND" else key] = new
-            rec = None if vd == "EXTEND" else new
-            try:
-                _save_json(state_path, st)
-            except OSError as e:
-                L.append(f"     ⚠ state not saved ({e})")
-        L.append(f"     **FROZEN ({rec.get('run_at')}): {rec.get('verdict')}** — {rec.get('detail')}" if rec else f"     Now: {vd} — {txt}"
-                 + (f" · 30-case stage frozen {s1.get('run_at')}: EXTEND" if s1 else "") + (" · ⏸ freezing deferred: " + " · ".join(hold) if hold else ""))
+        freeze_read(L, st, state_path, f"{KEY}:{ex}", f1, ne_o, bud, newest, newest_dec, now_ms)
+    low_ms = _GK.dl_deploy_ms(DL_LOW, lag_min=10, label=KEY_LOW) if low_ms is None else low_ms
+    if low_ms is None:
+        return L + [f"  🔉 {KEY_LOW} ($80–130M): ⚠ NOT EVALUABLE — the DECISION_LOG {DL_LOW} commit is not in git yet; nothing is counted.", ""]
+    low_ms = max(int(low_ms), int(since_ms))
+    band = [x for x in fwd if x["te"] >= low_ms and LOW_CUT <= x["vol"] < VOL_CUT]
+    d, sh = one_per_coin(band, "A5")
+    f1 = rows_of(d, "A5")
+    L.append(f"  🔉 **{KEY_LOW} (DECISION_LOG {DL_LOW}) — would a lower volume floor pay? $80M ≤ 24 h volume < $130M, 5 × ATR(1h) trail, setups ≥ {pd.Timestamp(low_ms, unit='ms'):%Y-%m-%d %H:%M} UTC, alert only** · DECIDING"
+             f" ({sh} overlap dropped): {E6.line_text(f1)}")
+    for kd, nm in (("REAL", "real HT sales"), ("REFUSED", "refused by HT's filters")):
+        L.append(f"     {nm}: {E6.line_text([r for r in f1 if r['kind'] == kd])}")
+    for nm, xs in (("$80–100M", [x for x in band if x["vol"] < LOW_MID]), ("$100–130M", [x for x in band if x["vol"] >= LOW_MID])):
+        L.append(f"     {nm} (info): {E6.line_text(rows_of(one_per_coin(xs, 'A5')[0], 'A5'))}")
+    L.append(f"     20 % trail (info): {E6.line_text(rows_of(one_per_coin(band, 'T20')[0], 'T20'))}")
+    freeze_read(L, st, state_path, KEY_LOW + ":A5", f1, [o for o in ne_o if o >= low_ms], bud, newest, newest_dec, now_ms, LOW_NAME, priced=[o for o in ok_te if o >= low_ms])
     return L + [""]
 
 

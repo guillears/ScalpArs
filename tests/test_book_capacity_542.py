@@ -87,6 +87,21 @@ def test_frenzy_green_clock_book_gate():
     assert F._book_at("2026-11-13T09:00:00", th, B) == (0, 0.0)         # nothing open before the fills
 
 
-def test_encore_ticket_is_its_own_margin():
-    """🔁💰 DECISION_LOG 681: ENCORE_LONG was read as a full ticket."""
-    assert BK.ticket("ENCORE_LONG", dict(encore_invest_mult=0.3)) == 0.3
+def test_param_sleeves_read_the_engines_own_invest_value():
+    """DECISION_LOG 681 / 682: ENCORE, EXHAUSTION and DISTRIBUTION were read as full tickets."""
+    import config
+    import services.distribution as DS
+    import services.encore as EN
+    import services.exhaustion as EX
+    import services.flatbase as FB
+    import json
+    js = json.load(open(os.path.join(ROOT, "trading_config.json"), encoding="utf-8"))["thresholds"]
+    for sl, mod, par in (("EXHAUSTION_SHORT", EX, EX.exhaustion_params), ("DISTRIBUTION_SHORT", DS, DS.distribution_params), ("ENCORE_LONG", EN, EN.encore_params), ("FLATBASE_SHORT", FB, FB.flatbase_params)):
+        k, d = BK.PARAM_KEY[sl]
+        assert (k, d) == (mod.FIELDS["invest"], mod.DEFAULTS["invest"])
+        for v in (js[k], 0.05, 0.3, 1.0, 0, 5, float("nan"), float("inf"), True, "0.4", "x", None):            # as the engine: its own fallback, then the 0.1 floor
+            th = config.SignalThresholds.model_construct(**{k: v})
+            assert BK.ticket(sl, {k: v}) == max(0.1, par(th)["invest"]), (sl, v)
+        assert BK.ticket(sl, {k: 0.9, "rsi_adx_multiplier_hard_cap": 0.4}) == 0.4
+    assert BK.ticket("EXHAUSTION_SHORT", {}) == BK.ticket("DISTRIBUTION_SHORT", {}) == 0.5
+    assert BK.ticket("EXHAUSTION_SHORT", js) == js["exhaustion_invest_mult"]

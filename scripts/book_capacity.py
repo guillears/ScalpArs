@@ -20,12 +20,17 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EPS = 1e-9
 
 # sleeve (entry_strategy) → the threshold key of its invest multiplier (the margin share of one ticket), read with the ENGINE's own bounds
-# (services/trading_engine open_position): SLEEVE_KEY rows (the _surge sleeve block: SURGE / FRENZY / FLATBASE) = max(0.1, min(raw, the
+# (services/trading_engine open_position): SLEEVE_KEY rows (the _surge sleeve block: SURGE / FRENZY) = max(0.1, min(raw, the
 # rsi_adx_multiplier_hard_cap)), blank → 1.0, an explicit 0 → the 0.1 floor; OWN_KEY rows (Bull / Bear-Run, Spike) = max(0.1, raw or default).
 SLEEVE_KEY = {
     "FRENZY_LONG": "frenzy_long_invest_mult", "FRENZY_WIDE": "frenzy_wide_invest_mult", "FRENZY_LITE": "frenzy_lite_invest_mult",
     "FRENZY_LITE_RETRY": "frenzy_lite_retry_invest_mult", "FRENZY_WILLY": "frenzy_willy_invest_mult", "FRENZY_WILLY_HT": "frenzy_willy_invest_mult",
-    "FLATBASE_SHORT": "flatbase_invest_mult", "ENCORE_LONG": "encore_invest_mult",   # 🔁💰 (681)
+}
+# sleeves the engine sizes through their own *_params() (services/flatbase · exhaustion · distribution · encore): (key, the value the engine uses when the field is
+# missing or outside (0, 1]), then max(0.1, min(value, cap)). EXHAUSTION / DISTRIBUTION (682) and ENCORE (681) were read as full 1.0 tickets.
+PARAM_KEY = {
+    "FLATBASE_SHORT": ("flatbase_invest_mult", 0.2), "EXHAUSTION_SHORT": ("exhaustion_invest_mult", 0.5),
+    "DISTRIBUTION_SHORT": ("distribution_invest_mult", 0.5), "ENCORE_LONG": ("encore_invest_mult", 0.3),
 }
 OWN_KEY = {
     "BULLRUN_LONG": ("bullrun_invest_mult", 1.0), "BULLRUN": ("bullrun_invest_mult", 1.0),
@@ -58,7 +63,7 @@ def limits(cfg=None) -> dict:
 
 
 def ticket(sleeve, th=None, direction=None) -> float:
-    """one fill's margin in tickets, as the engine sizes it (see SLEEVE_KEY / OWN_KEY). th = the thresholds dict or object. A blank / NaN
+    """one fill's margin in tickets, as the engine sizes it (see SLEEVE_KEY / PARAM_KEY / OWN_KEY). th = the thresholds dict or object. A blank / NaN
     entry_strategy = a legacy MOMENTUM row. MOMENTUM LONG × momentum_long_invest_mult; FLIP / probes / premium cells on MOMENTUM rows are NOT
     modelled (1.0) — and every row is read at TODAY's multipliers, never the one it opened with (stated limit)."""
     raw = (lambda k: (th or {}).get(k)) if isinstance(th, dict) or th is None else (lambda k: getattr(th, k, None))
@@ -77,6 +82,10 @@ def ticket(sleeve, th=None, direction=None) -> float:
             f = _f(raw("frenzy_willy_ht_size_frac"), HT_FRAC_DEF)
             v *= f if 0 < f <= 1.0 else HT_FRAC_DEF
         return v
+    if s in PARAM_KEY:
+        k, d = PARAM_KEY[s]
+        v = _f(raw(k), d)
+        return max(0.1, min(v if 0 < v <= 1.0 else d, cap))
     if s in OWN_KEY:
         k, d = OWN_KEY[s]
         return max(0.1, _f(raw(k), d) or d)

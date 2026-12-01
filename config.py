@@ -1622,7 +1622,9 @@ class SignalThresholds(BaseModel):
     # 11-18 screen (null not cleared — partly in-sample). An armed watch line (services/watch_filters WILLY_HT_NEAR_HIGH): counter
     # FRENZY_WILLY_HT_BLOCK_WILLY_HT_NEAR_HIGH + a blocked_signals row + a WILLY journal event; the pending entry ENDS (HT's one-shot rule).
     # Unreadable H → fail-open (WILLY_HT_NEAR_HIGH_UNREAD). 🔒 revert (alert-only, scripts/scout_blocked_filters.py): first 15 priced blocked
-    # HT trades on ≥ 8 days, avg net on HT's exit ≥ 0 → REVERT (set 0). Code default 0 = OFF; trading_config.json 1.4.
+    # HT trades on ≥ 8 days, avg net on HT's exit ≥ 0 → REVERT (set 0). Code default 0 = OFF; trading_config.json 1.4 (2026-11-19) →
+    # 0.7 (DECISION_LOG 678, operator 2026-12-01, declared override: two rebuilds 0.7–1.4 % union 100 · 38 % · −0.24, CI −1.07 … +0.63; < 0.7 % −2.0 … −2.3 stays refused;
+    # 🔒 first 10 zone fills avg ≤ 0 or WR ≤ 40 % → back to 1.4, alert only: scripts/scout_ht_dip_zone_678.py).
     frenzy_willy_ht_min_dip_pct: float = 0.0
     # 💥 2026-11-21 WILLY_HT BURST-REJECTION FILTER (DECISION_LOG 619, operator-declared override — it FAILS the locked bar): refuse a
     # FRENZY_WILLY_HT long when, on the 1m bars CLOSED before the decision minute, pre_vol15_vs60 > 1.60 (the last 15 bars traded > 1.6× the

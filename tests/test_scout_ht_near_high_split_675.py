@@ -185,10 +185,8 @@ def test_malformed_and_corrupt_state(tmp_path, monkeypatch):
     assert "malformed" in out and "Frozen verdict" not in out and json.load(open(tmp_path / "x.json")) == {"SLICE@608": {"oops": 1}}
 
 
-def test_registry_and_scout_hook():
-    w = OR.EXIT["scout_ht_near_high_split_675.py"]["walks"]
-    assert "scout_ht_near_high_split_675.py" in OR.classified() and w["frenzy_willy_ht_tp_pct"] == 6.0 and w["frenzy_willy_ht_min_dip_pct"] == 1.4 and w["watch_block_willy_ht_failed_spike"] is True
+def test_retired_by_the_07_cut():
+    """⛔ (DECISION_LOG 678) the operator cut NEAR_HIGH to 0.7 — the line is unhooked and classified as retired; the module stays as history."""
+    assert "scout_ht_near_high_split_675.py" in OR.NONE and "scout_ht_near_high_split_675.py" not in OR.EXIT
     op = open(os.path.join(ROOT, "scripts", "opportunity_scout.py")).read()
-    assert "import scout_ht_near_high_split_675 as _hns" in op and "_rg_sec += _hns.run(now_ms, price_fetch=False)" in op and op.index("_sbf.run(now_ms)") < op.index("_hns.run(now_ms")
-    assert "reports/SCOUT_HT_NEAR_HIGH_SPLIT_675.json" in open(os.path.join(ROOT, ".gitignore")).read()
-    assert "HT NEAR_HIGH split" in open(os.path.join(ROOT, "CLAUDE_CURRENT_STATE.md")).read() and "scout_ht_near_high_split_675" in open(os.path.join(ROOT, "reports", "NEXT_BATCH_REVIEW_PLAN.md")).read()
+    assert "import scout_ht_near_high_split_675" not in op and "scout_ht_near_high_split_675 RETIRED" in op

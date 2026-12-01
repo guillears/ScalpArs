@@ -154,7 +154,7 @@ def test_config_json_ui_and_stamp_contract():
     assert mf["frenzy_willy_ht_min_dip_pct"].default == 0.0                           # code default OFF
     src = (ROOT / "config.py").read_text()
     assert "DECISION_LOG 594" in src and "first 15 priced blocked" in src             # evidence + revert gate comment
-    assert json.loads((ROOT / "trading_config.json").read_text())["thresholds"]["frenzy_willy_ht_min_dip_pct"] == 1.4
+    assert json.loads((ROOT / "trading_config.json").read_text())["thresholds"]["frenzy_willy_ht_min_dip_pct"] == 0.7   # 1.4 → 0.7 (DECISION_LOG 678)
     html = (ROOT / "templates/index.html").read_text()
     assert html.count('id="config-fz-willy-ht-min-dip"') == 1
     assert "['config-fz-willy-ht-min-dip', 'frenzy_willy_ht_min_dip_pct', 0]" in html  # FRENZY_NUM_FIELDS: the load AND the save walk it
@@ -207,14 +207,16 @@ def test_scout_run_freezes_both_keys(tmp_path, monkeypatch):
         t = T0 + pd.Timedelta(days=i // 2, minutes=i * 7)
         out.append(dict(t=t.strftime("%Y-%m-%dT%H:%M:%S.000"), e="BLOCKED", pair=f"P{i}USDT", dir="LONG", price=1.0, gate="WILLY_HT_NEAR_HIGH",
                         strategy="FRENZY_WILLY_HT", bl_sleeve="FRENZY_WILLY_HT", bl_bar_at=t.strftime("%Y-%m-%dT%H:%M:00.000"),
-                        bl_lines="WILLY_HT_NEAR_HIGH", bl_sole=True, bl_is_paper=True, bl_entry_fields="{}"))
+                        bl_lines="WILLY_HT_NEAR_HIGH", bl_sole=True, bl_is_paper=True, bl_entry_fields=json.dumps({"entry_frenzy_willy_spike_high": 1.005})))
+    out.append(dict(out[0], pair="FREEUSDT", bl_entry_fields=json.dumps({"entry_frenzy_willy_spike_high": 1.0102})))   # dip 1.01 %: trades under the 0.7 cut (DL 678) → never counted
     p = tmp_path / "scalpars_decisions_paper_2026-12-01_00-00-00.csv"
     pd.DataFrame(out).to_csv(p, index=False)
     monkeypatch.setattr(S, "price_all", lambda B, now_ms, fetch=True, store_path=None: B.assign(pct=-1.0, why="STOP", status="PRICED", exit_ms=B.te + 60_000))
     st = tmp_path / "g.json"
     txt = "\n".join(S.run(now_ms=since + 30 * 86_400_000, dec_paths=[str(p)], ord_paths=[], state_path=str(st), store_path=None, since_ms=since))
     g = json.load(open(st))
-    assert g["FRENZY_WILLY_HT@608:WILLY_HT_NEAR_HIGH"]["state"] == "KEEP" and g["FRENZY_WILLY_HT@608:WILLY_HT_NEAR_HIGH|sole"]["state"] == "KEEP"
+    assert g["FRENZY_WILLY_HT@608:WILLY_HT_NEAR_HIGH|cut0.7"]["state"] == "KEEP" and g["FRENZY_WILLY_HT@608:WILLY_HT_NEAR_HIGH|sole|cut0.7"]["state"] == "KEEP"
+    assert "priced 16 " in txt
     assert "FRENZY_WILLY_HT · WILLY_HT_NEAR_HIGH (sole)" in txt and "ABSOLUTE gate" in txt
 
 

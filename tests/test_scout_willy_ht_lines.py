@@ -161,7 +161,7 @@ def test_ht_freeze_waits_for_hts_own_max_hold(tmp_path, monkeypatch):
     rows = [dict(opened_at=f"2026-11-{20 + i % 9:02d}T{i:02d}:00:00", closed_at="", pair=f"P{i}USDT", direction="LONG",
                  entry_strategy="FRENZY_WILLY_HT", status="CLOSED", pnl_percentage=-1.0, pnl=-1.0, close_reason="STOP_LOSS",
                  entry_frenzy_vs_vwap_pct=1.0, entry_adx=30, entry_ema_gap_8_13=2.0, entry_price=99.0,
-                 entry_frenzy_willy_spike_high=100.0, entry_frenzy_hours=0.3, entry_frenzy_willy_trigger="B") for i in range(15)]   # the 15th = the crossing fill]
+                 entry_frenzy_willy_spike_high=100.0, entry_frenzy_hours=1.5, entry_frenzy_willy_trigger="A") for i in range(15)]   # the 15th = the crossing fill]
     df = pd.DataFrame(rows)
     last = pd.to_datetime(df.opened_at).max()
     st = tmp_path / "st.json"
@@ -171,7 +171,8 @@ def test_ht_freeze_waits_for_hts_own_max_hold(tmp_path, monkeypatch):
         df.to_csv(p, index=False)
         W.run(paths=[str(p)], state_path=str(st), since_ms=since, now_ms=int(pd.Timestamp("2026-12-30").value // 1_000_000), fetch=False)
         saved = json.load(open(st)) if st.exists() else {}
-        assert ("FRENZY_WILLY_HT@608|NEAR_SPIKE_HIGH" in saved) is frozen
+        assert ("FRENZY_WILLY_HT@608|REANCHORED" in saved) is frozen
+        assert "FRENZY_WILLY_HT@608|NEAR_SPIKE_HIGH" not in saved                  # information only for HT since DL 678 (its own scout decides)
     cfg = tmp_path / "c.json"
     cfg.write_text(json.dumps({"thresholds": {"frenzy_willy_max_hold_minutes": 90, "frenzy_willy_ht_max_hold_minutes": 0}}))
     monkeypatch.undo()

@@ -45,7 +45,7 @@ COHORT   BLOCKED rows from every decisions export (export_glob: Downloads + expo
          window are priced (none of them pending) — the blocked trades' average > 0 OR above the sleeve's kept average over the same window
          → REVERT CANDIDATE (operator switches the line off — never automatic); else KEEP. Before that: COLLECTING. The sole-blocked subset
          is shown beside (the line's own effect).
-         🧱 (DL 594) WILLY_HT_NEAR_HIGH (FRENZY_WILLY_HT, operator-declared): an ABSOLUTE gate instead — first 15 priced refusals on ≥ 8
+         🧱 (DL 594; since DL 678 only refusals under TODAY's cut count) WILLY_HT_NEAR_HIGH (FRENZY_WILLY_HT, operator-declared): an ABSOLUTE gate instead — first 15 priced refusals on ≥ 8
          days, avg net on HT's exit ≥ 0 → REVERT CANDIDATE (frenzy_willy_ht_min_dip_pct → 0), else KEEP; also frozen on its sole refusals
          (key FRENZY_WILLY_HT@608:WILLY_HT_NEAR_HIGH|sole since DL 608).
          💥 (DL 619) WILLY_HT_BURST_REJECTION (FRENZY_WILLY_HT, operator-declared, FAILS the locked bar): the same ABSOLUTE gate, TIGHTER —
@@ -807,6 +807,32 @@ def _load_state(path):
         return {}, None, "⚠ gate state unreadable — nothing frozen this run (operator restore needed)."
 
 
+def near_high_today(B, cut):
+    """🧱 (DECISION_LOG 678) WILLY_HT_NEAR_HIGH refusals judged on TODAY's cut: a recorded refusal whose dip below the spike high is ≥ `cut` would trade now → the
+    line is taken off that row (a row it refused alone leaves; with other lines it stays theirs). Unreadable dip / cut → the recorded refusal stands. Pure."""
+    c = _f(cut)
+    if not len(B) or c is None or c <= 0:
+        return B
+    ln, out = "WILLY_HT_NEAR_HIGH", []
+    for r in B.to_dict("records"):
+        ls = [x for x in str(r["lines"]).split("+") if x]
+        if r["sleeve"] == "FRENZY_WILLY_HT" and ln in ls:
+            h, p = _f((r["snap"] or {}).get("entry_frenzy_willy_spike_high")), _f(r["price"])
+            if h and h > 0 and p and (h - p) / h * 100 >= c:
+                ls = [x for x in ls if x != ln]
+                if not ls:
+                    continue
+                r["lines"], r["sole"] = "+".join(ls), len(ls) == 1
+        out.append(r)
+    return pd.DataFrame(out, columns=B.columns)
+
+
+def _nh_tag(line):
+    """🧱 (678) the NEAR_HIGH gate key carries the cut it judged (1.4 = the plain key, as before) — a verdict at one cut is never read at another."""
+    c = _f(th().get("frenzy_willy_ht_min_dip_pct"))
+    return f"|cut{c:g}" if line == "WILLY_HT_NEAR_HIGH" and c is not None and abs(c - 1.4) > 1e-9 else ""
+
+
 def run(now_ms=None, dec_paths=None, ord_paths=None, state_path=STATE, store_path=STORE, since_ms=None, fetch=True, line_floors=None,
         exec_since_ms=None):
     now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
@@ -815,7 +841,7 @@ def run(now_ms=None, dec_paths=None, ord_paths=None, state_path=STATE, store_pat
         since_ms = _GK.dl_deploy_ms(FLOOR_DL, lag_min=10, label="armed filters (blocked-trade pricer)")
     if since_ms is None:
         return L + [f"⚠ NOT EVALUABLE — the DECISION_LOG {FLOOR_DL} commit is not in git; nothing is counted.", ""]
-    B0 = load_blocked(dec_paths, since_ms)
+    B0 = near_high_today(load_blocked(dec_paths, since_ms), th().get("frenzy_willy_ht_min_dip_pct"))   # 🧱 (678)
     K0 = load_kept(ord_paths, since_ms)
     K0 = K0[K0.sleeve.isin(list(LINES))] if len(K0) else K0
     KR = kept_as_rows(K0) if len(K0) else kept_as_rows(pd.DataFrame())
@@ -860,7 +886,7 @@ def run(now_ms=None, dec_paths=None, ord_paths=None, state_path=STATE, store_pat
             if _sole and len(P):
                 P = P[P.sole.astype(bool)]
             S = P[P.sole.astype(bool)] if len(P) else P
-            key = f"{GATE_KEY.get(sl, sl)}:{ln}" + ("|sole" if _sole else "")
+            key = f"{GATE_KEY.get(sl, sl)}:{ln}" + ("|sole" if _sole else "") + _nh_tag(ln)   # 🧱 (678) a NEAR_HIGH verdict names its cut
             rec = st.get(key)
             if not rec:
                 state, det, _ = gate_read(Bs_ln, Ks, ln, sole=_sole) if len(Bs_ln) else ("COLLECTING", "0 priced", None)

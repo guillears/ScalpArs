@@ -17,9 +17,9 @@ LINES      (zone = the entries the line would block; rest = the scored others; a
   NEAR_SPIKE_HIGH  off_peak = (entry_price ÷ entry_frenzy_willy_spike_high − 1) × 100 > −1.4 (bought within 1.4 % of the spike high —
                    theory: no pull-back to buy; WL_DEEP_WILLY_HT top-tercile cut). Measured on the REAL fill (the rebuild's off_peak differs
                    by up to ~1 pt on the same trade — this line uses the fill only).
-                   ⚠ ARMED for WILLY_HT since DECISION_LOG 594 (2026-11-19, operator-declared; frenzy_willy_ht_min_dip_pct 1.4 — the engine
-                   judges the DECISION price vs the same H, the fill sits a few bps away) → forward HT zone fills should be ~0 and the
-                   HT row here mostly shows rest-side fills; the filter's forward verdict is the blocked-trade pricer (scout_blocked_filters.py,
+                   ⚠ ARMED for WILLY_HT since DECISION_LOG 594 (2026-11-19, operator-declared; frenzy_willy_ht_min_dip_pct 1.4, 0.7 since DL 678 — the
+                   engine judges the DECISION price vs the same H, the fill sits a few bps away). INFORMATION ONLY for HT since DL 678: the 0.7–1.4 % part
+                   trades again and scout_ht_dip_zone_678.py decides it (no HT verdict is frozen here); the refusals' forward verdict is the blocked-trade pricer (scout_blocked_filters.py,
                    FRENZY_WILLY_HT · WILLY_HT_NEAR_HIGH, absolute gate: first 15 priced on ≥ 8 days, avg ≥ 0 → REVERT).
   REANCHORED       entry A (entry_frenzy_willy_trigger == "A") > 1 h after the spike (entry_frenzy_hours > 1.0 — measured signal-bar
                    OPEN − spike-bar OPEN, services/frenzy.py, ≈ 5 min more than "since the spike close"): entry A fired on a spike
@@ -430,8 +430,8 @@ def run(now_ms=None, paths=None, state_path=STATE, since_ms=None, fetch=True):
                 continue
             s = s[s.o >= pd.Timestamp(int(ht_floor), unit="ms")] if len(s) else s
             L += [f"(re-based: HT fills opened ≥ {pd.Timestamp(int(ht_floor), unit='ms'):%Y-%m-%d %H:%M} UTC — the DL {DL_HT} TP +6 / SL −4 exit; breakeven 40.0 %)", f"⚠ {BE_NOTE}.",
-                  f"⚠ NEAR_SPIKE_HIGH is ARMED for WILLY_HT since DECISION_LOG {DL_ARMED_NEAR_HIGH} (frenzy_willy_ht_min_dip_pct) — zone entries are REFUSED, "
-                  "so forward HT zone fills should be ~0 and its table mostly shows rest-side fills. The filter's forward verdict is the blocked-trade "
+                  f"⚠ NEAR_SPIKE_HIGH is ARMED for WILLY_HT since DECISION_LOG {DL_ARMED_NEAR_HIGH} (frenzy_willy_ht_min_dip_pct; 0.7 since DECISION_LOG 678) — entries < 0.7 % are REFUSED, the 0.7–1.4 % part of this zone "
+                  "trades again (information only here, decided by scout_ht_dip_zone_678.py). The filter's forward verdict is the blocked-trade "
                   "pricer (scout_blocked_filters: FRENZY_WILLY_HT · WILLY_HT_NEAR_HIGH — the refused zone trades priced on HT's live exit).",
                   f"⚠ BURST_REJECTION is ARMED for WILLY_HT since DECISION_LOG {DL_ARMED_BURST} (frenzy_willy_ht_burst_rejection_enabled) — zone entries are "
                   "REFUSED at the decision, so forward HT zone fills should be ~0. Its forward verdict is the blocked-trade pricer (scout_blocked_filters: "
@@ -466,7 +466,7 @@ def run(now_ms=None, paths=None, state_path=STATE, since_ms=None, fetch=True):
             rec = st.get(key) if ok else None
             if rec is not None and not (isinstance(rec, dict) and {"state", "detail", "at", "run_at"} <= set(rec)):
                 rec, ok = None, False
-            if not rec and ok and not (ln == "CROWDED_LONGS" and stop) and not (ln == "BURST_REJECTION" and br_stop):
+            if not rec and ok and not (ln == "NEAR_SPIKE_HIGH" and es == "FRENZY_WILLY_HT") and not (ln == "CROWDED_LONGS" and stop) and not (ln == "BURST_REJECTION" and br_stop):
                 dmin = LINE_DAYS_MIN.get(ln, DAYS_MIN)
                 pre = crossing_prefix(sc, col, dmin)
                 if pre is not None:

@@ -141,11 +141,6 @@ EXIT["scout_blocked_filters.py"] = dict(dl="527 · 529 · 532 · 608", sleeves="
     # stored HT price re-priced on a change via era_of) and its gate state is namespaced FRENZY_WILLY_HT@608 → a later HT exit change shows ⚠ STALE
     "frenzy_willy_ht_tp_pct": 6.0, "frenzy_willy_ht_high_target_enabled": False, "frenzy_willy_ht_late_tp_enabled": False,
     "frenzy_willy_ht_max_hold_minutes": 1440.0, "frenzy_willy_stop_pct": 4.0})
-# 🧱✂ (675) HT NEAR_HIGH split prices its refusals through scout_blocked_filters (HT's live exit, era-keyed store) → the same HT pins
-EXIT["scout_ht_near_high_split_675.py"] = dict(dl="675 · 608", sleeves="FRENZY_WILLY_HT (NEAR_HIGH refusals)", walks={
-    "frenzy_willy_ht_tp_pct": 6.0, "frenzy_willy_ht_high_target_enabled": False, "frenzy_willy_ht_late_tp_enabled": False,
-    "frenzy_willy_ht_max_hold_minutes": 1440.0, "frenzy_willy_stop_pct": 4.0, "frenzy_willy_ht_min_dip_pct": 1.4,
-    "watch_block_willy_ht_failed_spike": True, "frenzy_willy_ht_burst_rejection_enabled": True})
 # 🏃👁 (636) TP_RUNNER observe lines: the runner is priced from each REAL booked TP fill (HT +6 / EXH TP 7) → a change to either sleeve's TP,
 # stop or hold makes the lines measure a TP that no longer runs → ⚠ STALE (re-base or retire the same day). 🪜 (647) EXH_RUNNER_F6 (the floored
 # EXH runner, floor +6 net) rides the same file and the same EXH pins.
@@ -165,6 +160,9 @@ PROXY = {"scout_bearrun_v2.py": "359", "scout_bearrun_r24.py": "369",
          "scout_g51_band1_watch.py": "463"}   # 👁 (463) refused band-① signals on the audit's +0.40 / −0.70 ruler, never the live exit
 BOOKED = {   # booked P&L — `era` = drops fills by WILLY exit era (registered on the old +1.25 exit)
     # 🤫 (654) FB_QUIET_BASE judges booked FLATBASE fills (quiet base vs the rest) → pinned to the exit the sleeve runs (net TP 653, funding stop 607)
+    # 🧱✂ (678) the HT dip-zone revert alert judges booked HT fills under the 0.7 cut → pinned to the cut and the exit HT runs
+    "scout_ht_dip_zone_678.py": {"frenzy_willy_ht_tp_pct": 6.0, "frenzy_willy_ht_high_target_enabled": False, "frenzy_willy_ht_late_tp_enabled": False,
+                                 "frenzy_willy_ht_max_hold_minutes": 1440.0, "frenzy_willy_stop_pct": 4.0, "frenzy_willy_ht_min_dip_pct": 0.7},
     # 🔁💰 (677) ENCORE_LONG's revert alert judges booked fills → pinned to the exit the sleeve runs
     "scout_encore_long_677.py": {"encore_stop_pct": 10.0, "encore_atr_trail_mult": 5.0, "encore_oi_exit_min_gain_pct": 100.0, "encore_oi_exit_drop_pct": 0.0,
                                  "encore_max_hold_hours": 120.0},
@@ -261,6 +259,8 @@ BOOKED = {   # booked P&L — `era` = drops fills by WILLY exit era (registered 
 }
 NONE = {"scout_features.py", "scout_features_parity.py", "scout_gatekit.py", "scout_gvol.py", "scout_staircase.py",
         "scout_stamp_coverage.py", "scout_sweep_all.py", "scout_path_decomposition.py",
+        # ⛔ (DECISION_LOG 678) RETIRED 2026-12-01 — unhooked: the operator cut NEAR_HIGH to 0.7, its SLICE refusals are real fills now (scout_ht_dip_zone_678.py)
+        "scout_ht_near_high_split_675.py",
         # ⛔ (DECISION_LOG 526) RETIRED lines — no outcome read any more: LONG_ADX35 (unhooked) · LONG_STOP4 (its DL 317 gate decided REVERT;
         # the module stays as the shared budgeted-kline / path library other scouts import)
         "scout_long_adx35_watch.py", "scout_long_stop4.py",

@@ -182,6 +182,7 @@ reports/SCOUT_HT_TP6_608.json
 reports/SCOUT_TP_RUNNER_636.json
 reports/SCOUT_HT_ENCORE_668.json
 reports/SCOUT_HT_ENCORE130_677.json
+reports/SCOUT_HT_DIP_ZONE_678.json
 reports/SCOUT_WILLY_SIZE_669.json
 # Route B signal-level loader caches + datasets (scripts/route_b_signals, research only)
 reports/ROUTE_B_SIGNALS_data/

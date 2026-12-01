@@ -1,0 +1,9 @@
+# FLATBASE_EXIT_CHURN 2026-12-01 — two questions only (written before any number; operator "still having flatbase losers, any watchlist item? winners vs losers?")
+Prior (not repeated): filters, funding, falling base, entry timing, quiet base, trend sides, 2D / 3D (DL 649, 652, 654, 671, 672); TP / SL grid on ±5…8 × ±4…12 (DL 603: "+10 optimal, +12 not robust"; +15 never in the DL 603 grid).
+① FBX_RISK froze SWITCH CANDIDATE 11-30 (17 real fills: +8 / −15 × 0.67 vs +5 / −10). Audit: backtest 545 (today's filters) and real confirm-entry fills kept by today's filters, 1m, both exits net of funding paid (DL 607 / 653 mechanics), 72 h. Judged at RISK-EQUAL size (×10/15); live-stopped cohort apart (saved vs deeper).
+   PASS = backtest Δ (risk-equal) > 0 in DESIGN (< 2025-07) and HOLDOUT, ≥ 3 / 4 half-years, day-bootstrap P ≥ 0.95, > 0 without the best 5 %, DD not worse, real Δ > 0. Else: the candidate is the batch only.
+② CHURN (ENCORE, found on longs): 24 h market-buy share before the entry ≤ 50.3 % ∧ 24 h volume > 1.613 × its 7-day mean → theory: sellers unload into hype = BETTER for a short; the opposite (buyers > 50.3 % ∧ volume > 1.613) = worse. Two pre-set zones, no cut search; plus buy share alone and volume ratio alone at the same frozen cuts (4 reads). Luck: max |t| over the 4, labels shuffled by day 2,000. Filter bar as locked (zone WR < breakeven, P(avg < 0) ≥ 0.95, ≥ 8 windows, N ≥ 15).
+
+## Result (2026-12-01, two-pass review applied; full numbers in DECISION_LOG 679)
+① FBX_RISK SWITCH CANDIDATE fails: backtest 545 risk-equal Δ −0.18 (P 0.20; DESIGN −0.41, HOLDOUT −0.13; best 5 % out −0.89); stopped fills +457 points, winners that turn −674; real 20 +1.45 (P 0.78) from MOVE / LAYER / KERNEL. No exit change. Unregistered extras: +8 / −12 +0.08, +6 / −10 +0.15 (P 0.88) / real −1.01.
+② CHURN: no separator (p 1.00 / 0.50 / 0.61); volume ratio ≤ 1.613 21 · 95 % · +4.33 (≈ 0.07 over the four reads, 4 % of trades, real 0): description only.

@@ -114,6 +114,8 @@ def test_frenzy_header_counts_alpha_pairs():
     assert "const _nAlpha = _fzs.filter(f => f && f.alpha === true).length;" in h
     assert "🔥 FRENZY pairs (${_fzIdx.length}${_nAlpha ? ` · <span" in h and "${_nAlpha} α</span>` : ''}) · ${_onTxt}" in h
     # 🔁 (683) ON / READY counts say "long sleeves off · no entry" and never light the header when no long sleeve acts on them
-    assert "const _onTxt = _onUsed ? `${_nOn} ON · ${_nReady} READY`" in h and "(long sleeves off · no entry)" in h
-    assert "const _hot = (_onUsed && _nReady > 0) || _nJust > 0;" in h and "_fzTh.frenzy_willy_entry_b !== false" in h
+    assert "const _onTxt = _onUsed ? `${_nOn} ON · ${_nReady} READY" in h and "nothing armed" in h and "(long sleeves off · no entry)" not in h
+    assert "const _hot = (_onUsed && _nReady > 0) || _armed.some(x => !x.blocked) || _nJust > 0;" in h and "_fzTh.frenzy_willy_entry_b !== false" in h
+    # ⏳ (684) the armed line rides BOTH text exports through frenzyReportLines (called by the clipboard and the saved-file export)
+    assert h.count("lines.push(...frenzyReportLines(perf, hr2));") == 2 and "⏳ WILLY / HT armed (waiting ≤ 60 min for the first red 5m candle)" in h
     i = h.index("${_nAlpha} α</span>"); assert "text-amber" not in h[i - 160:i]          # (469) inherits the header colour (green when hot)

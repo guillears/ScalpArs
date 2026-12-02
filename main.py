@@ -5344,6 +5344,18 @@ def _pair_is_alpha_now(pair):
         return None
 
 
+def _willy_pending_view(pair):
+    """⏳ (DECISION_LOG 684 review) a WILLY / HT entry armed on this pair NOW — read from the engine's own pending map (authoritative: an entry that
+    opened, was refused or expired on this bar is already gone from it, while the flag's copy lingers one pass) → {trig, armed_ms, exp_ms, blocked} | None."""
+    try:
+        v = (getattr(trading_engine, '_fz_willy_pending', None) or {}).get(pair)
+        if not v or v.get('exp') is None:
+            return None
+        return dict(trig=v.get('trig'), armed_ms=int(v.get('armed') or 0), exp_ms=int(v['exp']), blocked=bool(v.get('blocked')))
+    except Exception:
+        return None
+
+
 def _frenzy_flag_view(f):
     """One flagged pair for the dashboard / exports (rounded; the badge marks: ★ long setup ON, ⏳ still flagged ≥ 32 h)."""
     from datetime import datetime as _dt
@@ -5356,7 +5368,7 @@ def _frenzy_flag_view(f):
             "code": f.get('code'), "text": f.get('text'), "last_fire": f.get('last_fire'), "stale": bool(f.get('misses')),
             "lite_code": f.get('lite_code'), "lite_ready": bool(f.get('lite_ready')),   # 🪶 Oct-7 (243): FRENZY_LITE's read on the last bar
             "lite_retry_last": f.get('lite_retry_last'), "lite_retry_pending": f.get('lite_retry_pending'),   # 🔁 (316) the retry's own outcome / armed window
-            "willy_last": f.get('willy_last'), "willy_ht_last": f.get('willy_ht_last'), "willy_pending": f.get('willy_pending'),   # 🎲¼ (341) HT's own outcome   # 🟥 {trig, armed_ms, exp_ms} while armed (UI: the operator's clock)   # 🎲 Oct-8 (251): FRENZY_WILLY's own last outcome on this pair (never mixed into last_fire)
+            "willy_last": f.get('willy_last'), "willy_ht_last": f.get('willy_ht_last'), "willy_pending": _willy_pending_view(f.get('pair')),   # 🎲¼ (341) HT's own outcome   # 🟥 {trig, armed_ms, exp_ms} while armed (UI: the operator's clock)   # 🎲 Oct-8 (251): FRENZY_WILLY's own last outcome on this pair (never mixed into last_fire)
             "lite_judged_ms": f.get('lite_judged_ms'),   # 🕒 Oct-7: when LITE judged the current stretch (UTC ms) — the UI shows it in the operator's clock
             # ⏪ Oct-6: CLOSE time (UTC ms) of the bar the current setup turned ON (on_bar_ts + 5 min) — the UI shows "ON since HH:MM" in the
             # viewer's local time; None when the setup is not ON (the server text stays the fallback)

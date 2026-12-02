@@ -34,7 +34,12 @@ def _js():
     s = HTML
     i = s.index("                const _fzIdx = data.map"); j = s.index("                _setHTMLIfChanged(tbody, _rowsHtml);", i)
     k = s.index("        var _frenzyGroupExpanded"); m = s.index("        let _refreshCooldown = null;")
-    return s[k:m], s[i:j]
+    # ⏳ (684) the armed helpers + the clock they print with (outside the render block)
+    h0 = s.index("        const FRENZY_TZ"); h1 = s.index("\n", h0)
+    c0 = s.index("        function frenzyOnClock("); c1 = s.index("        function frenzyAgo(", c0)
+    w0 = s.index("        function frenzyWillyClock("); w1 = s.index("\n", w0)
+    a0 = s.index("        function frenzyArmedList("); a1 = s.index("        function frenzyMark(", a0)
+    return s[h0:h1] + "\n" + s[c0:c1] + s[w0:w1] + "\n" + s[a0:a1] + s[k:m], s[i:j]
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
@@ -57,6 +62,11 @@ const out = {
         frenzy_lite_retry_enabled: false, frenzy_willy_enabled: true, frenzy_willy_entry_b: false}},
         render([{pair:'AUSDT', frenzy:{in_state:true, ready:true}}, {pair:'CUSDT'}])),
   offjust: render([{pair:'AUSDT', frenzy:{in_state:false, ready:false, last_fire: lf}}, {pair:'CUSDT'}]),
+  armed: (window._cachedConfig = {thresholds: {frenzy_willy_enabled: true, frenzy_willy_entry_b: false}},
+          render([{pair:'VANAUSDT', frenzy:{pair:'VANAUSDT', in_state:false, ready:false, willy_pending:{trig:'A', armed_ms: Date.now()-60000, exp_ms: Date.now()+40*60000}}},
+                  {pair:'XUSDT', frenzy:{pair:'XUSDT', in_state:true, ready:true, willy_pending:{trig:'A', armed_ms: Date.now()-90*60000, exp_ms: Date.now()-60000}}}])),
+  armedOpened: render([{pair:'VANAUSDT', frenzy:{pair:'VANAUSDT', willy_pending: null, willy_ht_last: lf.replace('WIDE opened', 'WILLY HT A opened')}}]),
+  blocked: render([{pair:'VANAUSDT', frenzy:{pair:'VANAUSDT', willy_pending:{trig:'A', exp_ms: Date.now()+40*60000, blocked: true}}}]),
   entryb: (window._cachedConfig = {thresholds: {frenzy_willy_enabled: true}}, render([{pair:'AUSDT', frenzy:{in_state:true, ready:true}}])),
   old: _frenzyJustOpened({last_fire: '01-01 00:00 opened'}),
   refused: _frenzyJustOpened({last_fire: lf.replace('WIDE opened', 'refused: slots')}),
@@ -73,6 +83,25 @@ console.log(JSON.stringify(out));
     assert '1 just opened' in r["just"]
     assert r["none"] == '<tr>CUSDT</tr><tr>DUSDT</tr>'                           # no FRENZY pair → no header, rows unchanged
     assert r["old"] is False and r["refused"] is False
-    assert "1 ON · 1 READY (long sleeves off · no entry)" in r["off"] and "bg-orange-500/10" in r["off"] and "animate-pulse" not in r["off"]
+    # 🔁 (683) → ⏳ (684): all ON / READY readers off → the header shows the WILLY / HT armed state instead, never the dead counts
+    assert "nothing armed" in r["off"] and " ON · " not in r["off"] and "READY</" not in r["off"] and "bg-orange-500/10" in r["off"] and "animate-pulse" not in r["off"]
+    assert "⏳ 1 armed · VANA until " in r["armed"] and "XUSDT" not in r["armed"].split("armed · ")[1].split("<")[0] and "bg-emerald-500/15" in r["armed"]
+    assert " ON · " not in r["armed"] and "armed · VANA" not in r["armedOpened"] and "1 just opened" in r["armedOpened"]
+    assert "⏳ 1 armed · VANA until " in r["blocked"] and "(blocked: hold / slots / pair held)" in r["blocked"] and "bg-orange-500/10" in r["blocked"]
     assert "bg-emerald-500/15" in r["offjust"] and "1 just opened" in r["offjust"]
-    assert "1 ON · 1 READY</td>" not in r["entryb"] and "long sleeves off" not in r["entryb"] and "bg-emerald-500/15" in r["entryb"]   # entry B unset = engine default ON
+    assert "1 ON · 1 READY" in r["entryb"] and "nothing armed" not in r["entryb"] and "bg-emerald-500/15" in r["entryb"]   # → ON / READY shown   # entry B unset = engine default ON
+
+
+def test_willy_pending_view_reads_engine_map():
+    """⏳ (684 review) the armed state comes from the engine's live pending map, never the flag's one-pass-stale copy."""
+    import main as M
+    eng = M.trading_engine
+    old = getattr(eng, '_fz_willy_pending', None)
+    try:
+        eng._fz_willy_pending = {"VANAUSDT": dict(trig="A", armed=1000, exp=5000, blocked=True)}
+        assert M._willy_pending_view("VANAUSDT") == dict(trig="A", armed_ms=1000, exp_ms=5000, blocked=True)
+        assert M._willy_pending_view("XUSDT") is None                      # refused / opened / expired = gone from the map
+        v = M._frenzy_flag_view(dict(pair="XUSDT", spike_ts=0, willy_pending=dict(trig="A", armed_ms=1, exp_ms=9e15)))
+        assert v["willy_pending"] is None                                  # a stale flag copy is never shown
+    finally:
+        eng._fz_willy_pending = old

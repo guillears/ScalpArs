@@ -962,7 +962,9 @@ def test_api_payload_and_sleeve_rows(monkeypatch):
     assert m["willy_tp"] == 1.25 and m["willy_stop"] == 4.0 and m["willy_max_hold"] == 90 and m["willy_max_slots"] == 10 and m["willy_red_wait"] == 60
     assert m["willy_pending"] == [dict(pair="FOOUSDT", trig="A", armed_ms=2, exp_ms=3, blocked=False)]
     v = M._frenzy_flag_view(dict(pair="X", spike_ts=LAST, willy_last="w", willy_pending=dict(trig="B", armed_ms=1, exp_ms=2)))
-    assert v["willy_last"] == "w" and v["willy_pending"]["trig"] == "B"
+    assert v["willy_last"] == "w" and v["willy_pending"] is None              # ⏳ (684) the flag's stale copy is never shown — the engine map decides
+    v = M._frenzy_flag_view(dict(pair="FOOUSDT", spike_ts=LAST, willy_last="w"))
+    assert v["willy_pending"] == dict(trig="A", armed_ms=2, exp_ms=3, blocked=False)
     main = open(os.path.join(ROOT, "main.py"), encoding="utf-8").read()
     assert '("FRENZY_WILLY", "FRENZY_WILLY (new flag + ON not taken · red-candle entry · turnover < 1× mcap · declared exception")' in main
     assert "  A · new flag" in main and "_wrt(_wrd(" in main and ".order_by(Order.opened_at.asc())" in main and "'FRENZY_WILLY', 'MANUAL')" in main

@@ -10151,6 +10151,20 @@
             const p = f && f.willy_pending;
             return (p && p.exp_ms) ? `WILLY ${p.trig} armed · waiting red · expires ${frenzyWillyClock(p.exp_ms)}` : '';
         }
+        // ⏳ (DECISION_LOG 684, operator 12-02) the FRENZY pairs a WILLY / HT entry A is ARMED on — waiting ≤ 60 min for the coin's first red 5m candle
+        // (the only "about to trade" state of a running Frenzy long sleeve). Shared by the group header and BOTH text exports. willy_pending comes from
+        // the engine's live pending map (main._willy_pending_view), so an entry that opened / was refused is already gone; a passed window is left out. Never throws.
+        function frenzyArmedList(flags, nowMs) {
+            try {
+                const now = nowMs ?? Date.now();
+                return (flags || []).filter(f => f && f.willy_pending && Number(f.willy_pending.exp_ms) > now)   // the server sends the engine's live map (684 review)
+                    .map(f => ({ pair: f.pair, trig: f.willy_pending.trig, exp_ms: Number(f.willy_pending.exp_ms), blocked: f.willy_pending.blocked === true }))
+                    .sort((x, y) => x.exp_ms - y.exp_ms);
+            } catch (e) { return []; }
+        }
+        function frenzyArmedText(list) {
+            return list.map(x => `${String(x.pair || '').replace(/USDT$/, '')} until ${frenzyWillyClock(x.exp_ms)}${x.blocked ? ' (blocked: hold / slots / pair held)' : ''}`).join(', ');
+        }
         function frenzyMark(f) { return f ? ('🔥' + (f.in_state ? '★' : '') + (f.late ? '⏳' : '')) : ''; }
         function manualBlockReportLines(perf, hr2) {   // ⛔ (DECISION_LOG 343) Manual block state — called by BOTH text exports (clipboard + saved file)
             const out = [`\n${hr2}`, '## ⛔ Manual block (DECISION_LOG 343 — an open manual position flagged "block bot trades" refuses every bot entry, counter MANUAL_BLOCK)\n'];
@@ -10210,6 +10224,10 @@
             out.push('## 🔥 FRENZY Sleeve (pairs in a volume frenzy — FRENZY_LONG armed · shorts observe-only — Oct 2)\n');
             out.push(`  ${frenzyMonitorStr(perf.frenzy_monitor)}`);
             out.push('\n## 🔥 FRENZY Flagged Pairs (now)\n');
+            {   // ⏳ (DECISION_LOG 684) the header's ARMED line, same helper — both exports
+                const _arm = frenzyArmedList(perf.frenzy_flags || []);
+                out.push(`  ⏳ WILLY / HT armed (waiting ≤ 60 min for the first red 5m candle): ${_arm.length ? _arm.length + ' · ' + frenzyArmedText(_arm) : 'nothing armed'}`);
+            }
             if (perf.frenzy_flags && perf.frenzy_flags.length) {
                 out.push(`${'Pair'.padEnd(16)} ${'Spike UTC'.padEnd(12)} ${'Hrs'.padStart(5)} ${'Gain%'.padStart(7)} ${'OffPk%'.padStart(7)} ${'vsAvg%'.padStart(7)} ${'Vol×'.padStart(6)} ${'ATR%'.padStart(5)} ${'Vol24h$M'.padStart(9)}  Long status / last setup`);
                 for (const f of perf.frenzy_flags) out.push(`${(frenzyMark(f) + ' ' + f.pair + (f.alpha === true ? ' α' : '')).padEnd(16)} ${(f.spike || '').padEnd(12)} ${(f.hours != null ? f.hours.toFixed(1) : '-').padStart(5)} ${sg(f.gain_pct, 0).padStart(7)} ${sg(f.off_peak_pct, 0).padStart(7)} ${sg(f.vs_vwap_pct, 1).padStart(7)} ${(f.vol_mult != null ? f.vol_mult.toFixed(0) : '-').padStart(6)} ${(f.atr_pct != null ? f.atr_pct.toFixed(2) : '-').padStart(5)} ${(f.volume_24h != null ? (f.volume_24h / 1e6).toFixed(0) : '-').padStart(9)}  ${frenzyReportStatus(f)}${f.last_fire ? ' | ' + frenzyLastFireLocal(f.last_fire) : ''}${f.willy_last ? ' | 🎲 ' + frenzyLastFireLocal(f.willy_last) : ''}${f.willy_pending ? ' | 🟥 ' + frenzyWillyPendingText(f) : ''}${f.lite_retry_last ? ' | 🔁 ' + frenzyLastFireLocal(f.lite_retry_last) : ''}${f.stale ? ' (not read this bar)' : ''}`);
@@ -20130,6 +20148,7 @@
                 let _rowsHtml;
                 if (_fzIdx.length) {
                     const _fzs = _fzIdx.map(i => data[i].frenzy);
+                    const _fzE0 = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
                     const _nAlpha = _fzs.filter(f => f && f.alpha === true).length;   // 🅰️ (DECISION_LOG 468) how many flagged pairs are Binance Alpha (current tag)
                     const _nOn = _fzs.filter(f => f.in_state).length, _nReady = _fzs.filter(f => f.ready || f.lite_ready).length;   // 🪶 LITE READY counts too
                     const _nJust = _fzs.filter(f => _frenzyJustOpened(f)).length;
@@ -20139,10 +20158,16 @@
                     const _fzTh = ((typeof window !== 'undefined' && window._cachedConfig) || {}).thresholds;
                     const _onUsed = !_fzTh || _fzTh.frenzy_long_enabled === true || _fzTh.frenzy_wide_enabled === true || _fzTh.frenzy_lite_enabled === true
                         || _fzTh.frenzy_lite_retry_enabled === true || (_fzTh.frenzy_willy_enabled === true && _fzTh.frenzy_willy_entry_b !== false);
-                    const _hot = (_onUsed && _nReady > 0) || _nJust > 0;
-                    const _onTxt = _onUsed ? `${_nOn} ON · ${_nReady} READY`
-                        : `<span class="text-gray-400 font-normal" title="ON / READY are the FRENZY LONG setup states. FRENZY_LONG, WIDE, LITE and WILLY entry B are all OFF, so no sleeve opens on them (WILLY / HT enter on a new flag + red candle; EXH / DIST / Flatbase have their own rules in the Block Reason column).">${_nOn} ON · ${_nReady} READY (long sleeves off · no entry)</span>`;
-                    const _hdr = `<tr id="frenzy-group-header" role="button" tabindex="0" aria-expanded="${_frenzyGroupExpanded === true}" onclick="toggleFrenzyGroup()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleFrenzyGroup();}" class="cursor-pointer select-none transition ${_hot ? 'bg-emerald-500/15 hover:bg-emerald-500/25' : 'bg-orange-500/10 hover:bg-orange-500/15'}" title="Click to show / hide the FRENZY pairs (starts collapsed on every page load). ON = long setup on (★) · READY = an entry can fire now${_hot ? ' — highlighted: a FRENZY pair is READY or just opened a trade' : ''}">`
+                    // ⏳ (DECISION_LOG 684, operator 12-02 "but why it says long sleeves off?"): with every sleeve that reads ON / READY off, the
+                    // header shows what the running Frenzy longs wait on instead — WILLY / HT entries ARMED (waiting for a red candle). ON / READY
+                    // come back by themselves when FRENZY_LONG, WIDE, LITE or WILLY entry B is switched on.
+                    const _armed = frenzyArmedList(_fzs);
+                    const _hot = (_onUsed && _nReady > 0) || _armed.some(x => !x.blocked) || _nJust > 0;   // a blocked armed entry cannot open now → no highlight
+                    const _armTip = 'Armed = a WILLY / HT entry waiting up to 60 min for the coin\'s first red 5-minute candle; its filters are checked at that candle, so an armed entry can still end refused. EXH, DIST and Flatbase reasons are in the Block Reason column per coin.';
+                    const _armTxt = _armed.length ? `<span title="${_armTip}">⏳ ${_armed.length} armed · ${_fzE0(frenzyArmedText(_armed))}</span>`
+                        : `<span class="text-gray-400 font-normal" title="${_armTip}">nothing armed</span>`;
+                    const _onTxt = _onUsed ? `${_nOn} ON · ${_nReady} READY${_armed.length ? ' · ' + _armTxt : ''}` : _armTxt;
+                    const _hdr = `<tr id="frenzy-group-header" role="button" tabindex="0" aria-expanded="${_frenzyGroupExpanded === true}" onclick="toggleFrenzyGroup()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleFrenzyGroup();}" class="cursor-pointer select-none transition ${_hot ? 'bg-emerald-500/15 hover:bg-emerald-500/25' : 'bg-orange-500/10 hover:bg-orange-500/15'}" title="Click to show / hide the FRENZY pairs (starts collapsed on every page load). ON = long setup on (★) · READY = an entry can fire now (shown only while a sleeve that reads them is on) · ⏳ armed = a WILLY / HT entry waiting for its red candle${_hot ? ' — highlighted: an entry is armed / READY or a trade just opened' : ''}">`
                         + `<td colspan="16" class="px-3 py-2 text-left text-sm font-semibold whitespace-nowrap ${_hot ? 'text-emerald-300' : 'text-orange-300'}">`
                         + `🔥 FRENZY pairs (${_fzIdx.length}${_nAlpha ? ` · <span title="Binance Alpha coins (current tag) among the flagged pairs">${_nAlpha} α</span>` : ''}) · ${_onTxt}${_nJust ? ` · ${_nJust} just opened` : ''}`
                         + `${_hot ? ' <span class="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse align-middle ml-1"></span>' : ''}`

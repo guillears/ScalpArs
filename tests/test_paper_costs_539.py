@@ -142,7 +142,7 @@ def test_m1_shadow_skip_and_enter():
     assert W.m1_entry(_bars(t0, px[:s4_i + 60]), 100.0, te) == ("PENDING", None)   # the 24 h wait is not over
     # m1_lines: the M1 entry is priced under TODAY's exit from its own entry bar (net TP + funding stop, walk_fill "open")
     seen = []
-    wf = lambda pair, te_, E_, tp, sl, now_, entry: seen.append((te_, entry)) or dict(NTP_net=4.9)
+    wf = lambda pair, te_, E_, tp, sl, now_, entry: seen.append((te_, entry)) or dict(NTP_net=4.9, NTP_PSL_net=4.9)
     sh = pd.DataFrame([dict(pair="AUSDT", te=te, o=pd.Timestamp(te, unit="ms"), pct=-10.09, entry_frenzy_vwap=100.0, entry_frenzy_vs_vwap_pct=0.0)])
     out = "\n".join(W.m1_lines(sh, 10**15, bars_fn=lambda *a: _bars(t0, px2), walk_fn=wf))
     assert seen == [(t_in, "open")] and "M1 PRICED +4.90 %" in out and "Δ +14.99 pts" in out

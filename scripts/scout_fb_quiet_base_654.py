@@ -12,6 +12,8 @@ LINE       quiet = entry_flatbase_base_vol_pct ≤ 3.732 (services.flatbase.QUIE
            function, base_vol14_from_bars) · still unreadable → UNSCORED, never counted.
 COHORT     CLOSED FLATBASE_SHORT fills (orders exports, dedup (opened_at, pair), CLOSED wins), opened ≥ the DECISION_LOG 654 commit + 10 min
            (forward only — the 22 master + batch fills the line was found on are in-sample and never counted). Booked pnl_percentage.
+           🔁 RE-BASED 2026-12-02 (DECISION_LOG 685): the FLATBASE stop went back to price-only → the count restarts at the DL 685 deploy + 10 min
+           (the 5 fills booked under the funding-counted stop, 11-27 → 12-01, are history, never counted).
 FROZEN     each read freezes ONCE, at the first prefix (in open-time order) reaching its N, after every fill of the prefix has closed (an export
            ≥ the crossing fill + 72 h):
            ① RETIRE read at quiet N ≥ 15 (needs ≥ 5 other fills): quiet avg ≤ other avg → RETIRED (the theory failed forward) · else KEEP OBSERVING.
@@ -42,6 +44,7 @@ from services.flatbase import (QUIET_BASE_VOL_MAX_PCT, base_vol14_from_bars, bas
                                FLAT_DAYS, DAY_MS, BAR_MS)
 
 DL = 654
+REBASE_DL = 685        # 🔁 (DECISION_LOG 685) the Flatbase stop went back to price-only → a fresh count from that deploy (DL 406 re-base)
 LINE = "FB_QUIET_BASE"
 SLEEVE = "FLATBASE_SHORT"
 CUT = QUIET_BASE_VOL_MAX_PCT
@@ -269,14 +272,16 @@ def _valid(rec):
 
 
 def run(now_ms=None, paths=None, state_path=STATE, since_ms=None, fetch=_fetch_5m, cache_dir=CACHE):
-    """→ markdown lines. since_ms None → the DECISION_LOG 654 commit + 10 min (not in git → NOT EVALUABLE). state_path None → no write."""
+    """→ markdown lines. since_ms None → the LATER of the DECISION_LOG 654 / 685 commits + 10 min (either not in git → NOT EVALUABLE).
+    state_path None → no write."""
     now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
     L = [f"## 🤫 {LINE} — FLATBASE shorts on a quiet base (daily vol ≤ {CUT:g} %) · DECISION_LOG {DL} · OBSERVE only (size-up candidate, never a filter)", ""]
     given = since_ms
+    if since_ms is None:   # 🔁 (685) re-based: booked P&L is pinned to the exit → counted from the LATER of DL 654 and the DL 685 stop revert
+        a0, a1 = (_GK.dl_deploy_ms(n, lag_min=10, label=f"{LINE} (DL {n})") for n in (DL, REBASE_DL))
+        since_ms = None if a0 is None or a1 is None else max(a0, a1)
     if since_ms is None:
-        since_ms = _GK.dl_deploy_ms(DL, lag_min=10, label=f"{LINE} (DL {DL})")
-    if since_ms is None:
-        return L + [f"⚠ NOT EVALUABLE — the DECISION_LOG {DL} commit is not in git yet; nothing is counted.", ""]
+        return L + [f"⚠ NOT EVALUABLE — the DECISION_LOG {DL} / {REBASE_DL} commit is not in git yet; nothing is counted.", ""]
     since = pd.Timestamp(int(since_ms), unit="ms")
     a, newest = load(paths)
     open_o = list(_LAST_OPEN)
@@ -289,7 +294,7 @@ def run(now_ms=None, paths=None, state_path=STATE, since_ms=None, fetch=_fetch_5
     one = float(sc.pct.sum()) if len(sc) else 0.0
     up = float(sc.pct.sum() + 0.5 * q.pct.sum()) if len(sc) else 0.0
     L += [f"Cohort: CLOSED {SLEEVE} fills opened ≥ {since:%Y-%m-%d %H:%M} UTC "
-          f"({'DL ' + str(DL) + ' commit + 10 min' if given is None else 'floor given'}) · {STOP_REASONS_NOTE}.", "",
+          f"({'the later of the DL ' + str(DL) + ' / DL ' + str(REBASE_DL) + ' commits + 10 min' if given is None else 'floor given'}) · {STOP_REASONS_NOTE}.", "",
           "| Group | N | days | WR | avg % | Σ $ |", "|---|---|---|---|---|---|",
           _row(f"quiet (base daily vol ≤ {CUT:g} %)", q), _row("other", o), _row("UNSCORED — never counted" + (f" ({int((s.src == 'pending').sum())} pending a kline read)" if len(s) and (s.src == 'pending').any() else ""), u), "",
           f"Before → after (Σ %/fill, one size): all 1× {one:+.2f} → quiet at 1.5× {up:+.2f} (Δ {up - one:+.2f})"

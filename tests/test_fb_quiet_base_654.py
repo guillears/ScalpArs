@@ -133,3 +133,24 @@ def test_vol_needs_12_daily_closes():
     assert base_vol14_from_bars(rows, BC) is not None
     holes = [r for r in rows if not (lo <= r[0] < lo + 3 * DAY_MS and r[0] % (2 * BAR_MS))]   # 3 days thinned: coverage still ≥ 90 %? no → None
     assert base_vol14_from_bars(holes, BC) is None
+
+
+def test_rebased_on_the_stop_revert_685(monkeypatch):
+    """🔁 (DECISION_LOG 685) booked P&L is pinned to the exit: the count starts at the LATER of DL 654 and the DL 685 stop revert (+10 min
+    each, from dl_deploy_ms); either commit missing → NOT EVALUABLE (nothing counted)."""
+    t654, t685 = pd.Timestamp("2026-11-27 21:00"), pd.Timestamp("2026-12-02 15:00")
+    ms = lambda t: int(t.value // 1_000_000)
+    fills = pd.DataFrame(dict(o=[pd.Timestamp("2026-11-29 12:00"), pd.Timestamp("2026-12-03 12:00")], pair=["OLDUSDT", "NEWUSDT"], day=["2026-11-29", "2026-12-03"], usd=[-100.0, 50.0],
+                              pct=[-10.0, 4.9]))
+    seen = []
+    monkeypatch.setattr(S, "load", lambda paths=None: (fills, None))
+    monkeypatch.setattr(S, "score", lambda a, fetch=None, cache_dir=None: (seen.append(list(a.pair)) or a.assign(vol=1.0, side="quiet", src="stamp"), ""))
+    for order in ({654: ms(t654), 685: ms(t685)}, {685: ms(t685), 654: ms(t654)}):
+        seen.clear()
+        monkeypatch.setattr(S._GK, "dl_deploy_ms", lambda n, lag_min=10, label=None, _o=order: _o.get(n))
+        out = "\n".join(S.run(now_ms=ms(pd.Timestamp("2026-12-10")), state_path=None))
+        assert S.REBASE_DL == 685 and seen == [["NEWUSDT"]]                          # only the fill after the LATER floor counts
+        assert "2026-12-02 15:00 UTC" in out and "later of the DL 654 / DL 685 commits" in out
+    monkeypatch.setattr(S._GK, "dl_deploy_ms", lambda n, lag_min=10, label=None: {654: ms(t654)}.get(n))
+    out2 = "\n".join(S.run(now_ms=ms(pd.Timestamp("2026-12-10")), state_path=None))
+    assert "NOT EVALUABLE" in out2 and "685" in out2

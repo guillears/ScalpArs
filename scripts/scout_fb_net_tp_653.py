@@ -28,6 +28,35 @@ DL = 653
 GATE_N, MAX_TOUCH_STOP = 20, 3
 STATE = os.path.join(_R, "reports", "SCOUT_FB_NET_TP_653.json")
 HR, BAR = 3_600_000, 300_000
+CFG = os.path.join(_R, "trading_config.json")
+
+
+def live_stop_counts_funding(cfg_path=None):
+    """💸 (DECISION_LOG 685) the LIVE flatbase_stop_counts_funding switch (trading_config.json thresholds; unreadable / missing → False, the
+    config.py default). DL 607 armed it 2026-11-21; DL 685 reverted it 2026-12-02 (its frozen gate: first 4 funding-fired stops Σ Δ −21.8,
+    2 cut winners) → every Flatbase line that prices TODAY's exit reads the walk key that matches the live switch, never a fixed one."""
+    try:
+        with open(cfg_path or CFG) as f:
+            return (json.load(f).get("thresholds") or {}).get("flatbase_stop_counts_funding") is True
+    except Exception:
+        return False
+
+
+def today(w, field="net", cfg_path=None):
+    """💸 (685) TODAY's Flatbase exit from a walk dict: net TP (653) + the live stop — NTP_* (stop counts funding, DL 607 era) or NTP_PSL_*
+    (price-only stop, since DL 685). field = net · why · hold. A walk without the key raises KeyError (never a silent fallback)."""
+    return w[("NTP" if live_stop_counts_funding(cfg_path) else "NTP_PSL") + "_" + field]
+
+
+def old_tp(w, field="net", cfg_path=None):
+    """💸 (685) the OLD price take profit under the SAME live stop (the DL 653 gate's comparator): base_* (stop counts funding) or PSL_*."""
+    return w[("base" if live_stop_counts_funding(cfg_path) else "PSL") + "_" + field]
+
+
+def exit_txt(cfg_path=None):
+    """the live stop in words, for the line headers."""
+    return ("stop +10 counting the funding paid (DL 607)" if live_stop_counts_funding(cfg_path)
+            else "stop +10 on price only (DL 685 reverted DL 607's funding-counted stop)")
 
 
 _MODS = {}
@@ -92,7 +121,8 @@ def walk_arrays(t, o, h, l, c, i0, E, t_fill, fs_t, fs_r, tp, sl, end_t):
     """🔁 (DECISION_LOG 656) the ONE pricer of today's FLATBASE exit for every Flatbase observe line: a short at E from bar i0 on 5m arrays,
     with the REAL Binance funding settlements after t_fill, walked by the DL 616 walker (FUNDING_STUDY_ALL_2026-11-21_bt.walk_all,
     paid_stop True): stop first on a bar touching both, a resting TP needs a 0.05 % trade-through, 0.10 % slip on taker exits, entry 0.05,
-    taker 0.05, maker 0.02, 72 h. → the walk dict or None (no bars from i0). Keys: NTP_* = TODAY (net TP 653 + funding stop 607) ·
+    taker 0.05, maker 0.02, 72 h. → the walk dict or None (no bars from i0). Keys: NTP_* = net TP 653 + funding stop 607 (today
+    only while flatbase_stop_counts_funding is ON — read today's exit through today(), DL 685) ·
     NTP_PSL_* = net TP + price-only stop · base_* = price TP + funding stop · PSL_* = price TP + price-only stop (net, why, hold). PURE."""
     import numpy as np
     BT = _imp("fsb", "FUNDING_STUDY_ALL_2026-11-21_bt.py")
@@ -155,13 +185,14 @@ def walk_fill(pair, te, E=None, tp=5.0, sl=10.0, now_ms=None, entry="fill"):
 
 
 def price_fill(pair, te, E):
-    """→ (base_net, ntp_net, base_why, ntp_why) for one closed fill, "NO_DATA" (never priceable → out) or None (data not ready / unreadable)."""
+    """→ (price-TP net, net-TP net, price-TP why, net-TP why) for one closed fill, both under the LIVE stop (💸 685), "NO_DATA" (never
+    priceable → out) or None (data not ready / unreadable)."""
     w = walk_fill(pair, te, E)
     if w == "NO_DATA":                                # (671 review) the data does not exist (delisted / cut short) → out of the read, never a permanent hold
         return "NO_DATA"
     if not isinstance(w, dict):
         return None
-    return w["base_net"], w["NTP_net"], w["base_why"], w["NTP_why"]
+    return old_tp(w), today(w), old_tp(w, "why"), today(w, "why")
 
 
 def report(frame=None, state_path=STATE, floor_ms="auto", pricer=None):

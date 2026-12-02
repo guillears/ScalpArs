@@ -35,7 +35,7 @@ FROZEN BAR (operator's aim: well above breakeven, same style as DL 416), read pe
            ≥ 30 fills on ≥ 15 windows: one-sided 95 % window bootstrap P(Δ > 0) ∧ mean Δ without the best 5 % > 0 → SHIP CANDIDATE (operator).
 🔁 RE-BASE  (DECISION_LOG 656, 2026-11-27, operator "re-base the three") every walk of TODAY's exit in this file — TP6 (fresh key
            FB_TP6_SHADOW@656), the FB_FUNDING_STOP gate (per era: price TP before the DL 653 deploy, net TP from it), the HH / NB / FA gates,
-           the skipped side line and the M1 shadow — prices TP +5 net of the funding paid / stop +10 counting it / 72 h with REAL funding
+           the skipped side line and the M1 shadow — prices TP +5 net of the funding paid / the live stop (today(): price-only since DL 685) / 72 h with REAL funding
            (scout_fb_net_tp_653.walk_fill, 5m). None of those reads had frozen. The closed FB_CONFIRM observe line and the frozen REVERT
            gate stay on the exit they were decided on (history).
 STATE      reports/SCOUT_FB_CONFIRM.json (gitignored; the revert verdict under key FLATBASE_SHORT_REVERT).
@@ -508,8 +508,9 @@ FA_N, FA_WIN, FA_EARLY_N = 8, 5, 4      # 💸 (601) TIGHT frozen revert gate (d
 
 
 NET_DL, REBASE_DL = 653, 656         # 🔁 (DECISION_LOG 656) every walk in this file prices TODAY's exit: the net TP (653) + the funding stop (607)
-NET_TXT = ("today's exit: TP +5 net of the funding paid (DL 653) / stop +10 counting the funding paid (DL 607) / 72 h, real Binance funding, "
-           "5m walk, stop first on a bar touching both, 0.10 % slip on taker exits — scout_fb_net_tp_653.walk_fill, re-based DL 656")
+NET_TXT = ("today's exit: TP +5 net of the funding paid (DL 653) / stop +10 on price only (DL 685 reverted DL 607's funding-counted stop) / "
+           "72 h, real Binance funding, 5m walk, stop first on a bar touching both, 0.10 % slip on taker exits — scout_fb_net_tp_653.walk_fill "
+           "(today's key follows the live flatbase_stop_counts_funding), re-based DL 656 · 685")
 
 
 def _ntp():
@@ -527,7 +528,7 @@ def net_open(pair, te, now_ms, walk_fn=None):
     except Exception:
         return np.nan, "STOPPED"
     if isinstance(w, dict):
-        return float(w["NTP_net"]), "PRICED"
+        return float(_ntp().today(w)), "PRICED"   # 💸 (685) the live stop, never a fixed walk key
     return np.nan, ("NO_DATA" if w == "NO_DATA" else "PENDING")
 
 
@@ -722,7 +723,7 @@ def tp6_prefix_k(windows):
 
 def tp6_lines(c, now_ms, st=None, state_path=None, since_ms=None, walk_fn=None, newest=None, net_floor_ms="auto"):
     """🎯 (604; 🔁 re-based DL 656) FB_TP6_SHADOW: every new CLOSED FLATBASE fill walked under TODAY's exit at TP +6 and at TP +5 (both net
-    of the funding paid, stop +10 counting it, real funding — scout_fb_net_tp_653.walk_fill, the same 5m model both sides, from the real
+    of the funding paid, the live stop (today(), DL 685), real funding — scout_fb_net_tp_653.walk_fill, the same 5m model both sides, from the real
     fill price) → paired Δ + the frozen ship read (frozen once into the state file under TP6_KEY). Every fill since the DL 604 deploy is
     re-priced under today's exit (model vs model, so fills that traded the old price TP count too). c = load()'s CLOSED fills, read in open
     order; the freeze waits for the newest export ≥ the last priced fill + 72 h and for a run with no fetch stop (DL 604)."""
@@ -755,7 +756,8 @@ def tp6_lines(c, now_ms, st=None, state_path=None, since_ms=None, walk_fn=None, 
             L.append(f"  · {r.pair} {r.o:%m-%d %H:%M} booked {r.pct:+.2f} → pending / unpriced — holds the read")
             D.append(np.nan); W.append(int(r.te) // H4); O.append(r.o)
             continue
-        v5, v6, k5, k6 = float(w5["NTP_net"]), float(w6["NTP_net"]), w5["NTP_why"], w6["NTP_why"]
+        T = _ntp().today                                   # 💸 (685) both sides under the live stop
+        v5, v6, k5, k6 = float(T(w5)), float(T(w6)), T(w5, "why"), T(w6, "why")
         d = v6 - v5
         gave += int(k5 == "TP" and k6 == "STOP")
         if net_floor_ms is not None and int(r.te) >= int(net_floor_ms):   # only a fill that RAN the net TP can check the model
@@ -850,6 +852,7 @@ def skipped_lines(ship, now_ms, dec_paths=None, walk_fn=None):
 
 
 
+FS_REVERT_DL = 685                        # ⛔ (DECISION_LOG 685, operator 2026-12-02 "revert the funding stop now") — the gate below is history
 FS_DL, FS_KEY = 607, "FB_FUNDING_STOP"   # 💸 (DECISION_LOG 607, operator 2026-11-21 "yes, build it for flatbase") — ARMED, tight revert gate
 FS_N = 5                                 # 🔒 frozen: the first 5 funding-fired stops → Σ Δ < 0 → REVERT · any CUT → REVIEW · else KEEP (alert only)
 FS_EPS = 0.02                            # a STOP_LOSS whose exit sits ≥ this many points inside the +10 % price level = fired by the funding paid
@@ -890,7 +893,7 @@ def fs_lines(c, now_ms, st=None, state_path=None, since_ms=None, bars_fn=None, n
     🔁 (DECISION_LOG 656, per-era) a fired stop opened ≥ the DL 653 deploy ran the NET take profit → its price-only side is the net TP with a
     price-only stop on the same path (walk_fill NTP_PSL: real funding to that side's own exit, 5m); earlier fills keep the price-TP walk above.
     Each fill is judged under the take profit it actually ran — the count runs on across the two eras."""
-    L = [f"### 💸 FB_FUNDING_STOP (DECISION_LOG {FS_DL}, ARMED · alert-only revert gate; re-based DL {REBASE_DL}) — the +10 % stop counts the "
+    L = [f"### 💸 FB_FUNDING_STOP (DECISION_LOG {FS_DL}, {'ARMED · alert-only revert gate' if _ntp().live_stop_counts_funding() else f'⛔ REVERTED DL {FS_REVERT_DL} · history only'}; re-based DL {REBASE_DL}) — the +10 % stop counts the "
          f"funding paid; each funding-fired stop vs the price-only stop on the same fill, under the take profit that fill ran (price TP before "
          f"the DL {NET_DL} deploy · net TP from it, real funding)", ""]
     if since_ms is None:
@@ -931,7 +934,7 @@ def fs_lines(c, now_ms, st=None, state_path=None, since_ms=None, bars_fn=None, n
                 d, cut = float(r.pct) - a, a > 0
                 D.append(d); C.append(cut); O.append(r.o); n_net += 1
                 L.append(f"  · {r.pair} {r.o:%m-%d %H:%M} booked {r.pct:+.2f} · price-only stop ({why}) {a:+.2f} · Δ {d:+.2f}"
-                         + f" · model today {w['NTP_why']} {float(w['NTP_net']):+.2f}" + (" · CUT" if cut else ""))
+                         + f" · model with the funding stop {w['NTP_why']} {float(w['NTP_net']):+.2f}" + (" · CUT" if cut else ""))
                 continue
             if w == "NO_DATA" and now_ms > int(r.te) + (MAX_H + 24) * HOUR:
                 L.append(f"  · {r.pair} {r.o:%m-%d %H:%M} → NOT_EVALUABLE (no complete price path) — out of the read")
@@ -964,14 +967,19 @@ def fs_lines(c, now_ms, st=None, state_path=None, since_ms=None, bars_fn=None, n
         hold.append("a kline fetch stopped this run")
     if len(dd) >= FS_N and (newest is None or newest < max(oo[:FS_N]) + pd.Timedelta(minutes=WAIT_MIN)):
         hold.append(f"newest export < the last read fill + {WAIT_MIN} min (an earlier-opened fill could still be open)")
-    if rec is None and state != "COLLECTING" and not hold and st is not None and state_path:
+    live = _ntp().live_stop_counts_funding()   # ⛔ (685) reverted → history only: never freezes a verdict on a rule that no longer runs
+    if live and rec is None and state != "COLLECTING" and not hold and st is not None and state_path:
         rec = dict(state=state, detail=detail, run_at=pd.Timestamp(now_ms, unit="ms").strftime("%Y-%m-%d %H:%M UTC"))
         st[FS_KEY] = rec
         NF.du_save_state(st, state_path)
     L.append(f"  cohort: CLOSED fills opened ≥ {pd.Timestamp(int(since_ms), unit='ms'):%Y-%m-%d %H:%M} UTC · {_GK.operator_closed_line(ox)} · "
              f"stops {n_stop} · funding-fired {len(fired)} · priced {len(dd)}" + (f" ({n_net} under the net TP)" if n_net else ""))
     L.append(f"**Frozen read ({rec['run_at']}): {rec['state']}** — {rec['detail']}" if rec else f"Now: ⏳ {state} — {detail}")
-    if hold and not rec and state != "COLLECTING":
+    if not live:
+        L.append(f"  ⛔ REVERTED — DECISION_LOG {FS_REVERT_DL} (2026-12-02, operator): flatbase_stop_counts_funding OFF (the price-only +10 % stop again) on "
+                 "the first 4 priced funding-fired stops (Σ Δ −21.8 pts, 2 cut winners: LAYER, MOVE; a 5th could not lift Σ above 0). History only — "
+                 "never frozen; fills opened after the revert are never funding-fired.")
+    if live and hold and not rec and state != "COLLECTING":
         L.append("  ⏸ freezing deferred: " + " · ".join(hold) + " — re-checked next run.")
     L.append("  Evidence (never counted): reports/FUNDING_STOP_2026-11-21.md — real 28 · +3.09 → +3.14 (KERNEL only) · backtest 545 · +1.14 → +1.15 %/fill, "
              "max drawdown −41.3 → −37.5 %, 74 saved / 1 cut.")

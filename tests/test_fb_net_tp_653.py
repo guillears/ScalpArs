@@ -255,3 +255,26 @@ def test_report_prices_real_fills_not_held_by_a_renamed_column(tmp_path):
     assert "no price data — out" in t and "1/20" in t and "Δ +0.20" in t
     import scout_fb_net_tp_653 as S2
     assert S2.price_fill.__doc__ and "NO_DATA" in S2.price_fill.__doc__
+
+
+def test_today_key_follows_the_live_stop_switch_685(tmp_path):
+    """⛔ (DECISION_LOG 685) the Flatbase stop went back to price-only: TODAY's walk key follows trading_config.json, never a fixed key."""
+    import json as _j
+    w = dict(NTP_net=-10.6, NTP_why="STOP", NTP_hold=3.0, NTP_PSL_net=4.9, NTP_PSL_why="TP", NTP_PSL_hold=9.0,
+             base_net=-10.6, base_why="STOP", PSL_net=4.8, PSL_why="TP")
+    on, off, bad = tmp_path / "on.json", tmp_path / "off.json", tmp_path / "bad.json"
+    on.write_text(_j.dumps({"thresholds": {"flatbase_stop_counts_funding": True}}))
+    off.write_text(_j.dumps({"thresholds": {"flatbase_stop_counts_funding": False}}))
+    bad.write_text("{not json")
+    import scout_fb_net_tp_653 as NT
+    assert NT.live_stop_counts_funding(str(on)) is True and NT.live_stop_counts_funding(str(off)) is False
+    assert NT.live_stop_counts_funding(str(bad)) is False and NT.live_stop_counts_funding(str(tmp_path / "missing.json")) is False
+    assert NT.today(w, cfg_path=str(on)) == -10.6 and NT.today(w, "why", cfg_path=str(on)) == "STOP"
+    assert NT.today(w, cfg_path=str(off)) == 4.9 and NT.today(w, "hold", cfg_path=str(off)) == 9.0
+    assert NT.old_tp(w, cfg_path=str(on)) == -10.6 and NT.old_tp(w, "why", cfg_path=str(off)) == "TP"
+    assert "price only" in NT.exit_txt(str(off)) and "counting the funding" in NT.exit_txt(str(on))
+    import pytest
+    with pytest.raises(KeyError):
+        NT.today(dict(NTP_net=1.0), cfg_path=str(off))                       # never a silent fallback to the funding-stop walk
+    live = _j.load(open(os.path.join(ROOT, "trading_config.json")))["thresholds"]["flatbase_stop_counts_funding"]
+    assert live is False and NT.live_stop_counts_funding() is False          # the live config is the reverted one

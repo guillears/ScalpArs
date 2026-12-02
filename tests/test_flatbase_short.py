@@ -979,7 +979,7 @@ def test_obs_fb2_cells_price_both_exits_with_hold():
     seen = []
     def wf(pair, te, E, tp, sl, now, entry):   # 🔁 (656) the net cell prices TODAY's exit through walk_fill
         seen.append((pair, te, E, tp, sl, entry))
-        return dict(NTP_net=4.9, NTP_hold=1.5, NTP_why="TP")
+        return dict(NTP_net=4.9, NTP_hold=1.5, NTP_why="TP", NTP_PSL_net=4.9, NTP_PSL_hold=1.5, NTP_PSL_why="TP")
     a = SF2.price_shadow_cell(row, "LOW×NET5_SL10", None, 0, fetch=False, walk_fn=wf)
     b = SF2.price_shadow_cell(row, "LOW×TODAY", None, 0, fetch=False, klines=kl, slip_pct=0.0, funding=lambda *x: -0.05)
     assert a == (4.9, 90.0, True) and seen == [("AUSDT", s0, None, 5.0, 10.0, "open")]   # the 5m open after the S4 bar
@@ -1098,7 +1098,7 @@ def test_fbx_retired_and_risk_gate_freeze_once_finals_and_open(tmp_path):
     st = str(tmp_path / "fbx.json")
     json.dump({"early": dict(verdict="REVERT", text="old", at="2026-11-08T00:00")}, open(st, "w"))
     # 🔁 (656) FBX_RISK walks both exits under today's mechanics (walk_fill NTP, real funding): tp 8 / sl 15 vs tp 5 / sl 10
-    wf = lambda v8: (lambda pair, te, E, tp, sl, now, entry: dict(NTP_net=(v8 if tp == 8.0 else 4.9)) if (tp, sl) in ((8.0, 15.0), (5.0, 10.0)) else 1 / 0)
+    wf = lambda v8: (lambda pair, te, E, tp, sl, now, entry: dict(NTP_net=(v8 if tp == 8.0 else 4.9), NTP_PSL_net=(v8 if tp == 8.0 else 4.9)) if (tp, sl) in ((8.0, 15.0), (5.0, 10.0)) else 1 / 0)
     now = int((o[-1] + pd.Timedelta(days=10)).value // 1_000_000)
     t1 = " ".join(SF2.fbx_lines(real, walks, sw_ms, state_path=st, risk_since_ms=sw_ms, now_ms=now, walk_fn=wf(7.9)))
     assert "EARLY RETIRED (DL 531): REVERT — old" in t1 and "FINAL RETIRED (DL 531): never frozen" in t1
@@ -1330,7 +1330,7 @@ def test_higher_high_config_ui_scout():
     v, s_ = W.net_open("XUSDT", 0, 0, lambda *a: "NO_DATA")
     assert np.isnan(v) and s_ == "NO_DATA"
     assert W.net_open("XUSDT", 0, 0, lambda *a: None)[1] == "PENDING" and W.net_open("XUSDT", 0, 0, lambda *a: 1 / 0)[1] == "STOPPED"
-    assert W.net_open("XUSDT", 0, 0, lambda p_, t_, e_, tp, sl, n_, en: dict(NTP_net=tp - sl / 100 if en == "open" else 0.0)) == (4.9, "PRICED")
+    assert W.net_open("XUSDT", 0, 0, lambda p_, t_, e_, tp, sl, n_, en: dict(NTP_net=tp - sl / 100 if en == "open" else 0.0, NTP_PSL_net=tp - sl / 100 if en == "open" else 0.0)) == (4.9, "PRICED")
     src = open(os.path.join(ROOT, "scripts", "scout_flatbase_confirm_watch.py"), encoding="utf-8").read()
     assert "~led.fb_reason.astype(str).str.startswith(HH_TAG)" in src                  # the FB_CONFIRM skip side line never prices them as S4 skips
 
@@ -1533,7 +1533,7 @@ def test_fb_tp6_shadow_walk_and_gate():
         assert entry == "fill" and sl == 10.0
         if pair == "P0USDT":
             return "NO_DATA"                                                     # never priceable
-        return dict(NTP_net=tp - 0.06, NTP_why="TP")                             # +6 books one point more → Δ +1
+        return dict(NTP_net=tp - 0.06, NTP_why="TP", NTP_PSL_net=tp - 0.06, NTP_PSL_why="TP")                             # +6 books one point more → Δ +1
     now = int((t0 + pd.Timedelta(days=30)).value // 1_000_000)
     st, saved = {}, []
     monkey_save = W.NF.du_save_state
@@ -1599,15 +1599,15 @@ def test_flatbase_stop_counts_funding_607():
     assert not FA.OPEN_FUNDING_USD and not FA._LAST_READ
     mp = open(os.path.join(ROOT, "main.py"), encoding="utf-8").read()
     assert mp.count("_clear_open_funding()   # 💸 (607 review)") == 2                    # reset + delete
-    # D11: config default off · json on · UI toggle + load + save + export line
+    # D11: config default off · json OFF since DL 685 · UI toggle + load + save + export line
     import config as C
     mf = type(C.trading_config.thresholds).model_fields
     assert mf["flatbase_stop_counts_funding"].default is False
-    assert json.load(open(os.path.join(ROOT, "trading_config.json")))["thresholds"]["flatbase_stop_counts_funding"] is True
+    assert json.load(open(os.path.join(ROOT, "trading_config.json")))["thresholds"]["flatbase_stop_counts_funding"] is False   # ⛔ (685) reverted
     html = open(os.path.join(ROOT, "templates", "index.html"), encoding="utf-8").read()
     assert html.count('id="config-fbs-stop-funding"') == 1
     assert "config.thresholds.flatbase_stop_counts_funding === true" in html
-    assert "flatbase_stop_counts_funding: document.getElementById('config-fbs-stop-funding')?.checked ?? true" in html
+    assert "flatbase_stop_counts_funding: document.getElementById('config-fbs-stop-funding')?.checked ?? false" in html   # ⛔ (685) a missing toggle never re-arms it
     assert "incl. funding paid, DL 607" in html
     # the revert gate
     import scout_flatbase_confirm_watch as W
@@ -1635,8 +1635,16 @@ def test_flatbase_stop_counts_funding_607():
     st, saved = {}, []
     sv = W.NF.du_save_state
     W.NF.du_save_state = lambda s_, p_: saved.append(dict(s_))
+    NT = W._ntp()
+    sv_live = NT.live_stop_counts_funding
     try:
+        # ⛔ (685) reverted: with the live switch OFF the gate is history — it lists, prints REVERTED and never freezes
+        NT.live_stop_counts_funding = lambda *a_, **k_: False
         fl = int(t0.value // 1_000_000) - 1
+        st0 = {}
+        o0 = "\n".join(W.fs_lines(c, now, st0, "x.json", since_ms=fl, bars_fn=bars_fn, newest=pd.Timestamp(now, unit="ms"), net_floor_ms=None))
+        assert W.FS_KEY not in st0 and not saved and "⛔ REVERTED — DECISION_LOG 685" in o0 and "⛔ REVERTED DL 685 · history only" in o0 and "Δ +1.09" in o0 and "freezing deferred" not in o0
+        NT.live_stop_counts_funding = lambda *a_, **k_: True                        # the DL 607 freeze machinery itself (history, still tested)
         out = "\n".join(W.fs_lines(c, now, st, "x.json", since_ms=fl, bars_fn=bars_fn, newest=pd.Timestamp(now, unit="ms"), net_floor_ms=None))
         assert "stops 7 · funding-fired 6 · priced 6" in out
         # price-only: STOP_NET −10.09 − 1.5 funding = −11.59 → Δ = −10.5 − (−11.59) = +1.09 each → KEEP
@@ -1672,5 +1680,6 @@ def test_flatbase_stop_counts_funding_607():
         assert "net-TP path pending / unpriced" in o8 and "priced 0" in o8              # a fetch error holds the read
     finally:
         W.NF.du_save_state = sv
+        NT.live_stop_counts_funding = sv_live
     src = open(os.path.join(ROOT, "scripts", "scout_flatbase_confirm_watch.py"), encoding="utf-8").read()
-    assert '("FB funding stop", lambda: fs_lines(allc, now_ms' in src and W.FS_DL == 607
+    assert '("FB funding stop", lambda: fs_lines(allc, now_ms' in src and W.FS_DL == 607 and W.FS_REVERT_DL == 685

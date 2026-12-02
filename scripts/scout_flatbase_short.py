@@ -1282,7 +1282,7 @@ def price_shadow_cell(row, cell, bud, now_ms, fetch=True, klines=None, slip_pct=
                                                NET_EXIT[0], NET_EXIT[1], now_ms, "open")
         except Exception:
             return None
-        return (float(w["NTP_net"]), float(w["NTP_hold"]) * 60.0, True) if isinstance(w, dict) else None
+        return (float(_ntp().today(w)), float(_ntp().today(w, "hold")) * 60.0, True) if isinstance(w, dict) else None   # 💸 (685)
     th = _frozen_th() if OBS_FB2_CELLS[cell] is None else _th_tp(*OBS_FB2_CELLS[cell])
     hb = int(round(flatbase_params(_frozen_th())['max_hold_h'] * 12))
     start = int(pd.Timestamp(row.t).value // 1_000_000) + BAR_MS
@@ -1349,7 +1349,7 @@ def obs_fb2_verdict(cell_rows, real_same, unpriced=0, unpriced_days=()):
 
 def net_real_fn(real, now_ms, walk_fn=None, net_floor_ms="auto", fetch=True):
     """🔁 (656) → ([(opened_at, net %)], n_missing): every traded fill under TODAY's exit — booked when it RAN it (opened ≥ the DL 653
-    deploy + 10 min), else re-walked on its own path under it (walk_fill NTP, real funding). n_missing = no walk yet (path / fetch / data)."""
+    deploy + 10 min), else re-walked on its own path under it (walk_fill under the live stop via today(), DL 685; real funding). n_missing = no walk yet (path / fetch / data)."""
     if net_floor_ms == "auto":
         net_floor_ms = _GK.dl_deploy_ms(NET_DL, lag_min=10, label="FLATBASE net TP")
     fn = walk_fn or _ntp().walk_fill
@@ -1370,7 +1370,7 @@ def net_real_fn(real, now_ms, walk_fn=None, net_floor_ms="auto", fetch=True):
             except Exception:
                 w = None
         if isinstance(w, dict):
-            out.append((r.o, float(w["NTP_net"])))
+            out.append((r.o, float(_ntp().today(w))))   # 💸 (685) the live stop
         else:
             miss += 1
     return out, miss
@@ -1381,7 +1381,7 @@ def obs_fb2_lines(real, bud, now_ms, fetch=True, klines=None, slip=SLIP_DEF, fun
     import json as _j
     L = [f"🩳🔒 OBS-FB2 LOW-TURNOVER SWITCH (DECISION_LOG {OBS_FB2_DL}, frozen, observe-only): the REFUSED turnover ≤ 1 setups under "
          "LOW×TODAY (+8 / −15, the DL 348 rule — the key keeps its name) and LOW×NET5_SL10 (TODAY's exit: TP +5 net of the funding paid / stop "
-         f"+10 counting it, real funding — re-based DL {REBASE_DL}; it was the +5 / −10 PRICE TP, never frozen), funding incl., vs the traded (turnover > 1) fills under the same exit. Bar per cell "
+         f"+10 per the live switch ({_ntp().exit_txt()}), real funding — re-based DL {REBASE_DL} · 685; it was the +5 / −10 PRICE TP, never frozen), funding incl., vs the traded (turnover > 1) fills under the same exit. Bar per cell "
          f"(fresh setups only, decided once at ≥ {OBS_FB2_N} on ≥ {OBS_FB2_DAYS} UTC days): CANDIDATE iff avg > 0 ∧ day-block P(mean > 0) ≥ "
          f"{OBS_FB2_P} ∧ avg − traded same-period avg ≥ +{OBS_FB2_MARGIN:g} pt ∧ no day / pair ≥ 50 % of the gain · RETIRE iff avg ≤ traded · "
          "else KEEP OBSERVING. Hold time + return per hour held shown (a shorter hold frees the slot and the coin)."]
@@ -1500,7 +1500,7 @@ FBX_END_MS = None                                             # 🔒 set to the 
 FBXR_DL, FBXR_N, FBXR_DAYS = 527, 15, 8
 FBXR_SCALE = 10.0 / 15.0
 # 🔁 (DECISION_LOG 656, 2026-11-27) FBX_RISK re-based before it froze: both sides are walked under TODAY's mechanics (TP net of the funding
-# paid, stop counting it, real Binance funding — scout_fb_net_tp_653.walk_fill, 5m): +8 / −15 (× 0.67) vs +5 / −10. The same frozen bar and
+# paid, the live stop via today() (price-only since DL 685), real Binance funding — scout_fb_net_tp_653.walk_fill, 5m): +8 / −15 (× 0.67) vs +5 / −10. The same frozen bar and
 # sample (fills ≥ the DL 527 commit + 10 min); a fresh state key (FBXR_KEY) — the price-TP read (key risk531) never froze.
 FBXR_KEY = "risk656"
 
@@ -1671,7 +1671,7 @@ def fbx_lines(real, walks, switch_ms, state_path=FBX_STATE, finals=(), open_rows
                     except Exception:
                         w5 = w8 = None
                 if isinstance(w5, dict) and isinstance(w8, dict):
-                    rrows.append((r.o, str(r.pair), float(w8["NTP_net"]), float(w5["NTP_net"]), notional))
+                    rrows.append((r.o, str(r.pair), float(_ntp().today(w8)), float(_ntp().today(w5)), notional))   # 💸 (685)
                 elif w5 == "NO_DATA" and now_ms > te + 96 * 3_600_000:
                     r_out += 1                                 # never priceable after the hold + 1 day → out, counted
                 else:
@@ -1687,7 +1687,7 @@ def fbx_lines(real, walks, switch_ms, state_path=FBX_STATE, finals=(), open_rows
                 L.append(f"  🔒 FBX_RISK (DL 531, re-based DL {REBASE_DL}): {st[FBXR_KEY]['verdict']} — {st[FBXR_KEY]['text']} (frozen {st[FBXR_KEY]['at']})")
             else:
                 v, txt = fbx_risk_verdict(rrows)
-                L.append(f"  🔒 FBX_RISK (DL 531, re-based DL {REBASE_DL}: both exits net of the funding paid, stop counting it, real funding; fills ≥ "
+                L.append(f"  🔒 FBX_RISK (DL 531, re-based DL {REBASE_DL}: both exits net of the funding paid, {_ntp().exit_txt()} (DL 685), real funding; fills ≥ "
                          f"{rfl:%Y-%m-%d %H:%M} UTC; +8 / −15 at × {FBXR_SCALE:.2f}): {v} — {txt}" + (f" · {r_out} never priceable (out)" if r_out else ""))
                 if v in ("SWITCH CANDIDATE", "KEEP") and state_path and st_ok:
                     st[FBXR_KEY] = dict(verdict=v, text=txt, at=pd.Timestamp.now("UTC").isoformat()[:16])

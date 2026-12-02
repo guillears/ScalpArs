@@ -25,10 +25,12 @@ _FZ_STOP3 = {"frenzy_long_stop_pct": 3.0}                         # FRENZY_LONG 
 _NO_LITE_C = {"frenzy_lite_c_enabled": False}                     # LITE walked at +3 for every fill (live LITE C +2 out of zone, DL 301)
 
 EXIT = {
+    # 🔁 (685) re-based 2026-12-02: the Flatbase stop is price-only again (DL 607 reverted) — every walk of today's exit reads the walk key
+    # that follows the live switch (scout_fb_net_tp_653.today) → pinned False; quiet-base (654) restarts its booked count at the DL 685 deploy
     # 🔁 (656) re-based 2026-11-27 on the net TP: every walk of today's exit (TP6 · FS per era · HH / NB / FA gates · skipped · M1) prices
     # TP +5 net of the funding paid / stop +10 counting it (scout_fb_net_tp_653.walk_fill, real funding) → pinned to both funding switches
-    "scout_flatbase_confirm_watch.py": dict(dl="417 · 428 · 604 · 607 · 656", sleeves="FLATBASE_SHORT", walks={"flatbase_tp_pct": 5.0, "flatbase_stop_pct": 10.0, "flatbase_max_hold_hours": 72.0,
-                                                                                         "flatbase_tp_counts_funding": True, "flatbase_stop_counts_funding": True,
+    "scout_flatbase_confirm_watch.py": dict(dl="417 · 428 · 604 · 607 · 656 · 685", sleeves="FLATBASE_SHORT", walks={"flatbase_tp_pct": 5.0, "flatbase_stop_pct": 10.0, "flatbase_max_hold_hours": 72.0,
+                                                                                         "flatbase_tp_counts_funding": True, "flatbase_stop_counts_funding": False,
                                                                                          "flatbase_confirm_hours": 24.0}),   # ✅ (428) the revert gate reads confirmed fills
     # ⛔ (609) the DL 579 EXHAUSTION exit-override gate (TP 10 vs the study's TP 5) RETIRED 2026-11-21 — the sleeve runs TP 7 now; the module
     # stays as the shared pricing library (scout_exh_ssc_oivol / scout_distribution_586 / scout_exh_tp7_609 import it) → listed in NONE
@@ -41,7 +43,7 @@ EXIT = {
                                    "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,
                                    "exhaustion_max_hold_hours": 24.0}),
     # 💸 (653) FB net TP revert gate walks each fill under the old price TP and the net TP (stop +10 incl. funding, 72 h) → STALE on a change
-    "scout_fb_net_tp_653.py": dict(dl="653", sleeves="FLATBASE_SHORT", walks={"flatbase_tp_pct": 5.0, "flatbase_stop_pct": 10.0, "flatbase_tp_counts_funding": True, "flatbase_stop_counts_funding": True,
+    "scout_fb_net_tp_653.py": dict(dl="653 · 685", sleeves="FLATBASE_SHORT", walks={"flatbase_tp_pct": 5.0, "flatbase_stop_pct": 10.0, "flatbase_tp_counts_funding": True, "flatbase_stop_counts_funding": False,
                                    "flatbase_max_hold_hours": 72.0}),
     # 📉🌡 (651) DIST_CRASH_FUNDING revert gate prices blocked DIST signals with Exit B → STALE on a DIST exit change
     "scout_dist_crash_funding_651.py": dict(dl="651", sleeves="DISTRIBUTION_SHORT (blocked DIST_CRASH_FUNDING signals)", walks={"distribution_tp_atr_mult": 20.0,
@@ -72,9 +74,9 @@ EXIT = {
     # 🔁 (656) re-based 2026-11-27: the two OPEN reads on today's exit (FBX_RISK · OBS-FB2's +5 / −10 cell → LOW×NET5_SL10) price the net TP +
     # funding stop with real funding; the frozen TP-shadow / FBX EARLY-FINAL / +8 / −15 reads stay history by design
     # ⛔ (657) the ③ blocked-WILLY / WILLY_HT leg RETIRED 2026-11-27 (counted, never priced) → no WILLY pin; the other ③ legs read the live exit
-    "scout_flatbase_short.py": dict(dl="348 · 367 · 370 · 390 · 407 · 408 · 656 · 657", sleeves="FLATBASE_SHORT (+ blocked FRENZY LONG / WIDE / LITE leg)",
+    "scout_flatbase_short.py": dict(dl="348 · 367 · 370 · 390 · 407 · 408 · 656 · 657 · 685", sleeves="FLATBASE_SHORT (+ blocked FRENZY LONG / WIDE / LITE leg)",
                                     walks={"flatbase_tp_pct": 5.0, "flatbase_stop_pct": 10.0, "flatbase_max_hold_hours": 72.0,
-                                           "flatbase_tp_counts_funding": True, "flatbase_stop_counts_funding": True}),
+                                           "flatbase_tp_counts_funding": True, "flatbase_stop_counts_funding": False}),
     # 🚪 (411) exit shadows on FLIPS only (fades / momentum answered by history, operator 10-29) — the walks use each fill's LIVE stop
     # (−0.7 widened to 1.5 × entry ATR, capped −1.2) and Δ reads the BOOKED flip exit (FAN flips' short runner trail, flip_fan_runner_strpk):
     # a change to any of these keys makes the line STALE (the −0.7 base is a confidence-tier stop_loss outside `thresholds` — not pinned)
@@ -167,7 +169,7 @@ BOOKED = {   # booked P&L — `era` = drops fills by WILLY exit era (registered 
     "scout_encore_long_677.py": {"encore_stop_pct": 10.0, "encore_atr_trail_mult": 5.0, "encore_oi_exit_min_gain_pct": 100.0, "encore_oi_exit_drop_pct": 0.0,
                                  "encore_max_hold_hours": 120.0},
     "scout_fb_quiet_base_654.py": {"flatbase_tp_pct": 5.0, "flatbase_stop_pct": 10.0, "flatbase_max_hold_hours": 72.0,
-                                   "flatbase_tp_counts_funding": True, "flatbase_stop_counts_funding": True},
+                                   "flatbase_tp_counts_funding": True, "flatbase_stop_counts_funding": False},
     # 🪫 (578) the EXHAUSTION_SHORT revert gate reads booked fills (re-priced with the modelled slippage) → pinned to the exit the sleeve runs
     # 🔁 (579) re-based 2026-11-18 on the exit override (TP 10 % / SL ≤ 6 %): it counts only fills of that exit era
     "scout_exhaustion_short.py": {"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5,

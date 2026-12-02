@@ -1705,6 +1705,9 @@ class SignalThresholds(BaseModel):
     # %/fill, max drawdown −41.3 → −37.5 %, 74 saved / 1 cut; a risk-cap guard, ≈ 0 expectancy after the haircut. EXH / DIST NOT (their ~6 % stops:
     # cuts > saves). 🔒 Revert gate (alert only, scripts/scout_flatbase_confirm_watch.py FS lines): the first 5 funding-fired stops vs the price-only
     # stop on the same fill — Σ Δ < 0 → REVERT · any CUT (the price-only stop would have ended in profit) → REVIEW. Code default off.
+    # ⛔ REVERTED 2026-12-02 (DECISION_LOG 685, operator "revert the funding stop now"): the first 4 priced funding-fired stops Σ Δ −21.8 pts,
+    # 2 cut winners (LAYER +4.4, MOVE +0.5 on the price-only stop); batch 11-18 → 12-02 Flatbase Σ −66.0 → −45.6, DCR −1.10 → −0.76 %/day.
+    # trading_config.json OFF (the price-only +10 % stop); the code stays for a re-open.
     flatbase_stop_counts_funding: bool = False
     # 💸 FLATBASE_TP_COUNTS_FUNDING (DECISION_LOG 653, operator 2026-11-27 "yes build the net take profit"): ON = the take profit moves out by
     # the NET funding PAID so far (0.05 % steps; a net receipt never moves it in) — the resting maker limit sits at fill × (1 − (tp + paid) %),

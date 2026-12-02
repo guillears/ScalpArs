@@ -10423,6 +10423,7 @@ class TradingEngine:
                                     ready=ready, code=code, text=text, updated_ms=now_ms, misses=0, bar=bar_open,
                                     last_fire=_prev.get('last_fire') if _prev.get('spike_ts') == ep['spike_ts'] else None,
                                     willy_last=_prev.get('willy_last') if _prev.get('spike_ts') == ep['spike_ts'] else None,   # 🎲 (251) carried like last_fire
+                                    willy_ht_last=_prev.get('willy_ht_last') if _prev.get('spike_ts') == ep['spike_ts'] else None,   # 🎲¼ (686) HT's own outcome carried too — dropped on the next 5m rebuild, the panel showed WILLY's turnover routing text as the HT block
                                     di_spread=(frenzy_di_spread(closed[-300:]) if (ready or code in FRENZY_WIDE_CODES) else None),   # 🔬 observe-only entry stamp (DECISION_LOG 187)
                                     adx_delta=(frenzy_adx_delta(closed[-300:]) if (ready or code in FRENZY_WIDE_CODES) else None),   # 🔬 Oct-3 observe-only (DECISION_LOG 193)
                                     vol_trend=(frenzy_vol_trend(closed) if (ready or code in FRENZY_WIDE_CODES) else None),

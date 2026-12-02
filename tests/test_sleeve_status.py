@@ -205,3 +205,66 @@ def test_plain_willy_outcome_is_not_an_ht_line():
     assert L[0]["sleeve"] == "HT" and "FAILED_SPIKE" in L[0]["reason"]
     assert not S.PLAIN_OUTCOME_RE.search("11-26 00:35 WILLY HT A opened")                    # HT's own text is never filtered
     assert not S.PLAIN_OUTCOME_RE.search("11-26 00:35 WILLY A (R_NOMISS) refused: 24 h volume $9 < $20M")
+
+
+# 🔁 (DECISION_LOG 686) ENCORE_LONG lines from its setup tracker
+H = 3_600_000
+TE = NS(**dict(vars(TH), encore_long_enabled=True, encore_up_pct=10.0, encore_min_vol_usd=130e6))
+
+
+def _enc(**k):
+    d = dict(kind="REAL", status="WAIT_TOUCH", block=None, reason=None, setup_ms=NOW - 2 * H, touch_ms=None, up_ms=None, at_ms=NOW - 2 * H,
+             vol24=None, taker24=None, vol24_7d=None)
+    d.update(k)
+    return d
+
+
+def test_enc_waiting_states():
+    L = S.build("EUSDT", NOW, TE, enc_rows=[_enc()])
+    assert _states(L) == [("ENC", "tracking", 3)] and L[0]["reason"] == "tracking · waits HT's +6 sale"
+    L = S.build("EUSDT", NOW, TE, enc_rows=[_enc(kind="REFUSED")])
+    assert L[0]["reason"] == "tracking · waits +6 before −4 · 22 h 00 left"
+    L = S.build("EUSDT", NOW, TE, enc_rows=[_enc(status="WAIT_UP", touch_ms=NOW - 23 * H - 30 * 60_000)])
+    assert _states(L) == [("ENC", "waiting", 3)] and L[0]["reason"] == "waits 5m close ≥ +10 % · 30 min left"
+    # an active setup beats an older decision; WAIT_UP beats WAIT_TOUCH
+    L = S.build("EUSDT", NOW, TE, enc_rows=[_enc(status="BLOCKED", block="ENC_CHURN", at_ms=NOW - 60_000), _enc(kind="REFUSED"),
+                                            _enc(status="WAIT_UP", touch_ms=NOW - H)])
+    assert L[0]["state"] == "waiting"
+
+
+def test_enc_decisions_and_hidden_cases():
+    ch = _enc(status="BLOCKED", block="ENC_CHURN", at_ms=NOW - 600_000, taker24=0.4983, vol24_7d=2.114, reason="CHURN: …")
+    L = S.build("EUSDT", NOW, TE, enc_rows=[ch])
+    assert _states(L) == [("ENC", "blocked", 1)] and L[0]["reason"] == "CHURN (buys 49.8 % · vol 2.11× week)"
+    v = _enc(status="BLOCKED", block="ENC_VOL24_LOW", at_ms=NOW - 3 * H, vol24=85.2e6)
+    L = S.build("EUSDT", NOW, TE, enc_rows=[v])
+    assert _states(L) == [("ENC", "blocked", 2)] and L[0]["reason"] == "24 h vol $85M < $130M"
+    L = S.build("EUSDT", NOW, TE, enc_rows=[_enc(status="REFUSED", block="ENC_LATE", at_ms=NOW - H // 2)])
+    assert L[0]["reason"] == "late"
+    L = S.build("EUSDT", NOW, TE, enc_rows=[_enc(status="REFUSED", block=None, reason="cooldown active — pair", at_ms=NOW - H // 2)])
+    assert L[0]["reason"] == "cooldown active"
+    L = S.build("EUSDT", NOW, TE, enc_rows=[_enc(status="OPENED", at_ms=NOW - 60_000, reason="opened #7")])
+    assert _states(L) == [("ENC", "signal", 1)]
+    assert S.build("EUSDT", NOW, TE, enc_rows=[_enc(status="ENDED", block="NO_UP10", at_ms=NOW - 60_000)]) == []        # ENDED: no line
+    assert S.build("EUSDT", NOW, TE, enc_rows=[dict(ch, at_ms=NOW - 25 * H)]) == []                                     # a decision older than 24 h
+    assert S.build("EUSDT", NOW, TH, enc_rows=[_enc()]) == []                                                            # sleeve off
+    L = S.build("EUSDT", NOW, TE, open_es="ENCORE_LONG", enc_rows=[_enc(status="OPENED", at_ms=NOW - 60_000)])
+    assert _states(L) == [("ENC", "open", 0)]                                                                            # the open line only
+    assert S.enc_line([dict(setup_ms="x")], NOW, TE) is None and S.enc_line(None, NOW, TE) is None
+
+
+def test_enc_wiring_ui_and_server():
+    html = open(os.path.join(ROOT, "templates", "index.html"), encoding="utf-8").read()
+    assert "ENC: 'ENC'" in html
+    src = open(os.path.join(ROOT, "main.py"), encoding="utf-8").read()
+    assert "enc_rows=[dict(kind=r_.kind" in src and "| enc_act)" in src
+
+
+def test_ht_outcome_survives_the_flag_rebuild_686():
+    """EVAA 12-02: HT refused (WILLY_FAILED_SPIKE) at 14:25, the next 5m rebuild dropped willy_ht_last → the panel showed WILLY's turnover routing text."""
+    src = open(os.path.join(ROOT, "services", "trading_engine.py"), encoding="utf-8").read()
+    assert "willy_ht_last=_prev.get('willy_ht_last') if _prev.get('spike_ts') == ep['spike_ts'] else None" in src
+    f = {'willy_ht_last': '12-02 14:25 WILLY HT A refused: armed filter WILLY_FAILED_SPIKE',
+         'willy_last': '12-02 14:25 WILLY A armed · red bar refused: turnover 2.52× mcap ≥ 1×'}
+    L = S.build("EVAAUSDT", NOW, TH, flag=f)
+    assert L[0]["sleeve"] == "HT" and L[0]["reason"] == "armed filter WILLY_FAILED_SPIKE"   # a same-minute tie → HT's own text

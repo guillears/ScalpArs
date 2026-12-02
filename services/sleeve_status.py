@@ -34,6 +34,11 @@ EXH_REASON = {"EXH_NO_SPOT": "no spot", "EXH_SSC_OIVOL": "OI filter", "EXH_SSC_O
               "EXH_NO_SIGNAL": "no cross", "EXH_LATE": "late", "EXH_BOOK_FULL": "book full", "EXH_READ_CAP": "read cap", "EXH_FAILED": "error",
               "EXH_OPEN_REFUSED": "open refused", "EXH_SPOT_MISMATCH": "spot mismatch",
               "EXH_BEAR80": "market too bearish", "EXH_BEAR80_UNREAD": "breadth unread", "EXH_EARLY_SPIKE": "too soon after spike"}   # 🔤 (589 re-review 5) · 🌡⏱ (650)
+# 🔁 (DECISION_LOG 686) ENCORE_LONG — the setup tracker's states (services/encore.py) → one line; a decided setup stays shown ENC_SHOW_MS
+ENC_SHOW_MS = 24 * HOUR_MS
+ENC_WINDOW_MS = 24 * HOUR_MS                 # encore.HT_HOLD_MS (the +6 / −4 walk) = encore.WAIT_MAX_MS (the +10 % wait after the touch)
+ENC_REASON = {"ENC_PAIR_HELD": "pair held", "ENC_LATE": "late", "ENC_NO_DATA": "no data", "ENC_BOOK_FULL": "book full",
+              "ENC_OPEN_REFUSED": "open refused"}
 DIST_REASON = {"DIST_POS_CHG": "top traders not cutting", "DIST_POS_UNREAD": "positions unread", "DIST_NOT_VSW": "volume < 5×",
                "DIST_VOL24_LOW": "24 h volume", "DIST_PAIR_HELD": "pair held", "DIST_NO_DATA": "no data", "DIST_LATE": "late",
                "DIST_BOOK_FULL": "book full", "DIST_RSI1H_UNREAD": "RSI1h unread", "DIST_FAILED": "error", "DIST_OPEN_REFUSED": "open refused",
@@ -58,7 +63,7 @@ def active_sleeves(th) -> Dict[str, bool]:
     return dict(EXH=exh, WIDE=exh and _on(th, 'exhaustion_wide_enabled'), DIST=_on(th, 'distribution_short_enabled'),
                 FB=_on(th, 'flatbase_short_enabled'),
                 HT=_on(th, 'frenzy_willy_enabled') and getattr(th, 'frenzy_willy_ht_enabled', True) is not False,
-                LONG=_on(th, 'frenzy_long_enabled'))
+                LONG=_on(th, 'frenzy_long_enabled'), ENC=_on(th, 'encore_long_enabled'))
 
 
 def _decision_line(sleeve, last, now_ms, reason_map, rsi_cut=None) -> Optional[dict]:
@@ -119,11 +124,60 @@ def _same_episode(last, spike_ms, universe=None) -> bool:
     return True
 
 
+def _left(end_ms, now_ms) -> str:
+    m = max(0, int((end_ms - now_ms) // 60_000))
+    return f"{m // 60} h {m % 60:02d} left" if m >= 60 else f"{m} min left"
+
+
+def enc_line(rows, now_ms, th) -> Optional[dict]:
+    """🔁 (DECISION_LOG 686) the ENCORE_LONG line of one pair from its setup rows (see build). None = nothing to show. Pure, never raises."""
+    try:
+        rs = [r for r in (rows or ()) if r and _f(r.get('setup_ms')) is not None]
+        act = [r for r in rs if r.get('status') in ("WAIT_TOUCH", "WAIT_UP")]
+        if act:
+            r = max(act, key=lambda r: (r.get('status') == "WAIT_UP", _f(r['setup_ms'])))
+            up = _f(getattr(th, 'encore_up_pct', None)) or 10.0
+            if r['status'] == "WAIT_UP":
+                t = _f(r.get('touch_ms'))
+                left = f" · {_left(t + ENC_WINDOW_MS, now_ms)}" if t is not None else ""
+                return dict(sleeve="ENC", icon=ICON["ENC"], state="waiting", rank=3, at_ms=None,
+                            reason=f"waits 5m close ≥ +{up:g} %{left}", detail=f"HT's +6 reached — buys again at the first 5-minute close ≥ +{up:g} % over HT's entry (24 h window)")
+            if r.get('kind') == "REAL":
+                return dict(sleeve="ENC", icon=ICON["ENC"], state="tracking", rank=3, at_ms=None, reason="tracking · waits HT's +6 sale",
+                            detail="the WILLY_HT position is open — ENCORE watches it only if it sells at its +6 take profit")
+            return dict(sleeve="ENC", icon=ICON["ENC"], state="tracking", rank=3, at_ms=None,
+                        reason=f"tracking · waits +6 before −4 · {_left(_f(r['setup_ms']) + ENC_WINDOW_MS, now_ms)}",
+                        detail="HT's own filters refused the setup — ENCORE follows it if the price does HT's +6 before −4 within 24 h")
+        dec = [r for r in rs if r.get('status') in ("OPENED", "BLOCKED", "REFUSED") and _f(r.get('at_ms')) is not None
+               and now_ms - _f(r['at_ms']) <= ENC_SHOW_MS]
+        if not dec:
+            return None
+        r = max(dec, key=lambda r: _f(r['at_ms']))
+        at = _f(r['at_ms'])
+        rank = 1 if now_ms - at <= HOUR_MS else 2
+        det = str(r.get('reason') or '')
+        if r['status'] == "OPENED":
+            return dict(sleeve="ENC", icon=ICON["ENC"], state="signal", rank=rank, at_ms=at, reason="opened", detail=det)
+        blk = str(r.get('block') or '')
+        v, tk, wk = _f(r.get('vol24')), _f(r.get('taker24')), _f(r.get('vol24_7d'))
+        if blk == "ENC_CHURN":
+            why = f"CHURN (buys {tk * 100:.1f} % · vol {wk:.2f}× week)" if (tk is not None and wk is not None) else "CHURN"
+        elif blk == "ENC_VOL24_LOW":
+            mv = _f(getattr(th, 'encore_min_vol_usd', None)) or 130e6
+            why = f"24 h vol ${v / 1e6:.0f}M < ${mv / 1e6:g}M" if v is not None else "24 h volume"
+        else:
+            why = ENC_REASON.get(blk) or (det.split(' — ')[0][:40] or str(r['status']).lower())
+        return dict(sleeve="ENC", icon=ICON["ENC"], state="blocked", rank=rank, at_ms=at, reason=why, detail=det)
+    except Exception:
+        return None
+
+
 def build(pair, now_ms, th, *, open_es=None, flag=None, exh_eps: Iterable = (), exh_rsi=None, exh_last=None, dist_last=None,
-          fb_rec=None, fb_last=None, willy_pend=None) -> List[dict]:
+          fb_rec=None, fb_last=None, willy_pend=None, enc_rows: Iterable = ()) -> List[dict]:
     """→ the sorted lines for ONE pair (module doc). exh_eps = [(spike_ms, universe)] TRACKING · exh_rsi = (T_ms, rsi) the last 15m read ·
     exh_last / dist_last = the newest journal row as dict(at_ms, status, block, reason[, rsi1h]) · fb_rec = the in-memory FLATBASE record
     (status, confirm) · fb_last = dict(at_ms, status, reason) the ledger row · willy_pend = the WILLY pending entry (trig, armed, exp).
+    enc_rows = the pair's ENCORE setups (dict(kind, status, block, reason, setup_ms, touch_ms, up_ms, at_ms, vol24, taker24, vol24_7d), DECISION_LOG 686).
     Never raises (bad input → fewer lines)."""
     out: List[dict] = []
     try:
@@ -197,6 +251,11 @@ def build(pair, now_ms, th, *, open_es=None, flag=None, exh_eps: Iterable = (), 
                     out.append(dict(sleeve="HT", icon=ICON["HT"], state="blocked" if bad else "waiting",
                                     rank=(1 if (bad and at is not None and now_ms - at <= HOUR_MS) else (2 if bad else 3)),
                                     at_ms=at, reason=tail.strip()[:56], detail=txt.strip()))
+        # 🔁 ENC — an active setup first (newest), else the newest decision of the last 24 h; an ENDED setup shows nothing
+        if act["ENC"] and sl_open != "ENC":
+            ln = enc_line(enc_rows, now_ms, th)
+            if ln is not None:
+                out.append(ln)
         # 🔥 FRENZY_LONG — only while it is enabled
         if act["LONG"] and flag and sl_open != "LONG":
             out.append(dict(sleeve="LONG", icon=ICON["LONG"], state="waiting", rank=3, at_ms=None, reason=str(flag.get('text') or '')[:48],

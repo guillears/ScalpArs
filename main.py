@@ -5385,6 +5385,7 @@ async def _sleeve_status_map(db=None, pairs=None) -> dict:
     `db` is unused, kept for the call sites) — never an exchange read. Never raises (→ {}; a failure is logged at WARNING, rate-limited)."""
     try:
         from services import sleeve_status as _SS
+        from models import EncoreSetup   # 🔁 (686)
         import services.trading_engine as _te
         from services.trading_engine import _frenzy_flags as _fzf
         eng = getattr(_te, 'trading_engine', None) or trading_engine
@@ -5408,8 +5409,16 @@ async def _sleeve_status_map(db=None, pairs=None) -> dict:
             for p_, es_ in open_rows:   # (review 6) two OPEN rows on a pair → the BOT row wins over a MANUAL one
                 if p_ not in open_es or str(open_es[p_] or '').upper() == "MANUAL":
                     open_es[p_] = es_ or "MOMENTUM"   # (re-review 9) a NULL entry_strategy is a bot momentum row, never "no position"
+            enc = {}   # 🔁 (DECISION_LOG 686) ENCORE setups of the last 49 h (the engine's look-back) — a small ledger, read whole
+            if getattr(th, 'encore_long_enabled', False) is True:
+                for r_ in (await _s.execute(select(EncoreSetup).where(and_(EncoreSetup.is_paper == paper,
+                                                                           EncoreSetup.setup_at >= datetime.utcnow() - timedelta(hours=49))))).scalars().all():
+                    enc.setdefault(r_.pair, []).append(r_)
+            _d24 = datetime.utcnow() - timedelta(hours=24)   # (686 deep review) a decision of the last 24 h keeps its pair listed (the export passes no pairs)
+            enc_act = {p_ for p_, rs_ in enc.items() if any(r_.status in ("WAIT_TOUCH", "WAIT_UP") or (r_.status in ("OPENED", "BLOCKED", "REFUSED")
+                                                                                                         and (r_.up_at or r_.updated_at or _d24) > _d24) for r_ in rs_)}
             order, seen = [], set()
-            for grp in (sorted(open_es), sorted(set(exh_eps) | set(fb) | set(pend)), sorted(_fzf), list(pairs or ())):
+            for grp in (sorted(open_es), sorted(set(exh_eps) | set(fb) | set(pend) | enc_act), sorted(_fzf), list(pairs or ())):
                 for p_ in grp:
                     if p_ not in seen:
                         seen.add(p_); order.append(p_)
@@ -5438,7 +5447,10 @@ async def _sleeve_status_map(db=None, pairs=None) -> dict:
                               dist_last=(dict(at_ms=ms(d_.signal_at), status=d_.status, block=d_.block, reason=d_.reason, spike_ms=ms(d_.spike_at),
                                               rsi1h=getattr(d_, 'rsi1h', None)) if d_ else None),
                               fb_rec=fb.get(p_), fb_last=(dict(at_ms=ms(getattr(f_, 'decided_at', None) or f_.spike_at), status=f_.status, reason=f_.reason) if f_ else None),
-                              willy_pend=pend.get(p_))
+                              willy_pend=pend.get(p_),
+                              enc_rows=[dict(kind=r_.kind, status=r_.status, block=r_.block, reason=r_.reason, setup_ms=ms(r_.setup_at), touch_ms=ms(r_.touch_at),
+                                             up_ms=ms(r_.up_at), at_ms=ms(r_.up_at or r_.updated_at), vol24=r_.vol24, taker24=r_.taker24, vol24_7d=r_.vol24_7d)
+                                        for r_ in enc.get(p_, ())])
             if lines:
                 res[p_] = lines
         return res

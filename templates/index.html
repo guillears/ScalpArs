@@ -10095,7 +10095,7 @@
         // 🧭 (operator 11-18) the BLOCK REASON column: one line per ACTIVE sleeve (server: services/sleeve_status.py — open trade first, then a
         // signal / block in the last hour, then an older block, then waiting). Short form in the cell, the full sentence in the hover title and
         // in BOTH text exports (frenzyReportLines → "🧭 Sleeve status per pair"). Times in the app's clock (frenzyOnClock).
-        const SLEEVE_STATUS_NAME = { EXH: 'EXH', WIDE: 'WIDE', DIST: 'DIST', FB: 'FB', HT: 'HT', WILLY: 'WILLY', LONG: 'LONG', OPEN: 'OPEN' };
+        const SLEEVE_STATUS_NAME = { EXH: 'EXH', WIDE: 'WIDE', DIST: 'DIST', FB: 'FB', HT: 'HT', WILLY: 'WILLY', LONG: 'LONG', ENC: 'ENC', OPEN: 'OPEN' };   // 🔁 ENC (686)
         function sleeveStatusShort(l) {
             if (!l) return '';
             const name = `${l.icon || ''} ${SLEEVE_STATUS_NAME[l.sleeve] || l.sleeve || ''}`.trim();

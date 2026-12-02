@@ -112,5 +112,8 @@ def test_frenzy_header_counts_alpha_pairs():
     """(468) the FRENZY group header shows how many flagged pairs are Alpha: "FRENZY pairs (9 · 5 α)" — nothing when none."""
     h = T._html()
     assert "const _nAlpha = _fzs.filter(f => f && f.alpha === true).length;" in h
-    assert "🔥 FRENZY pairs (${_fzIdx.length}${_nAlpha ? ` · <span" in h and "${_nAlpha} α</span>` : ''}) · ${_nOn} ON" in h
+    assert "🔥 FRENZY pairs (${_fzIdx.length}${_nAlpha ? ` · <span" in h and "${_nAlpha} α</span>` : ''}) · ${_onTxt}" in h
+    # 🔁 (683) ON / READY counts say "long sleeves off · no entry" and never light the header when no long sleeve acts on them
+    assert "const _onTxt = _onUsed ? `${_nOn} ON · ${_nReady} READY`" in h and "(long sleeves off · no entry)" in h
+    assert "const _hot = (_onUsed && _nReady > 0) || _nJust > 0;" in h and "_fzTh.frenzy_willy_entry_b !== false" in h
     i = h.index("${_nAlpha} α</span>"); assert "text-amber" not in h[i - 160:i]          # (469) inherits the header colour (green when hot)

@@ -40,7 +40,7 @@ def _js():
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
 def test_render_groups_highlights_without_expanding():
     fn, grp = _js()
-    prog = fn + r"""
+    prog = "var window = {};\n" + fn + r"""
 function pad(n){return String(n).padStart(2,'0')}
 const d = new Date(Date.now() - 3 * 60000);
 const lf = pad(d.getUTCMonth()+1)+'-'+pad(d.getUTCDate())+' '+pad(d.getUTCHours())+':'+pad(d.getUTCMinutes())+' WIDE opened';
@@ -52,6 +52,12 @@ const out = {
   ready: render([{pair:'AUSDT', frenzy:{in_state:true, ready:true}}, {pair:'CUSDT'}]),
   just: render([{pair:'AUSDT', frenzy:{in_state:false, ready:false, last_fire: lf}}, {pair:'CUSDT'}]),
   none: render([{pair:'CUSDT'}, {pair:'DUSDT'}]),
+  // 🔁 (683) every long sleeve off → counts shown as inert, a READY pair does not light the header; a just-opened trade still does
+  off: (window._cachedConfig = {thresholds: {frenzy_long_enabled: false, frenzy_wide_enabled: false, frenzy_lite_enabled: false,
+        frenzy_lite_retry_enabled: false, frenzy_willy_enabled: true, frenzy_willy_entry_b: false}},
+        render([{pair:'AUSDT', frenzy:{in_state:true, ready:true}}, {pair:'CUSDT'}])),
+  offjust: render([{pair:'AUSDT', frenzy:{in_state:false, ready:false, last_fire: lf}}, {pair:'CUSDT'}]),
+  entryb: (window._cachedConfig = {thresholds: {frenzy_willy_enabled: true}}, render([{pair:'AUSDT', frenzy:{in_state:true, ready:true}}])),
   old: _frenzyJustOpened({last_fire: '01-01 00:00 opened'}),
   refused: _frenzyJustOpened({last_fire: lf.replace('WIDE opened', 'refused: slots')}),
 };
@@ -67,3 +73,6 @@ console.log(JSON.stringify(out));
     assert '1 just opened' in r["just"]
     assert r["none"] == '<tr>CUSDT</tr><tr>DUSDT</tr>'                           # no FRENZY pair → no header, rows unchanged
     assert r["old"] is False and r["refused"] is False
+    assert "1 ON · 1 READY (long sleeves off · no entry)" in r["off"] and "bg-orange-500/10" in r["off"] and "animate-pulse" not in r["off"]
+    assert "bg-emerald-500/15" in r["offjust"] and "1 just opened" in r["offjust"]
+    assert "1 ON · 1 READY</td>" not in r["entryb"] and "long sleeves off" not in r["entryb"] and "bg-emerald-500/15" in r["entryb"]   # entry B unset = engine default ON

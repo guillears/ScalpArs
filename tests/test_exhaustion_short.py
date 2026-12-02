@@ -343,7 +343,11 @@ def test_frenzy_pass_wiring():
     assert "self.__dict__.setdefault('_exh_eval_q', []).append((pair, ep, closed, by[pair], bar_open))" in body and "self._exhaustion_eval(" not in body
     assert body.index("await self._flatbase_sweep(") < body.index("await self._exhaustion_run_queue(db)") < body.index("await self._exhaustion_judge_queued(db)") \
         < body.index("await self._exhaustion_sweep(bar_open)")
-    assert "_follow += await self._exhaustion_follow_seed(db)" in body and "EXH_EXTRA_READS_MAX" in body
+    assert "await self._exhaustion_follow_seed(db)" in body and "EXH_EXTRA_READS_MAX" in body
+    # 🔁 (683) the side sleeves' tracked pairs never join the FRENZY read on a restart (they are read through _exh_only / _fbs_only only)
+    assert "_follow += await self._exhaustion_follow_seed(db)" not in body and "_follow += await self._flatbase_follow_seed(db)" not in body
+    seeds = [ln for ln in body.splitlines() if "_follow_seed(" in ln]
+    assert len(seeds) == 2 and all(ln.strip() in ("await self._flatbase_follow_seed(db)", "await self._exhaustion_follow_seed(db)") for ln in seeds)
     import services.trading_engine as TE
     assert TE._ema13_cross_exit_applies("EXHAUSTION_SHORT") is False
     assert TE.TradingEngine.stamp_class("entry_exh_tp_pct") == "sleeve" and TE.TradingEngine.stamp_class("entry_exh_model_slip_pct") == "sleeve"

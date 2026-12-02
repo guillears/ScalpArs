@@ -10219,10 +10219,18 @@ class TradingEngine:
                     _follow += [p for (p,) in (await db.execute(select(FrenzyBreak.pair).where(FrenzyBreak.bar_close_at >= _since).distinct())).all()]
                     _follow += [p for (p,) in (await db.execute(select(Order.pair).where(and_(
                         Order.entry_strategy.in_(FRENZY_STRATEGIES), Order.is_paper == self.is_paper_mode, Order.opened_at >= _since)).distinct())).all()]
-                    _follow += await self._flatbase_follow_seed(db)   # 🩳 (348) episodes FLATBASE is still tracking (their S4 window may outlive the flag)
-                    _follow += await self._exhaustion_follow_seed(db)   # 🪫 (578) episodes EXHAUSTION is still tracking (72 h window)
+                    # 🔁 (DECISION_LOG 683) the side sleeves' tracked pairs are NOT seeded into the FRENZY read: a running process reads them only
+                    # through their own extra reads (_fbs_only / _exh_only — never flagged, never judged by FRENZY / WILLY / HT), so seeding them
+                    # here made every restart FRENZY-judge EXHAUSTION-WIDE coins under the $20M floor (12-01: COAI, GAS, MELANIA, RESOLV, AT
+                    # flagged within a minute of a deploy and armed WILLY on two of them). The calls stay: they load both ledgers before the first
+                    # pass, so their extra reads follow the same pairs on the first bar after a restart.
                 except Exception as _se:
                     logger.warning(f"[FRENZY] follow-list seed failed ({str(_se)[:80]}) — shortlist only")
+                try:   # (683 review) own try: a failed FRENZY seed query never skips the side-sleeve ledger preload
+                    await self._flatbase_follow_seed(db)
+                    await self._exhaustion_follow_seed(db)
+                except Exception as _se2:
+                    logger.warning(f"[FRENZY] side-sleeve ledger preload failed ({str(_se2)[:80]}) — loaded lazily on their own reads")
             # 🅰️ (465 review) non-Alpha shortlist + followed non-Alpha first (exactly the pre-464 list and order), then the Alpha ones
             names = frenzy_read_order(_sl_b, _sl_a, _follow, _frenzy_flags, by, skip,
                                       lambda k: binance_alpha_flag((((_mk_a.get((by.get(k) or {}).get('symbol')) or {}).get('info')) or {}).get('underlyingSubType')) is True)
@@ -10605,7 +10613,8 @@ class TradingEngine:
         return rec
 
     async def _flatbase_follow_seed(self, db) -> list:
-        """the pairs FLATBASE is still tracking — kept in the FRENZY read after a restart (their 96 h S4 window may outlive the flag)."""
+        """the pairs FLATBASE is still tracking (loads its ledger before the first pass). 🔁 (683) NOT added to the FRENZY read: they are read
+        through the FLATBASE extra reads (_fbs_only), exactly as a process that never restarted reads them."""
         try:
             if not flatbase_enabled(config.trading_config.thresholds) or not await self._flatbase_ready(db):
                 return []
@@ -11178,7 +11187,8 @@ class TradingEngine:
             return False
 
     async def _exhaustion_follow_seed(self, db) -> list:
-        """the pairs EXHAUSTION is still tracking — kept in the FRENZY read after a restart (their 72 h window may outlive the flag)."""
+        """the pairs EXHAUSTION is still tracking (loads its ledger before the first pass). 🔁 (683) NOT added to the FRENZY read: they are read
+        through the EXHAUSTION extra reads (_exh_only), exactly as a process that never restarted reads them."""
         try:
             _th = config.trading_config.thresholds
             if not (exhaustion_enabled(_th) or distribution_enabled(_th)) or not await self._exhaustion_ready(db):   # 📉 (586) DISTRIBUTION reads the same ledger

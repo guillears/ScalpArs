@@ -29,17 +29,18 @@ ATR_N = 14
 OI_WIN_MS, OI_TOL_MS, OI_LAG_MAX_MS = 4 * HOUR_MS, 15 * MIN_MS, 30 * MIN_MS
 HT_FILTERS = ("WILLY_FAILED_SPIKE", "WILLY_HT_FAILED_SPIKE", "WILLY_HT_NEAR_HIGH", "WILLY_HT_BURST_REJECTION")
 
-DEFAULTS = dict(up=10.0, min_vol=130e6, churn_taker=0.503, churn_vol=1.613, stop=10.0, atr_k=5.0, oi_gain=100.0, oi_drop=0.0, max_hold_h=120.0, invest=0.3, lev=0.25)
+DEFAULTS = dict(up=10.0, min_vol=130e6, churn_taker=0.503, churn_vol=1.613, stop=10.0, atr_k=5.0, oi_gain=100.0, oi_drop=0.0, max_hold_h=120.0, invest=0.3, lev=0.25, fade_gain=30.0)
 FIELDS = dict(up='encore_up_pct', min_vol='encore_min_vol_usd', churn_taker='encore_churn_taker_max', churn_vol='encore_churn_vol_mult', stop='encore_stop_pct',
               atr_k='encore_atr_trail_mult', oi_gain='encore_oi_exit_min_gain_pct', oi_drop='encore_oi_exit_drop_pct', max_hold_h='encore_max_hold_hours',
-              invest='encore_invest_mult', lev='encore_lev_mult')
+              invest='encore_invest_mult', lev='encore_lev_mult', fade_gain='encore_fade_exit_min_gain_pct')
 _RANGES = dict(up=("a number > 6 and ≤ 100 (% above HT's entry)", lambda x: 6 < x <= 100), min_vol=("a number ≥ 0 (USD)", lambda x: x >= 0),
                churn_taker=("a number ≥ 0 and < 1 (market-buy share; 0 = skip rule off)", lambda x: 0 <= x < 1),
                churn_vol=("a number > 0 and ≤ 20 (× the 7-day daily mean)", lambda x: 0 < x <= 20),
                stop=("a number > 0 and ≤ 15 (net %)", lambda x: 0 < x <= 15), atr_k=("a number ≥ 1 and ≤ 20", lambda x: 1 <= x <= 20),
                oi_gain=("a number ≥ 0 and ≤ 1000 (%)", lambda x: 0 <= x <= 1000), oi_drop=("a number ≥ 0 and < 100 (%; 0 = the exit is off)", lambda x: 0 <= x < 100),
                max_hold_h=("a number > 0 and ≤ 240 (hours)", lambda x: 0 < x <= 240),
-               invest=("a number > 0 and ≤ 1", lambda x: 0 < x <= 1.0), lev=("a number > 0 and ≤ 1", lambda x: 0 < x <= 1.0))
+               invest=("a number > 0 and ≤ 1", lambda x: 0 < x <= 1.0), lev=("a number > 0 and ≤ 1", lambda x: 0 < x <= 1.0),
+               fade_gain=("0 (the buyers-fade exit is off) or a number ≥ 10 and ≤ 1000 (% best price gain)", lambda x: x == 0 or 10 <= x <= 1000))
 
 REAL, REFUSED_KIND = "REAL", "REFUSED"
 WAIT_TOUCH, WAIT_UP, ST_OPENED, ST_BLOCKED, ST_REFUSED, ST_ENDED = "WAIT_TOUCH", "WAIT_UP", "OPENED", "BLOCKED", "REFUSED", "ENDED"
@@ -48,6 +49,10 @@ B_NO_DATA, B_VOL, B_CHURN, B_PAIR_HELD, B_LATE, B_BOOK_FULL, B_OPEN_REFUSED = ("
                                                                                "ENC_OPEN_REFUSED")
 E_STOP, E_TIME, E_NO_UP, E_HT_OTHER, E_OLD = "NO_TOUCH_STOP", "NO_TOUCH_TIME", "NO_UP10", "HT_NOT_TP", "EXPIRED"
 R_STOP, R_TRAIL, R_OI, R_TIME = "STOP_LOSS", "ENCORE_TRAIL", "ENCORE_OI", "MAX_HOLD_TIME"
+R_FADE = "ENCORE_FADE"                   # 🫗 (DL 689) the buyers-fade exit
+# 🫗 (DL 689) buyers-fade exit — the DL 677 frozen cell cvd_div@30 (scripts/ENCORE_EXIT_2026-12-01.py, confirmed on 2021–24 unseen +0.53 p 0.05), read on each 15m close
+FADE_NEW_HIGH_MIN, FADE_WIN_MIN, FADE_CLOSE_BACK_MIN, FADE_MIN_HELD_MIN = 15, 240, 720, 30
+FADE_BARS = FADE_CLOSE_BACK_MIN + 1      # 1m bars needed (≤ 1000 fetched)
 
 
 def _fin(v) -> Optional[float]:
@@ -255,7 +260,8 @@ def peak_price(entry_px, qty, entry_fee, peak_pnl, taker_rate) -> Optional[float
 
 
 def encore_exit_for(entry_px, price, qty, entry_fee, pnl_pct, peak_pnl, held_minutes, th, atr=None, oi_exit=False, taker_rate=0.00045) -> Tuple[bool, str, Optional[float]]:
-    """(close, reason, line as net %): pnl ≤ −stop → STOP_LOSS · price ≤ best − k × ATR(1h) → ENCORE_TRAIL · the open-interest flag → ENCORE_OI · 5 days → MAX_HOLD_TIME.
+    """(close, reason, line as net %): pnl ≤ −stop → STOP_LOSS · price ≤ best − k × ATR(1h) → ENCORE_TRAIL · the pass's exit flag → ENCORE_OI / ENCORE_FADE (oi_exit = True
+    or the reason string) · 5 days → MAX_HOLD_TIME.
     No readable ATR → the stop alone protects (the trail can only be tighter or wider than it, never instead of it)."""
     p = encore_params(th)
     try:
@@ -269,7 +275,7 @@ def encore_exit_for(entry_px, price, qty, entry_fee, pnl_pct, peak_pnl, held_min
             if ln > 0 and px <= ln:
                 return True, R_TRAIL, (ln / e - 1) * 100.0
         if oi_exit:
-            return True, R_OI, pnl
+            return True, (oi_exit if oi_exit in (R_OI, R_FADE) else R_OI), pnl
         if held_minutes is not None and float(held_minutes) >= p['max_hold_h'] * 60.0:
             return True, R_TIME, pnl
         return False, R_TIME, -p['stop']
@@ -284,6 +290,14 @@ def oi_armed(entry_px, qty, entry_fee, peak_pnl, taker_rate, th) -> bool:
     return bool(pk and e and (pk / e - 1) * 100.0 >= p['oi_gain'])
 
 
+def fade_armed(entry_px, qty, entry_fee, peak_pnl, taker_rate, th) -> bool:
+    """🫗 (DL 689) the buyers-fade read is worth its 1m fetch: on, and the order's best price (ticks) is within 5 points of the gain level (the rule itself reads the
+    1m highs, which can sit above the tick best)."""
+    p = encore_params(th)
+    pk, e = peak_price(entry_px, qty, entry_fee, peak_pnl, taker_rate), _fin(entry_px)
+    return bool(p['fade_gain'] > 0 and pk and e and (pk / e - 1) * 100.0 >= p['fade_gain'] - 5.0)   # (689 deep) 5 points of room: the 1m high can sit above the tick best
+
+
 def oi_exit(drop_pct, th) -> bool:
     d, p = _fin(drop_pct), encore_params(th)
     return p['oi_drop'] > 0 and d is not None and d <= -p['oi_drop'] + 1e-9
@@ -292,6 +306,36 @@ def oi_exit(drop_pct, th) -> bool:
 def oi_shadow(drop_pct) -> bool:
     d = _fin(drop_pct)
     return d is not None and d <= -OI_SHADOW_DROP + 1e-9
+
+
+def buyers_fade(rows1m, T, entry_px, opened_ms, th) -> Tuple[bool, Optional[Dict]]:
+    """🫗 (DL 689) the buyers-fade exit on the 15m close T (ms) — the study's cell cvd_div@30 (scripts/ENCORE_EXIT_2026-12-01.py), bar for bar, on the last CLOSED
+    1m bar (closing at T): ① held ≥ 30 min · ② best HIGH since the entry minute (incl. that bar) ≥ encore_fade_exit_min_gain_pct above the entry (0 = OFF) · ③ that
+    best was set in the last 15 bars (a strictly higher high than every bar before them; the entry price counts) · ④ close > the close 720 bars earlier ·
+    ⑤ net market buying (2 × taker-buy quote − quote volume) of the previous 4 h > 0 and of the last 4 h < half of it.
+    rows1m = raw 1m klines (open ms, o, h, l, c, v, close ms, quote vol, n, taker-buy base, taker-buy QUOTE), contiguous, from the entry minute (or earlier) to T and
+    ≥ 721 bars. → (fire, readings); (False, None) = unreadable / too few bars / off — fails closed (the trail and the stop stay). Pure."""
+    try:
+        g = encore_params(th)['fade_gain']
+        E, T, t0 = _fin(entry_px), int(T), int(opened_ms)
+        if g <= 0 or not E or E <= 0 or T - (t0 - t0 % MIN_MS) < FADE_MIN_HELD_MIN * MIN_MS:   # (689 deep) held counted from the entry MINUTE, as the study
+            return False, None
+        b = sorted({int(r[0]): (int(r[0]), float(r[2]), float(r[4]), float(r[7]), float(r[10])) for r in rows1m or () if int(r[0]) + MIN_MS <= T}.values())
+        if len(b) < FADE_BARS or b[-1][0] + MIN_MS != T or b[0][0] > t0 - t0 % MIN_MS or any(b[i + 1][0] - b[i][0] != MIN_MS for i in range(len(b) - 1)):
+            return False, None
+        nb = FADE_NEW_HIGH_MIN
+        since = [x for x in b if x[0] + MIN_MS > t0]                          # from the entry minute (the study: bar q onward)
+        last15 = max(x[1] for x in since[-nb:])
+        before = max([E] + [x[1] for x in since[:-nb]])                     # the best BEFORE the last 15 bars (the entry price counts)
+        gain = (max(before, last15) / E - 1) * 100.0
+        new_high = last15 > before
+        net = lambda xs: sum(2 * x[4] - x[3] for x in xs)
+        n4, p4 = net(b[-FADE_WIN_MIN:]), net(b[-2 * FADE_WIN_MIN:-FADE_WIN_MIN])
+        up12 = b[-1][2] > b[-1 - FADE_CLOSE_BACK_MIN][2]
+        d = dict(gain=round(gain, 2), new_high=new_high, up12=up12, net4h=round(n4, 0), prev4h=round(p4, 0), close=b[-1][2])
+        return bool(gain >= g and new_high and up12 and p4 > 0 and n4 < 0.5 * p4), d
+    except (TypeError, ValueError, IndexError):
+        return False, None
 
 
 def max_hold_minutes(th) -> int:

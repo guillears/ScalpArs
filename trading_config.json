@@ -895,6 +895,7 @@
     "encore_oi_exit_min_gain_pct": 100.0,
     "encore_oi_exit_drop_pct": 0.0,
     "encore_max_hold_hours": 120.0,
+    "encore_fade_exit_min_gain_pct": 30.0,
     "encore_invest_mult": 0.3,
     "encore_lev_mult": 0.25,
     "distribution_short_enabled": true,

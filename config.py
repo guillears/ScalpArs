@@ -1826,6 +1826,12 @@ class SignalThresholds(BaseModel):
     encore_oi_exit_min_gain_pct: float = 100.0      # the open-interest exit is read once the best gain reached this
     encore_oi_exit_drop_pct: float = 0.0            # open interest (coins) down ≥ this % in 4 h → exit; 0 = OFF (operator 12-01: shadow only, "we want to catch the EVAAs")
     encore_max_hold_hours: float = 120.0
+    # 🫗 (DL 689, operator 12-03 after RIVER +62 → +6, DECLARED OVERRIDE, PAPER) buyers-fade exit: once the best gain ≥ this %, sell on a 15m close when the best
+    # high is ≤ 15 min old, the close is above the close 12 h earlier and net market buying of the last 4 h < half of the 4 h before (> 0) — the DL 677 frozen cell
+    # cvd_div@30, confirmed on 2021–24 unseen (+0.53, p 0.05). Live-rule cohort (R ≥ 1, CHURN skip): 2025–26 109 +10.40 → +11.65 (w/o best 3 +4.67 → +6.40, DCR
+    # +0.84 → +1.12 %/day, 8 fires 7 helped), 2021–24 48 +6.52 → +6.76 (4 fires 3 helped); RIVER +6.7 → +51.3. 0 = OFF (the 5 × ATR trail alone, DL 677).
+    # 🔒 REVERT alert (scripts/scout_encore_fade_689.py): first 5 fires Σ (booked − today's trail on the same path) < 0, or one fire cutting > 30 points → operator review.
+    encore_fade_exit_min_gain_pct: float = 30.0
     encore_invest_mult: float = 0.3                 # 📈 DL 681 operator 12-01 (declared, PAPER; 0.2 from DL 677): 0.3 × 5× (notional ≈ 36 % of the account, a −10 stop ≈ 3.7 %)
     encore_lev_mult: float = 0.25
     # 📉 2026-11-18 DISTRIBUTION_SHORT (DECISION_LOG 586 — operator-approved PAPER run, DECLARED OVERRIDE: reports/LEADS_DEEP_2026-11-18.md L1

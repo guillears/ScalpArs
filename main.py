@@ -10272,7 +10272,7 @@ async def _compute_performance(db: AsyncSession, regime: str = None, window_hour
                     f"{_g('exhaustion_sl_cap_pct', 5.0):g} %) / {_g('exhaustion_max_hold_hours', 24.0):g} h")
         if es == "ENCORE_LONG":
             return (f" · SL −{_g('encore_stop_pct', 10.0):g} net / trail {_g('encore_atr_trail_mult', 5.0):g} × ATR(1h) / "
-                    f"{('OI −%g %% after +%g %% / ' % (_g('encore_oi_exit_drop_pct', 0.0), _g('encore_oi_exit_min_gain_pct', 100.0))) if _g('encore_oi_exit_drop_pct', 0.0) > 0 else ''}{_g('encore_max_hold_hours', 120.0):g} h")
+                    f"{('OI −%g %% after +%g %% / ' % (_g('encore_oi_exit_drop_pct', 0.0), _g('encore_oi_exit_min_gain_pct', 100.0))) if _g('encore_oi_exit_drop_pct', 0.0) > 0 else ''}{('fade from +%g %% / ' % _g('encore_fade_exit_min_gain_pct', 30.0)) if _g('encore_fade_exit_min_gain_pct', 30.0) > 0 else ''}{_g('encore_max_hold_hours', 120.0):g} h")
         if es == "DISTRIBUTION_SHORT":
             return (f" · TP min({_g('distribution_tp_atr_mult', 20.0):g}×ATR, {_g('distribution_tp_cap_pct', 10.0):g} %) / SL min({_g('distribution_sl_atr_mult', 1.5):g}×ATR, "
                     f"{_g('distribution_sl_cap_pct', 6.0):g} %) / {_g('distribution_max_hold_hours', 24.0):g} h")

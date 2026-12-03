@@ -157,7 +157,8 @@ EXIT["scout_ht_encore_668.py"] = dict(dl="668", sleeves="FRENZY_WILLY_HT (+6 tou
     "frenzy_willy_ht_tp_pct": 6.0, "frenzy_willy_ht_high_target_enabled": False, "frenzy_willy_ht_late_tp_enabled": False,
     "frenzy_willy_ht_max_hold_minutes": 1440.0, "frenzy_willy_stop_pct": 4.0})
 # 🔁💰 (677) ENCORE130 = the same +6 touches with the ≥ $130M volume gate (+ 🔉 ENCORE_LOW $80–130M, DL 680 · 🔒 ENCORE_LOCK, DL 681) → the same exit pins
-EXIT["scout_ht_encore130_677.py"] = dict(dl="677", sleeves="FRENZY_WILLY_HT (+6 touches, ≥ $130M)", walks=dict(EXIT["scout_ht_encore_668.py"]["walks"], encore_stop_pct=10.0, encore_atr_trail_mult=5.0))
+EXIT["scout_ht_encore130_677.py"] = dict(dl="677", sleeves="FRENZY_WILLY_HT (+6 touches, ≥ $130M)", walks=dict(EXIT["scout_ht_encore_668.py"]["walks"], encore_stop_pct=10.0, encore_atr_trail_mult=5.0,
+                                                                                                                  encore_fade_exit_min_gain_pct=0.0))   # 🫗 (689) its walks run the trail alone
 PROXY = {"scout_bearrun_v2.py": "359", "scout_bearrun_r24.py": "369",
          "scout_g51_band1_watch.py": "463"}   # 👁 (463) refused band-① signals on the audit's +0.40 / −0.70 ruler, never the live exit
 BOOKED = {   # booked P&L — `era` = drops fills by WILLY exit era (registered on the old +1.25 exit)
@@ -166,8 +167,9 @@ BOOKED = {   # booked P&L — `era` = drops fills by WILLY exit era (registered 
     "scout_ht_dip_zone_678.py": {"frenzy_willy_ht_tp_pct": 6.0, "frenzy_willy_ht_high_target_enabled": False, "frenzy_willy_ht_late_tp_enabled": False,
                                  "frenzy_willy_ht_max_hold_minutes": 1440.0, "frenzy_willy_stop_pct": 4.0, "frenzy_willy_ht_min_dip_pct": 0.7},
     # 🔁💰 (677) ENCORE_LONG's revert alert judges booked fills → pinned to the exit the sleeve runs
+    # 🫗 (689) re-based 2026-12-03 on the buyers-fade exit: the revert alert counts fills from the DL 689 deploy; the FADE gate walks today's trail vs each fade sale
     "scout_encore_long_677.py": {"encore_stop_pct": 10.0, "encore_atr_trail_mult": 5.0, "encore_oi_exit_min_gain_pct": 100.0, "encore_oi_exit_drop_pct": 0.0,
-                                 "encore_max_hold_hours": 120.0},
+                                 "encore_max_hold_hours": 120.0, "encore_fade_exit_min_gain_pct": 30.0},
     "scout_fb_quiet_base_654.py": {"flatbase_tp_pct": 5.0, "flatbase_stop_pct": 10.0, "flatbase_max_hold_hours": 72.0,
                                    "flatbase_tp_counts_funding": True, "flatbase_stop_counts_funding": False},
     # 🪫 (578) the EXHAUSTION_SHORT revert gate reads booked fills (re-priced with the modelled slippage) → pinned to the exit the sleeve runs

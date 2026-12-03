@@ -418,7 +418,7 @@ def test_sleeve_off_judges_nothing(monkeypatch):
 def test_positions_refresh_atr_and_arm_the_oi_exit(monkeypatch):
     o = ht(T0 - 10 * HR, entry_strategy="ENCORE_LONG", encore_atr1h=9.0, peak_pnl=120.0)
     e, _, od, _, _ = run_pass(monkeypatch, [], Net(path, oi_rows=oi(T0, 100, 90)), T0, orders=[o], th_kw=dict(encore_long_enabled=False, encore_oi_exit_drop_pct=8.0))   # upkeep runs with the sleeve off
-    assert od[0].encore_atr1h == pytest.approx(2.0) and e.encore_rt(od[0].id) == (pytest.approx(2.0), True)
+    assert od[0].encore_atr1h == pytest.approx(2.0) and e.encore_rt(od[0].id) == (pytest.approx(2.0), 'ENCORE_OI')   # 🫗 (689) the flag names its exit
     e, _, od, _, _ = run_pass(pytest.MonkeyPatch(), [], Net(path, oi_rows=oi(T0, 100, 90)), T0, orders=[dict(o, peak_pnl=40.0)])
     assert e.encore_rt(od[0].id)[1] is False                                                    # not armed below +100 %
 
@@ -575,7 +575,8 @@ def test_scout_reads_booked_fills_and_shadow():
     import observe_registry as OR
     f = pd.DataFrame([dict(opened_at="x", pair="A", entry_enc_kind=k, pnl_percentage=v, o=pd.Timestamp(T0 + i * DAYMS, unit="ms")) for i, (k, v) in enumerate([("REAL", 50.0), ("REFUSED", -10.0)])])
     bars = lambda p, a, z: [[t, 100.0 if t < a + HR else 70.0, 100.0, 70.0, 70.0, 1.0] for t in range(a, z, MIN)]
-    t = "\n".join(S.report(frame=f, dec=pd.DataFrame(dict(enc_status=["BLOCKED"], enc_block=["ENC_CHURN"])), now_ms=T0 + 60 * DAYMS, bars_fn=bars))
+    f["o"] = f.o + pd.Timedelta(milliseconds=max(0, S.ERA_689_MS - T0))   # 🫗 (689) the alert counts fills from the DL 689 exit
+    t = "\n".join(S.report(frame=f, dec=pd.DataFrame(dict(enc_status=["BLOCKED"], enc_block=["ENC_CHURN"])), now_ms=S.ERA_689_MS + 60 * DAYMS, bars_fn=bars))
     assert "COLLECTING" in t and "HT sold at +6: 1 · 100 % wins" in t and "refused by HT's filters: 1 · 0 % wins" in t and "ENC_CHURN 1" in t and "on the 2 finished fills" in t
     assert "0/15" in "\n".join(S.report(frame=f[:0], dec=pd.DataFrame(), now_ms=T0))
     cfg = json.load(open(os.path.join(ROOT, "trading_config.json")))["thresholds"]

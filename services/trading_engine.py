@@ -11982,14 +11982,15 @@ class TradingEngine:
     ENCORE_LOOKBACK_H = 49
 
     def encore_rt(self, order_id, row=None):
-        """(ATR in price, open-interest exit flag) for an open ENCORE position — the pass's memory, else the row's own encore_atr1h (restart). Never raises."""
+        """(ATR in price, exit flag) for an open ENCORE position — the pass's memory, else the row's own encore_atr1h (restart). The flag is the reason of an exit the
+        15m pass fired (🫗 ENCORE_FADE, DL 689, before ENCORE_OI) or False. Never raises."""
         try:
             m = self.__dict__.setdefault('_encore_mem', {}).setdefault(int(order_id), {})
             if not m.get('atr'):
                 v = row.get('encore_atr1h') if isinstance(row, dict) else getattr(row, 'encore_atr1h', None)
                 if v:
                     m['atr'] = float(v)
-            return m.get('atr'), bool(m.get('oi'))
+            return m.get('atr'), (_enc_rules.R_FADE if m.get('fade') else (_enc_rules.R_OI if m.get('oi') else False))
         except Exception:
             return None, False
 
@@ -12241,9 +12242,10 @@ class TradingEngine:
         await self._encore_end(r, _enc_rules.ST_REFUSED, (None if _ref else _enc_rules.B_OPEN_REFUSED), (_ref or "refused by the open path (balance / cooldown / bracket / liquidity)"), **_v, **_cap)
 
     async def _encore_positions(self, T, th) -> None:
-        """the open ENCORE positions (sleeve on or off): ATR(1h) once per new hour · the open-interest read each 15m once armed. A failed read keeps the last ATR."""
+        """the open ENCORE positions (sleeve on or off): ATR(1h) once per new hour · 🫗 the buyers-fade read (DL 689) and the open-interest read each 15m once armed.
+        A failed read keeps the last ATR and never fires an exit."""
         async with AsyncSessionLocal() as _s:
-            rows = (await _s.execute(select(Order.id, Order.pair, Order.entry_price, Order.quantity, Order.entry_fee, Order.peak_pnl, Order.encore_atr1h, Order.encore_oi_shadow_at).where(and_(
+            rows = (await _s.execute(select(Order.id, Order.pair, Order.entry_price, Order.quantity, Order.entry_fee, Order.peak_pnl, Order.encore_atr1h, Order.encore_oi_shadow_at, Order.opened_at).where(and_(
                 Order.status == "OPEN", Order.entry_strategy == ENCORE_LONG, Order.is_paper == self.is_paper_mode)))).all()
         mem = self.__dict__.setdefault('_encore_mem', {})
         for k in [k for k in mem if k not in {int(x.id) for x in rows}]:
@@ -12256,12 +12258,40 @@ class TradingEngine:
                 m.setdefault('atr', float(o.encore_atr1h) if o.encore_atr1h else None)
                 hr = int(T) // 3_600_000
                 if m.get('hour') != hr:
-                    v = _enc_rules.atr1h(await asyncio.wait_for(binance_service.fetch_exh_klines(o.pair, '1h', 17, end_ms=int(T) - 1), 8.0), T)
-                    if v is not None:
-                        m['atr'], m['hour'] = v, hr
-                        async with AsyncSessionLocal() as _w:
-                            await locked_execute_commit(_w, update(Order).where(Order.id == o.id).values(encore_atr1h=v).execution_options(synchronize_session=False))
+                    try:   # (689 deep) its own guard: a failed hourly ATR read never skips the fade / open-interest reads below
+                        v = _enc_rules.atr1h(await asyncio.wait_for(binance_service.fetch_exh_klines(o.pair, '1h', 17, end_ms=int(T) - 1), 8.0), T)
+                        if v is not None:
+                            m['atr'], m['hour'] = v, hr
+                            async with AsyncSessionLocal() as _w:
+                                await locked_execute_commit(_w, update(Order).where(Order.id == o.id).values(encore_atr1h=v).execution_options(synchronize_session=False))
+                    except Exception as _ae:
+                        logger.info(f"[ENCORE_LONG] {o.pair} #{o.id}: ATR(1h) read failed ({str(_ae)[:100]}) — the last ATR stays")
+                if encore_params(th)['fade_gain'] <= 0:
+                    m.pop('fade', None)   # (689 deep) switched off → a pending fade sale is dropped
                 tk = getattr(config.trading_config, 'taker_fee', config.trading_config.trading_fee)
+                try:   # 🫗 (689 caveman) its own guard: a failed 1m read never skips the open-interest read below
+                    if int(T) % 900_000 == 0 and not m.get('fade') and _enc_rules.fade_armed(o.entry_price, o.quantity, o.entry_fee, o.peak_pnl, tk, th):   # 🫗 (DL 689)
+                        _t0 = calendar.timegm(o.opened_at.timetuple()) * 1000 + int(o.opened_at.microsecond / 1000) if o.opened_at else None
+                        if _t0:
+                            _need = max(_enc_rules.FADE_BARS, (int(T) - (_t0 - _t0 % 60_000)) // 60_000 + 1)
+                            _k, _end = [], int(T) - 1
+                            while len(_k) < _need:
+                                _c = await asyncio.wait_for(binance_service.fetch_exh_klines(o.pair, '1m', min(1000, _need - len(_k)), end_ms=_end), 8.0)
+                                if not _c:
+                                    break
+                                _k = list(_c) + _k
+                                _end = int(_c[0][0]) - 1
+                                if len(_c) < min(1000, _need):
+                                    break
+                            _fire, _fd = _enc_rules.buyers_fade(_k, int(T), o.entry_price, _t0, th)
+                            if _fire:
+                                m['fade'] = True
+                                logger.warning(f"[ENCORE_LONG] {o.pair} #{o.id}: 🫗 buyers fade — best +{_fd['gain']:.1f} % (new high in the last 15 min), net market buying "
+                                               f"last 4 h ${_fd['net4h'] / 1e6:+.2f}M < half of the 4 h before (${_fd['prev4h'] / 1e6:+.2f}M) → market exit")
+                            elif _fd is None:
+                                logger.info(f"[ENCORE_LONG] {o.pair} #{o.id}: buyers-fade read unreadable this 15m ({len(_k)} of {_need} 1m bars) — the trail and the stop stay")
+                except Exception as _fe:
+                    logger.info(f"[ENCORE_LONG] {o.pair} #{o.id}: buyers-fade read failed ({str(_fe)[:100]}) — the trail and the stop stay")
                 if int(T) % 900_000 == 0 and not m.get('oi') and _enc_rules.oi_armed(o.entry_price, o.quantity, o.entry_fee, o.peak_pnl, tk, th):
                     d = _enc_rules.oi_drop_pct(await asyncio.wait_for(binance_service.fetch_exh_open_interest(o.pair, int(T), 60), 8.0), int(T))
                     if _enc_rules.oi_exit(d, th):

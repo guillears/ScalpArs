@@ -182,7 +182,10 @@ def test_not_evaluable_before_the_commit(monkeypatch):
 
 def test_registered_and_hooked():
     cfg = json.load(open(os.path.join(ROOT, "trading_config.json")))["thresholds"]
-    assert all(cfg[k] == v for k, v in OR.EXIT["scout_ht_encore130_677.py"]["walks"].items())
+    w = OR.EXIT["scout_ht_encore130_677.py"]["walks"]
+    assert all(cfg[k] == v for k, v in w.items() if k != "encore_fade_exit_min_gain_pct")
+    # 🫗 (DL 689) the walks run the trail alone → declared ⚠ STALE against the live fade exit until the operator re-bases or retires the line
+    assert w["encore_fade_exit_min_gain_pct"] == 0.0 and cfg["encore_fade_exit_min_gain_pct"] == 30.0
     assert "scout_ht_encore130_677" in open(os.path.join(ROOT, "scripts", "opportunity_scout.py"), encoding="utf-8").read()
     assert "SCOUT_HT_ENCORE130_677.json" in open(os.path.join(ROOT, ".gitignore"), encoding="utf-8").read()
 

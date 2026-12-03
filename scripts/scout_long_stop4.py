@@ -226,12 +226,13 @@ def _cooling(now):
     return max(BC.read_until_ms(), NF._cooldown_until()) > now
 
 
-def fapi_klines(sym, interval, start, limit, bud, cache_dir, now=None, fetch=True):
+def fapi_klines(sym, interval, start, limit, bud, cache_dir, now=None, fetch=True, full=False):
     """public fapi klines → rows [open, o, h, l, c, v] (CLOSED bars only) · None = budget / cooldown / 403 stop · [] = no data.
+    full=True (🫗 DL 689): + [close ms, quote volume, trades, taker-buy base, taker-buy quote] (11 columns, own cache file).
     Cached (JSON) only when all `limit` bars came back closed."""
     now = int(time.time() * 1000) if now is None else int(now)
     step = {"1m": MIN, "5m": 5 * MIN, "1h": HOUR, "1d": DAY}[interval]
-    p = os.path.join(cache_dir, "klines", f"{sym}_{interval}_{int(start)}_{int(limit)}.json")
+    p = os.path.join(cache_dir, "klines", f"{sym}_{interval}_{int(start)}_{int(limit)}{'_f11' if full else ''}.json")
     if os.path.exists(p):
         try:
             with open(p) as f:
@@ -265,7 +266,8 @@ def fapi_klines(sym, interval, start, limit, bud, cache_dir, now=None, fetch=Tru
     except Exception:
         bud.errors += 1
         return []
-    out = [[int(x[0]), float(x[1]), float(x[2]), float(x[3]), float(x[4]), float(x[5])] for x in rows if int(x[0]) + step <= now]
+    out = [[int(x[0]), float(x[1]), float(x[2]), float(x[3]), float(x[4]), float(x[5])] + ([int(x[6]), float(x[7]), int(x[8]), float(x[9]), float(x[10])] if full else [])
+           for x in rows if int(x[0]) + step <= now]
     if len(out) == int(limit):
         os.makedirs(os.path.dirname(p), exist_ok=True)
         with open(p, "w") as f:

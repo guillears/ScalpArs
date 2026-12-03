@@ -187,14 +187,14 @@ def line_text(rows):
             + (f" · random-minute control {np.mean(c):+.2f}" if c else ""))
 
 
-def _bars(pair, t0, t1, now_ms, bud):
-    """closed 1m bars [t0, t1) (pages of 900, cached when full). None = a budget / error stop."""
+def _bars(pair, t0, t1, now_ms, bud, full=False):
+    """closed 1m bars [t0, t1) (pages of 900, cached when full). full=True keeps the 11 kline columns (🫗 DL 689: quote / taker-buy volume). None = a budget / error stop."""
     start, out, e0 = int(t0) // MIN1 * MIN1, [], getattr(bud, "errors", 0)
     while start < min(int(t1), now_ms):
-        pg = LS.fapi_klines(pair, "1m", start, PAGE, bud, CACHE, now_ms, fetch=True)
+        pg = LS.fapi_klines(pair, "1m", start, PAGE, bud, CACHE, now_ms, fetch=True, full=full)
         if pg is None or getattr(bud, "errors", 0) > e0:
             return None
-        out += [q[:6] for q in pg]
+        out += [q[:11] if full else q[:6] for q in pg]
         if len(pg) < PAGE:
             break
         start = int(pg[-1][0]) + MIN1

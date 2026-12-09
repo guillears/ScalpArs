@@ -82,7 +82,7 @@ def test_balance_endpoint_carries_the_sizing_base():
 def test_switchless_cell_rows_follow_their_parent_sleeve():
     """↳ cell rows with no switch of their own (FLIP's NEGDI / Trend-gap, FRENZY_LONG's strong-bar lev) grey + hide with
     their parent row — FLIP OFF left its two cells showing under "Hide inactive sleeves" (operator, 2026-12-09)."""
-    assert "const SS_PARENT = { negdi: 'flip', tg: 'flip', fz_strong: 'fz', fzlr: 'fzl' }, ssOff = {};" in HTML
+    assert "const SS_PARENT = { negdi: 'flip', tg: 'flip', fz_strong: 'fz', fzlr: 'fzl' }, ssOff = {}, ssAct = [];" in HTML
     assert "|| !!ssOff[SS_PARENT[k]];" in HTML and "ssOff[k] = rowOff;" in HTML
     assert "const sticky = _ssStickyRows.has(k) || _ssStickyRows.has(SS_PARENT[k]);" in HTML   # caveman: a child keeps its parent's stickiness
     rows = re.findall(r'data-ss="([a-z_0-9]+)"', HTML)
@@ -100,3 +100,15 @@ def test_every_switchless_cell_row_has_a_parent_rule():
         if "↳" not in row[:200] or 'type="checkbox"' in row or "ss-ro-sw" in row or "ss-proxy" in row:
             continue
         assert key in covered, f"↳ row {key} has no switch and no parent rule"
+
+
+def test_total_line_prices_the_active_sleeves_not_momentum():
+    """(703) TOTAL = every slot opened by the ACTIVE row whose stop costs the most, all stopped at once — the old line priced the
+    momentum base size (0.7 %) while momentum entries were OFF and today's sleeves cost ≈ 3.7 % a stop (operator, 2026-12-09)."""
+    assert "if (!rowOff && r.inv > 0) ssAct.push({" in HTML                                                   # only rows that can trade
+    assert "worst case of the active sleeves" in HTML and "TOTAL — no active sleeve: nothing can open." in HTML
+    assert "const maxSlots = redeploy ? Math.max(B.maxPos, hardMax) : B.maxPos;" in HTML        # deep review: the engine's count gate (redeploy → hard limit)
+    eng = open(os.path.join(ROOT, "services", "trading_engine.py"), encoding="utf-8").read()
+    assert "_eff_max_pos = max(_eff_max_pos, getattr(_inv_cfg, 'max_open_positions_hard', _eff_max_pos))" in eng
+    assert "Math.max(0, budget - notional)" in HTML and "margin - 0.01 >= minInv" in HTML       # gross cap + partial last position
+    assert "all ${B.maxPos} slots filled at the base momentum size" not in HTML

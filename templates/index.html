@@ -22628,7 +22628,7 @@
             };
             const modeOf = (dir) => momOn(dir) ? '<span class="text-emerald-400">on</span>' : '<span class="text-gray-500">off</span>';
             const MOM_L = ['mom_long', 'unm', 'quiet', 'demux', 'calm3d', 'crossob', 'adxs'], MOM_S = ['mom_short', 'c1', 'c1demux'];   // pcells lists both directions → greyed only when both are off (below)
-            const SS_PARENT = { negdi: 'flip', tg: 'flip', fz_strong: 'fz', fzlr: 'fzl' }, ssOff = {};   // ↳ cell rows with no switch of their own follow their parent sleeve row (rendered above them); LITE_RETRY cannot fire without LITE (engine)
+            const SS_PARENT = { negdi: 'flip', tg: 'flip', fz_strong: 'fz', fzlr: 'fzl' }, ssOff = {}, ssAct = [];   // ssAct (703): every ACTIVE priced row → the TOTAL line · ↳ cell rows with no switch of their own follow their parent sleeve row (rendered above them); LITE_RETRY cannot fire without LITE (engine)
             body.querySelectorAll('tr[data-ss]').forEach(tr => {
                 const k = tr.dataset.ss, sp = S[k]; if (!sp) return;
                 const set = (cls, html, title) => { const td = tr.querySelector('.' + cls); if (td) { td.innerHTML = html; if (title !== undefined) td.title = title; } };
@@ -22658,6 +22658,7 @@
                     set('ss-note', r.skip ? `no trade: ${r.skip}` : (sp.note || '')); return;
                 }
                 const cost = r.notional * Math.abs(sp.stop) / 100, pct = B.eq > 0 ? cost / B.eq * 100 : 0;
+                if (!rowOff && r.inv > 0) ssAct.push({ name: (tr.querySelector('td')?.textContent || k).replace(/^\s*↳\s*/, '').replace(/\s*\(.*$/, '').trim(), inv: r.inv, notional: r.notional, stop: Math.abs(sp.stop) });
                 set('ss-margin', _ssUsd(r.inv), `cell ${_ssMult(sp.inv)} invest · ${_ssMult(sp.lev)} lev (${sp.target})`);
                 set('ss-lev', `${r.lev}×${r.schedCapped ? '<span class="text-gray-600">*</span>' : ''}`, r.schedCapped ? 'capped by the balance → leverage schedule' : '');
                 set('ss-notional', _ssUsd(r.notional) + (r.capped ? `<span class="text-gray-600"> (${r.capped})</span>` : ''));
@@ -22678,23 +22679,42 @@
                 if (hn) hn.textContent = hideOff && nHidden > 0 ? `· ${nHidden} hidden — show` : '';
             }
             const tot = document.getElementById('ss-totals'); if (!tot) return;
-            const base = _ssSize(B, S.mom_long.inv, S.mom_long.lev, S.mom_long.target, S.mom_long.baseLev, S.mom_long.baseInv);
-            if (base.skip || !(B.eq > 0)) { tot.firstElementChild.textContent = ''; return; }
-            const want = Math.min(base.notional * B.maxPos, B.tradeable * base.lev), budget = B.gross > 0 ? B.eq * B.gross : Infinity, total = Math.min(want, budget);
-            const allCost = total * Math.abs(S.mom_long.stop) / 100, allPct = allCost / B.eq * 100;
-            tot.firstElementChild.innerHTML = `TOTAL — all ${B.maxPos} slots filled at the base momentum size: margin ${_ssUsd(Math.min(base.inv * B.maxPos, B.tradeable))} · notional ${_ssUsd(total)}`
-                + (want > budget ? ` <span class="text-amber-400">(gross cap binds: wanted ${_ssUsd(want)})</span>` : '')
-                + ` · gross leverage ${(total / B.eq).toFixed(1)}× of equity` + (B.gross > 0 ? ` (max ${B.gross}×)` : ' (no gross cap)')
-                + ` · all stopped at once (${S.mom_long.stop.toFixed(2)}%): <span class="${_ssCostCls(allPct)}">${_ssUsd(allCost)} · ${allPct.toFixed(1)}% of the account</span>`;
-            const um = _ssSize(B, S.unm.inv, S.unm.lev, S.unm.target, S.unm.baseLev, S.unm.baseInv);   // caveman review: real momentum LONGs take the UNMATCHED cell
-            if (!um.skip && Math.abs(um.notional - base.notional) > 0.5) {
-                const uTot = Math.min(um.notional * B.maxPos, B.tradeable * um.lev, budget),   // margin cannot exceed the tradeable balance
-                      uCost = uTot * Math.abs(S.unm.stop) / 100, uPct = uCost / B.eq * 100;
-                tot.firstElementChild.innerHTML += `<br>At the UNMATCHED long cell (${_ssMult(S.unm.inv)} / ${_ssMult(S.unm.lev)}): notional ${_ssUsd(uTot)}`
-                    + (Math.min(um.notional * B.maxPos, B.tradeable * um.lev) > budget ? ' <span class="text-amber-400">(gross cap binds)</span>' : '')
-                    + ` · ${(uTot / B.eq).toFixed(1)}× of equity · all stopped: <span class="${_ssCostCls(uPct)}">${_ssUsd(uCost)} · ${uPct.toFixed(1)}%</span>`
-                    + (um.inv * B.maxPos > B.tradeable + 0.01 ? ' <span class="text-gray-600">(the 2× slots use up the tradeable balance before all slots fill)</span>' : '');
-            }
+            // 🧮 (DECISION_LOG 703) TOTAL = the worst case of the sleeves that can trade NOW, all stopped at once. Slots = the engine's count
+            // limit: max_open_positions, raised to max_open_positions_hard while redeploy_leftover is on (trading_engine count gate); no per-sleeve
+            // slot limit (only the shared book binds, DL 542). Each candidate sleeve fills as many slots as the tradeable margin funds, the
+            // leftover slots / margin go to the sleeve whose stop costs most per position that still fits (a partial last position ≥ min size,
+            // like the engine's min(investment, tradeable)), the notional is clamped by the gross cap; the costliest fill wins.
+            // Was the momentum base size at 4 slots — wrong while momentum entries are off and redeploy is on (operator, 2026-12-09).
+            if (!(B.eq > 0)) { tot.firstElementChild.textContent = ''; return; }
+            if (!ssAct.length) { tot.firstElementChild.textContent = 'TOTAL — no active sleeve: nothing can open.'; return; }
+            const budget = B.gross > 0 ? B.eq * B.gross : Infinity;
+            const redeploy = !!document.getElementById('config-redeploy-leftover-enabled')?.checked;
+            const hardMax = parseInt(document.getElementById('config-max-open-positions-hard')?.value) || 10;
+            const maxSlots = redeploy ? Math.max(B.maxPos, hardMax) : B.maxPos;
+            const minInv = Math.max(0, Number(B.minInv) || 0);
+            const fill = (first) => {   // first sleeve as many times as fits, then the costliest that fits
+                let slots = maxSlots, margin = B.tradeable + 0.01, notional = 0, cost = 0; const used = {};
+                const take = (a, inv) => { const nt = Math.min(a.notional * inv / a.inv, Math.max(0, budget - notional)); if (nt <= 0) return false;
+                    slots--; margin -= inv; notional += nt; cost += nt * a.stop / 100; used[a.name] = (used[a.name] || 0) + 1; return true; };
+                while (slots > 0 && margin >= first.inv && take(first, first.inv)) {}
+                while (slots > 0 && notional < budget) {
+                    const fit = ssAct.filter(a => a.inv <= margin).sort((x, y) => y.notional * y.stop - x.notional * x.stop)[0];
+                    if (fit) { if (!take(fit, fit.inv)) break; continue; }
+                    const part = ssAct.slice().sort((x, y) => y.notional / y.inv * y.stop - x.notional / x.inv * x.stop)[0];   // partial: most cost per $ of margin
+                    if (margin - 0.01 >= minInv && minInv > 0) take(part, margin - 0.01);
+                    break;
+                }
+                return { cost, notional, margin: B.tradeable + 0.01 - margin, n: maxSlots - slots, used, capped: notional >= budget - 0.5 };
+            };
+            const w = ssAct.map(fill).reduce((a, b) => (b.cost > a.cost ? b : a)), wPct = w.cost / B.eq * 100;
+            const mix = Object.entries(w.used).map(([n, c]) => `${c} × ${n}`).join(' + ');
+            tot.firstElementChild.innerHTML = `TOTAL — worst case of the active sleeves: ${w.n} of ${maxSlots} slots`
+                + ` <span class="text-gray-500">(${redeploy ? `redeploy on → hard limit ${hardMax}` : `max open positions ${B.maxPos}`})</span>: ${mix}`
+                + ` · margin ${_ssUsd(Math.min(w.margin, B.tradeable))} · notional ${_ssUsd(w.notional)}`
+                + (w.capped ? ' <span class="text-amber-400">(gross cap binds)</span>' : '')
+                + ` · gross leverage ${(w.notional / B.eq).toFixed(1)}× of equity` + (B.gross > 0 ? ` (max ${B.gross}×)` : ' (no gross cap)')
+                + ` · all stopped at once: <span class="${_ssCostCls(wPct)}">${_ssUsd(w.cost)} · ${wPct.toFixed(1)}% of the account</span>`
+                + '<br><span class="text-gray-500">Stop costs before fees, slippage and funding. A ceiling, not a forecast: it needs that many signals open together — but stops from one market move do land together.</span>';
         }
         document.addEventListener('input', () => { try { renderSleeveSizing(); } catch (e) {} });
         document.addEventListener('change', () => { try { renderSleeveSizing(); } catch (e) {} });

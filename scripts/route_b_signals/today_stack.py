@@ -102,6 +102,8 @@ ENTRY_SNAPSHOT = {
     'exhaustion_rsi_level': 70.0,
     'exhaustion_rsi_period': 14,
     'exhaustion_bear80_block_enabled': True,
+    'exhaustion_crowded_shorts_block_enabled': True,   # 🫂 (DL 694, 12-09) ARMED after DESIGN closed — no RECHECK: HOLDOUT EXH rows before the deploy were judged without it (PREREG Addendum 22)
+    'exhaustion_crowded_shorts_btc_funding_max': 0.0,
     'exhaustion_bear_pct_max': 80.0,
     'exhaustion_early_spike_block_enabled': True,
     'exhaustion_min_hours_after_spike': 0.5,

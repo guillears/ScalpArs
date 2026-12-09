@@ -76,6 +76,17 @@ def _market_crash_guard_off(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _btc_funding_not_crowded(monkeypatch):
+    """🫂 (DECISION_LOG 694) EXH_CROWDED_SHORTS reads BTC's settled funding from Binance: every test sees +0.0001 (not crowded, no network);
+    tests/test_exh_crowded_694.py stubs its own values and drives the real reader (_btc_settled_funding_read)."""
+    import services.trading_engine as _te
+
+    async def _fs(self):
+        return 0.0001
+    monkeypatch.setattr(_te.TradingEngine, "_btc_settled_funding", _fs)
+
+
+@pytest.fixture(autouse=True)
 def _no_burst_network(monkeypatch):
     """💥 (DECISION_LOG 619) the WILLY_HT_BURST_REJECTION 1m read never reaches Binance in tests (an unread read = fail-open, as live);
     tests/test_willy_ht_burst_rejection_619.py stubs it with bars where it needs them."""

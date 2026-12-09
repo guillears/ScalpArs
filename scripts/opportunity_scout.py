@@ -1661,6 +1661,14 @@ def run():
     except Exception as _srg_e:
         log(f"EXH_BEAR80 / EARLY_SPIKE gate failed: {_srg_e}")
         _rg_sec += ["## 🌡⏱ EXH_BEAR80 + EXH_EARLY_SPIKE (DL 650)", "", f"Unavailable this run ({str(_srg_e)[:120]}).", ""]
+    try:                                               # 🫂 Dec-09 EXH_CROWDED_SHORTS revert alert (DECISION_LOG 694; blocked signals priced per window)
+        if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import scout_exh_crowded_694 as _sxc
+        _rg_sec += _sxc.run(now_ms)
+    except Exception as _sxc_e:
+        log(f"EXH_CROWDED_SHORTS alert failed: {_sxc_e}")
+        _rg_sec += ["## 🫂 EXH_CROWDED_SHORTS (DL 694)", "", f"Unavailable this run ({str(_sxc_e)[:120]}).", ""]
     try:                                               # 🚫🔭 Nov-23 EXH_NO_SPOT forward watch (DECISION_LOG 630; refused no-spot setups priced, observe)
         if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

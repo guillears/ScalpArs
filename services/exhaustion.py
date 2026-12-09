@@ -59,14 +59,16 @@ DEFAULTS = dict(rsi_period=14, rsi_level=70.0, vol_decay_min=0.6366, ssc_max=-0.
                 max_hold_h=24.0, max_h=72.0, min_vol=20e6, invest=0.5, lev=0.25,
                 oivol_ssc_min=-0.0366, oivol_min=0.128,   # 🧯 (DECISION_LOG 582) EXH_SSC_OIVOL block cuts
                 wide_vol_mult=15.0, wide_min_vol=5e6,     # 🌐 (DECISION_LOG 585) the WIDE universe
-                bear_max=80.0, min_h_spike=0.5)           # 🌡⏱ (DECISION_LOG 650) EXH_BEAR80 / EXH_EARLY_SPIKE cuts
+                bear_max=80.0, min_h_spike=0.5,           # 🌡⏱ (DECISION_LOG 650) EXH_BEAR80 / EXH_EARLY_SPIKE cuts
+                crowded_max=0.0)                          # 🫂 (DECISION_LOG 694) EXH_CROWDED_SHORTS: block while BTC's last SETTLED funding < this (decimal)
 FIELDS = dict(rsi_period='exhaustion_rsi_period', rsi_level='exhaustion_rsi_level', vol_decay_min='exhaustion_vol_decay_min',
               ssc_max='exhaustion_spot_share_chg_max', tp_atr='exhaustion_tp_atr_mult', tp_cap='exhaustion_tp_cap_pct',
               sl_atr='exhaustion_sl_atr_mult', sl_cap='exhaustion_sl_cap_pct', max_hold_h='exhaustion_max_hold_hours',
               max_h='exhaustion_max_hours_after_spike', min_vol='exhaustion_min_vol_usd', invest='exhaustion_invest_mult',
               lev='exhaustion_lev_mult', oivol_ssc_min='exhaustion_ssc_oivol_ssc_min', oivol_min='exhaustion_ssc_oivol_oivol_min',
               wide_vol_mult='exhaustion_wide_spike_vol_mult', wide_min_vol='exhaustion_wide_min_vol_usd',
-              bear_max='exhaustion_bear_pct_max', min_h_spike='exhaustion_min_hours_after_spike')
+              bear_max='exhaustion_bear_pct_max', min_h_spike='exhaustion_min_hours_after_spike',
+              crowded_max='exhaustion_crowded_shorts_btc_funding_max')
 MAX_H_CAP = 100.0                          # the 1,500-bar window must hold the spike bar, 25 h of volume and the RSI warm-up
 _RANGES = dict(rsi_period=("a whole number ≥ 2 and ≤ 50", lambda x: 2 <= x <= 50 and x == int(x)),
                rsi_level=("a number > 50 and < 100", lambda x: 50 < x < 100),
@@ -83,7 +85,8 @@ _RANGES = dict(rsi_period=("a whole number ≥ 2 and ≤ 50", lambda x: 2 <= x <
                wide_vol_mult=("a number > 0 and ≤ 100 (× the normal hour)", lambda x: 0 < x <= 100.0),
                wide_min_vol=("a number ≥ 0 (USD)", lambda x: x >= 0),
                bear_max=("a number ≥ 50 and ≤ 100 (market bearish %)", lambda x: 50 <= x <= 100),
-               min_h_spike=("a number ≥ 0 and ≤ 24 (hours after the spike)", lambda x: 0 <= x <= 24))
+               min_h_spike=("a number ≥ 0 and ≤ 24 (hours after the spike)", lambda x: 0 <= x <= 24),
+               crowded_max=("a number ≥ −0.001 and ≤ 0.001 (BTC funding per settlement, a decimal — 0 = block below zero)", lambda x: -0.001 <= x <= 0.001))
 
 # the journal's status (models.ExhaustionSignal) — one row per evaluated signal
 ST_OPENED, ST_BLOCKED, ST_REFUSED = "OPENED", "BLOCKED", "REFUSED"
@@ -93,6 +96,7 @@ B_NO_DATA, B_NO_SPOT, B_VOL24, B_VOL_DECAY, B_SPOT_SHARE, B_NO_SIGNAL = ("EXH_NO
 B_PAIR_HELD, B_OPEN_REFUSED, B_FAILED, B_LATE = "EXH_PAIR_HELD", "EXH_OPEN_REFUSED", "EXH_FAILED", "EXH_LATE"
 B_SSC_OIVOL, B_SSC_OIVOL_UNREAD = "EXH_SSC_OIVOL", "EXH_SSC_OIVOL_UNREAD"   # 🧯 (DECISION_LOG 582) the block · the fail-open counter
 B_BEAR80, B_BEAR80_UNREAD, B_EARLY_SPIKE = "EXH_BEAR80", "EXH_BEAR80_UNREAD", "EXH_EARLY_SPIKE"   # 🌡⏱ (DECISION_LOG 650)
+B_CROWDED, B_CROWDED_UNREAD = "EXH_CROWDED_SHORTS", "EXH_CROWDED_SHORTS_UNREAD"   # 🫂 (DECISION_LOG 694) the block · the fail-open counter
 C_SPOT_MAPPED = "EXH_SPOT_MAPPED"   # 🔤 (DECISION_LOG 589) engine counter (NOT a filter block): a perp read against its prefix-stripped spot symbol
 B_SPOT_MISMATCH = "EXH_SPOT_MISMATCH"   # 🔤 (589 re-review 5) a mapped spot coin that does not price like the perp (or an unreadable close) → blocked
 B_SPOT_MISMATCH_TXT = "mapped spot price mismatch"
@@ -129,7 +133,7 @@ def exhaustion_config_errors(th, base_leverage=20.0) -> list:
     errs = []
     for k in ('exhaustion_short_enabled', 'resting_tp_exhaustion_enabled', 'momentum_long_entries_enabled', 'momentum_short_entries_enabled',
               'exhaustion_ssc_oivol_block_enabled', 'exhaustion_wide_enabled', 'exhaustion_bear80_block_enabled',
-              'exhaustion_early_spike_block_enabled'):
+              'exhaustion_early_spike_block_enabled', 'exhaustion_crowded_shorts_block_enabled'):
         if not isinstance(getattr(th, k, True), bool):
             errs.append(f"{k} must be true or false")
     vals = {}
@@ -549,6 +553,32 @@ def bear80_enabled(th) -> bool:
 def early_spike_enabled(th) -> bool:
     """the EXH_EARLY_SPIKE switch (exhaustion_early_spike_block_enabled); anything but True = off."""
     return getattr(th, 'exhaustion_early_spike_block_enabled', False) is True
+
+
+def crowded_enabled(th) -> bool:
+    """the EXH_CROWDED_SHORTS switch (exhaustion_crowded_shorts_block_enabled); anything but True = off."""
+    return getattr(th, 'exhaustion_crowded_shorts_block_enabled', False) is True
+
+
+# 🫂 (DECISION_LOG 694, operator 2026-12-09 at the B28 review, DECLARED OVERRIDE, PAPER) EXH_CROWDED_SHORTS — market-wide: while BTC's last SETTLED
+# funding rate is below crowded_max (0: negative = the whole market crowded short), no EXHAUSTION_SHORT entry, every universe. Theory: crowded shorts
+# everywhere are squeezed as the market recovers, so a single exhausted coin is lifted with the market instead of fading. Backtest 2024–26 (today's
+# exit): zone 426 · 46 % · +0.03 vs 1,876 · +1.01, day-clustered 90 % CI −1.50 … −0.48, worse in 5 / 5 half-years; blocking it DCR +1.119 → +1.142 %/day,
+# max DD −55.3 → −39.7 %. B28 (in-sample) 5 · 0 W · −4.92. Unreadable → FAIL-OPEN (counted EXH_CROWDED_SHORTS_UNREAD).
+def crowded_block(btc_funding, th) -> Tuple[Optional[str], bool, str]:
+    """(block code or None, unread, reason) for BTC's last settled funding (a decimal per settlement). Switch off → (None, False, ""). Never raises."""
+    try:
+        if not crowded_enabled(th):
+            return None, False, ""
+        f = _fin(btc_funding)
+        if f is None:
+            return None, True, "BTC settled funding unreadable — EXH_CROWDED_SHORTS skipped (fail-open)"
+        cut = exhaustion_params(th)['crowded_max']
+        if f < cut - 1e-12:
+            return B_CROWDED, False, (f"BTC funding {f * 100:+.4f} % < {cut * 100:+.4f} % — the market is crowded short (DL 694 declared override, shadow-priced)")
+        return None, False, ""
+    except Exception:
+        return None, True, "crowded-shorts judge error (fail-open)"
 
 
 def regime_block(bear_pct, T, sp, universe, th) -> Tuple[Optional[str], bool, Optional[str]]:

@@ -881,6 +881,8 @@
     "exhaustion_bear_pct_max": 80.0,
     "exhaustion_early_spike_block_enabled": true,
     "exhaustion_min_hours_after_spike": 0.5,
+    "exhaustion_crowded_shorts_block_enabled": true,
+    "exhaustion_crowded_shorts_btc_funding_max": 0.0,
     "exhaustion_wide_enabled": true,
     "exhaustion_wide_spike_vol_mult": 15.0,
     "exhaustion_wide_min_vol_usd": 5000000.0,

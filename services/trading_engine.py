@@ -11617,6 +11617,19 @@ class TradingEngine:
             await self._exh_journal(pair, T, _exh_rules.ST_BLOCKED, _rg_code, _rg_why, sp, f=f, sig=sig, tp=tp, sl=sl, oi_usd=_oi_usd,
                                     oi_vol=_oi_vol, model_slip=_exh_rules.model_slip_pct(_sh_not, f.get('q5')), shadow_notional=_sh_not)
             return
+        # 🫂 (DECISION_LOG 694, DECLARED OVERRIDE) EXH_CROWDED_SHORTS — market-wide, every universe, after every other RULE gate: BTC's last SETTLED
+        # funding < the cut (0) → the whole market is crowded short → BLOCKED, journaled with the shadow fields the revert scout prices
+        # (scripts/scout_exh_crowded_694.py). Unreadable → FAIL-OPEN (counted EXH_CROWDED_SHORTS_UNREAD).
+        _btc_fs = await self._btc_settled_funding() if _exh_rules.crowded_enabled(th) else None
+        _cr_code, _cr_unread, _cr_why = _exh_rules.crowded_block(_btc_fs, th)
+        if _cr_unread:
+            self._exh_count(_exh_rules.B_CROWDED_UNREAD, pair)
+        if _cr_code:
+            self._exh_count(_cr_code, pair)
+            _sh_not = await self._exh_shadow_notional(db)
+            await self._exh_journal(pair, T, _exh_rules.ST_BLOCKED, _cr_code, _cr_why, sp, f=f, sig=sig, tp=tp, sl=sl, oi_usd=_oi_usd,
+                                    oi_vol=_oi_vol, model_slip=_exh_rules.model_slip_pct(_sh_not, f.get('q5')), shadow_notional=_sh_not)
+            return
         _sym = (info or {}).get('symbol') or pair.replace('USDT', '/USDT:USDT')
         try:
             _fr = await asyncio.wait_for(binance_service.fetch_funding_rate(_sym, max_age_s=300), 4.0)   # public premiumIndex (observe stamp)
@@ -11644,7 +11657,8 @@ class TradingEngine:
             entry_exh_decision_price=float(f['close']), entry_exh_q5_usd=f.get('q5'),
             entry_exh_oi_usd=_oi_usd, entry_exh_oi_vol=(round(_oi_vol, 6) if _oi_vol is not None else None),   # 🧯 (582) filter on or off
             entry_exh_universe=universe, entry_exh_spot_symbol=_spot_sym,   # 🌐 (585) · 🔤 (589)
-            entry_exh_ret_1h_pct=(round(f['ret_1h'], 4) if f.get('ret_1h') is not None else None))   # 📉 (596) the hour before the signal (EXH_AFTER_DROP, observe)
+            entry_exh_ret_1h_pct=(round(f['ret_1h'], 4) if f.get('ret_1h') is not None else None),   # 📉 (596) the hour before the signal (EXH_AFTER_DROP, observe)
+            entry_exh_btc_funding=_btc_fs)   # 🫂 (694) BTC's last settled funding at the decision (None when the switch is off / unread)
         if order:
             await self._exh_journal(pair, T, _exh_rules.ST_OPENED, None, f"opened #{order.id} — {why}", sp, f=f, sig=sig, tp=tp, sl=sl,
                                     order_id=order.id, funding=_fr, oi_usd=_oi_usd, oi_vol=_oi_vol, cap=self._depth_cap_for(pair))
@@ -12325,6 +12339,32 @@ class TradingEngine:
                             logger.info(f"[ENCORE_LONG] {o.pair} #{o.id}: 👁 open-interest shadow — {d:+.1f} % in 4 h, it would have sold at {_spn:+.1f} % net")
             except Exception as e:
                 logger.warning(f"[ENCORE_LONG] {o.pair} #{o.id}: position upkeep failed ({str(e)[:120]}) — the last ATR and the stop stay")
+
+    async def _btc_settled_funding(self) -> Optional[float]:
+        """🫂 (DECISION_LOG 694) the EXH_CROWDED_SHORTS input — the cached reader below (the test suite stubs this one; the reader keeps its own tests)."""
+        return await self._btc_settled_funding_read()
+
+    async def _btc_settled_funding_read(self) -> Optional[float]:
+        """🫂 (DECISION_LOG 694) BTCUSDT's last SETTLED funding rate (decimal per settlement) from the public funding history — cached 10 min (settlements
+        are 8 h apart), ≤ 4 s per read; a failed read returns the cached value while ≤ 9 h old, else None (the caller fails OPEN). Never raises."""
+        try:
+            now_ms = int(_leash_time.time() * 1000)
+            hit = getattr(self, '_btc_fs_cache', None)
+            if hit and now_ms - hit[0] <= 600_000:
+                return hit[1]
+            rows = await asyncio.wait_for(binance_service.fetch_funding_history('BTCUSDT', now_ms - 3 * 86_400_000, now_ms), 4.0)
+            rows = [r for r in (rows or []) if int(r[0]) <= now_ms]
+            if rows:
+                v = float(rows[-1][1])
+                if math.isfinite(v):
+                    self._btc_fs_cache = (now_ms, v, int(rows[-1][0]))
+                    return v
+            raise RuntimeError("no settled row")
+        except Exception:
+            hit = getattr(self, '_btc_fs_cache', None)
+            if hit and int(_leash_time.time() * 1000) - hit[2] <= 9 * 3_600_000:
+                return hit[1]
+            return None
 
     async def _market_crash_refresh(self) -> Tuple[Optional[bool], Dict, str]:
         """🌋 (DECISION_LOG 693) the market crash state for the long sleeves (services/market_crash.py) — read once per CLOSED hour (cached; a
@@ -15714,6 +15754,7 @@ class TradingEngine:
         entry_exh_universe: Optional[str] = None,    # 🌐 (585) the episode's universe: FRENZY · WIDE
         entry_exh_spot_symbol: Optional[str] = None,   # 🔤 (589) the spot symbol the spot share was read on (1000PEPEUSDT → PEPEUSDT)
         entry_exh_ret_1h_pct: Optional[float] = None,   # 📉 (596) the signal close vs the close 1 h earlier, % (EXH_AFTER_DROP watch line, observe)
+        entry_exh_btc_funding: Optional[float] = None,   # 🫂 (694) BTC's last settled funding (decimal) at the EXH decision (EXH_CROWDED_SHORTS)
         # 📉 2026-11-18 DISTRIBUTION_SHORT (DECISION_LOG 586): a SHORT from _distribution_judge (a red VSW 15m candle on a tracked FRENZY coin while
         # the top-trader position ratio fell ≥ 0.01097 over 4 h). Tagged DISTRIBUTION_SHORT; rides the SURGE open path exactly like EXHAUSTION
         # (alt entry filters / pattern cells bypassed, the book read + entry depth guard / capacity sizing, the funding guard, direct taker, NO
@@ -18308,7 +18349,8 @@ class TradingEngine:
                 entry_exh_oi_usd=entry_exh_oi_usd, entry_exh_oi_vol=entry_exh_oi_vol,   # 🧯 (582)
                 entry_exh_universe=(entry_exh_universe if entry_exh_universe in (_exh_rules.UNIV_FRENZY, _exh_rules.UNIV_WIDE) else _exh_rules.UNIV_FRENZY),
                 entry_exh_spot_symbol=((str(entry_exh_spot_symbol)[:30] or None) if entry_exh_spot_symbol else None),   # 🌐 (585) · 🔤 (589)
-                entry_exh_ret_1h_pct=entry_exh_ret_1h_pct)),   # 📉 (596) EXH_AFTER_DROP's input (observe)
+                entry_exh_ret_1h_pct=entry_exh_ret_1h_pct,   # 📉 (596) EXH_AFTER_DROP's input (observe)
+                entry_exh_btc_funding=entry_exh_btc_funding)),   # 🫂 (694) BTC's last settled funding at the decision
             entry_frenzy_stop_atr=(entry_frenzy_stop_atr if _frenzy else None),
             entry_frenzy_bar_ret_pct=(entry_frenzy_bar_ret_pct if _frenzy else None),
             entry_frenzy_di_spread=(entry_frenzy_di_spread if _frenzy else None),

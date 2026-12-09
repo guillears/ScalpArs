@@ -199,7 +199,7 @@ def test_entry_decision_uses_the_stamped_values_and_every_consumer_reads_the_row
     assert i < j and 'if _frenzy and _fz_es in FRENZY_LITE_FAMILY:' in eng[i - 600:i]   # 🔁 (316) LITE + its retry (FRENZY_LITE_RETRY)
     assert "entry_btc_1h_slope=entry_btc_1h_slope," in eng[j:j + 6000]
     assert "entry_frenzy_vol_mult=(entry_frenzy_vol_mult if _frenzy else None)" in eng[j:j + 9000]
-    assert "frenzy_lite_tp_used=_lc_tp_used, lite_c_zone=_lc_zone," in eng[j:j + 12000]
+    assert "frenzy_lite_tp_used=_lc_tp_used, lite_c_zone=_lc_zone," in eng[j:j + 14000]
     assert eng.count("frenzy_lite_tp_used=_lc_tp_used") == 1
     # exits: the sleeve's candle + realtime paths pass the stored TP; the manual FRENZY exit does not
     assert eng.count("frenzy_exit_for(") == 4 and eng.count("tp_override=") == 2

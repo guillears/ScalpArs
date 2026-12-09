@@ -1795,6 +1795,15 @@ class SignalThresholds(BaseModel):
     exhaustion_bear_pct_max: float = 80.0           # block when the market bearish % is ABOVE this (strict)
     exhaustion_early_spike_block_enabled: bool = False
     exhaustion_min_hours_after_spike: float = 0.5   # block when the signal comes LESS than this many hours after the spike (strict)
+    # 🫂 (DECISION_LOG 694, operator 2026-12-09 at the B28 review, DECLARED OVERRIDE, PAPER) EXH_CROWDED_SHORTS — no EXHAUSTION_SHORT entry (every universe)
+    # while BTCUSDT's last SETTLED funding rate < exhaustion_crowded_shorts_btc_funding_max (decimal per settlement; 0 = the market crowded short).
+    # Backtest 2024–26 (today's exit, 2,302 EXH): zone 426 · 46 % · +0.03 vs 1,876 · +1.01, day-clustered 90 % CI −1.50 … −0.48, worse in 5 / 5 half-years;
+    # blocking: DCR +1.119 → +1.142 %/day, max DD −55.3 → −39.7 %. B28: EXH 50 · +0.80 · +0.95 %/day · DD −19.4 → 45 · 60 % · +1.44 · +1.69 · −12.8 (blocked
+    # 5 · 0 W · −4.92 — in-sample). The zone is BREAKEVEN, not losing: armed on the operator's "no breakeven bot" DCR / DD rule. Non-monotonic (funding
+    # < −0.005 % was GOOD, 94 · +1.87; luck over 8 cuts p 0.31) — stated. Unreadable → fail-open (EXH_CROWDED_SHORTS_UNREAD). 🔒 Alert
+    # (scripts/scout_exh_crowded_694.py): the first 8 windows of priced blocked signals Σ > 0 ∧ > half positive → REVIEW.
+    exhaustion_crowded_shorts_block_enabled: bool = False
+    exhaustion_crowded_shorts_btc_funding_max: float = 0.0
     # 🪫🌐 2026-11-18 EXHAUSTION WIDE universe (DECISION_LOG 585 — operator-approved PAPER run, DECLARED OVERRIDE: reports/LEADS_DEEP_2026-11-18.md
     # L4 stamped OBSERVE — it fails B1, 3 of 7 half-years < 0 after DL 582; the frozen cell is the plateau PEAK → 30–50 % haircut). An EXTENSION of
     # EXHAUSTION_SHORT, not a new sleeve: its own detector also tracks spikes by the SAME bar rule at a volume multiple ≥ this (15×, not 20×) on

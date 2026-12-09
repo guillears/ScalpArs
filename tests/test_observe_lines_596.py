@@ -44,8 +44,8 @@ def test_exh_ret_1h_none_on_a_failed_read():
 
 def test_exh_ret_1h_wired_to_order_journal_and_export():
     eng = _src("services/trading_engine.py")
-    assert "entry_exh_ret_1h_pct=(round(f['ret_1h'], 4) if f.get('ret_1h') is not None else None))" in eng      # the open call
-    assert "entry_exh_ret_1h_pct: Optional[float] = None" in eng and "entry_exh_ret_1h_pct=entry_exh_ret_1h_pct)" in eng   # kw → Order
+    assert "entry_exh_ret_1h_pct=(round(f['ret_1h'], 4) if f.get('ret_1h') is not None else None)," in eng      # the open call
+    assert "entry_exh_ret_1h_pct: Optional[float] = None" in eng and "entry_exh_ret_1h_pct=entry_exh_ret_1h_pct," in eng   # kw → Order
     assert "ret_1h_pct=(round(f['ret_1h'], 4) if f.get('ret_1h') is not None else None)" in eng                  # the journal row
     from models import Order, ExhaustionSignal
     assert "entry_exh_ret_1h_pct" in Order.__table__.columns and "ret_1h_pct" in ExhaustionSignal.__table__.columns

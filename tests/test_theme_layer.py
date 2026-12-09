@@ -107,9 +107,20 @@ def test_no_existing_id_removed():
 
 
 def test_section_order_unchanged():
+    """every section title in HEAD is still on the page, in the same order — new titles may be added (📚 DECISION_LOG 697: the fold bars
+    "📚 Deep analytics" / "📈 Charts"); markup inside a title (spans, the fold chevrons ▼ / ▶ / svg) is ignored, its text is compared."""
     def order(s):
-        return [m for m in re.findall(r'<h2[^>]*>(.*?)</h2>', s, re.S)]
-    assert order(_head("templates/index.html")) == order(_read(INDEX))
+        out = []
+        for m in re.findall(r'<h2[^>]*>(.*?)</h2>', s, re.S):
+            t = re.sub(r'<svg.*?</svg>', ' ', m, flags=re.S)
+            t = re.sub(r'<[^>]+>', ' ', t)
+            t = re.sub(r'\s+', ' ', t.replace('▼', ' ').replace('▶', ' ')).strip()
+            out.append(t)
+        return out
+    head, now = order(_head("templates/index.html")), order(_read(INDEX))
+    it = iter(now)
+    missing = [t for t in head if not any(t == x for x in it)]
+    assert not missing, f"section titles lost or reordered vs HEAD: {missing}"
 
 
 def test_paper_live_switch_reloads_calendar_and_sparkline():

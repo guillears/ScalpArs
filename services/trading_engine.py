@@ -6196,6 +6196,12 @@ class TradingEngine:
         return {
             "market_crash": (dict(enabled=_mkt_crash.params(config.trading_config.thresholds)['enabled'], on=_mcs.get('on'), why=_mcs.get('why'),
                                   at=_mcs.get('at'), readings=_mcs.get('readings'))),   # 🌋 (DECISION_LOG 693) header banner
+            # 🫂 (DECISION_LOG 700) the header's BTC funding chip: BTC's last SETTLED funding (decimal) + its settlement time, from the
+            # EXH_CROWDED_SHORTS reader's cache (no network here); None until the first read. blocks = what the gate would do now.
+            "btc_funding": (lambda _h: (dict(rate=_h[1], settled_at=_h[2], read_at=_h[0],
+                                             crowded_on=bool(_exh_rules.crowded_enabled(config.trading_config.thresholds)),
+                                             crowded_max=_exh_rules.exhaustion_params(config.trading_config.thresholds)['crowded_max'])
+                                        if _h else None))(getattr(self, '_btc_fs_cache', None)),
             "is_running": self.is_running,
             "is_paper_mode": self.is_paper_mode,
             "paper_balance": self.paper_balance,
@@ -24415,6 +24421,7 @@ class TradingEngine:
         try:
             if self.is_running:   # 🌋 (693) one read per closed hour (cached, even with the guard OFF — the stamps are recorded on every fill); only the gate reads the switch
                 await self._market_crash_refresh()
+                await self._btc_settled_funding()   # 🫂 (DECISION_LOG 700) keeps the header's BTC funding chip fresh — cached 10 min (≈ 1 public read / 10 min), never raises
             return await self._scan_and_trade_body(db)
         finally:
             _JOURNAL_MOM_SCOPE_CV.reset(_tok)

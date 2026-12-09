@@ -625,6 +625,10 @@
             <span id="bearrun-chip" class="whitespace-nowrap px-2 py-0.5 rounded text-[10px] font-bold bg-gray-500/20 text-gray-500 uppercase tracking-wide cursor-help tip-right" data-tip="🐻 Bear-Run Monitor (gate 60): ON = BTC 24h composite (r24 ≤ −4% ∧ bars-below-EMA20 ≥ 50% ∧ efficiency ≥ 0.15, Schmitt band + squeeze latch) → momentum SHORTs bypass the BTC macro gates as BEARRUN_SHORT. Hover values: r24 / below% / eff24 / r6h / off-24h-low.">🐻 --</span>
             <span id="surge-chip" class="whitespace-nowrap px-2 py-0.5 rounded text-[10px] font-bold bg-gray-500/20 text-gray-500 uppercase tracking-wide cursor-help tip-right tip-lines" data-tip="⚡ SURGE sleeves: last BTC spike (LONG) / dump (SHORT) trigger, its entry window and the pairs opened. Hover for details.">⚡ --</span>
             <span id="btc-off24lo-chip" class="whitespace-nowrap px-2 py-0.5 rounded text-[10px] font-bold bg-gray-500/20 text-gray-500 tracking-wide cursor-help tip-right" data-tip="BTC distance ABOVE its 24h low (gate 60 bounce-phase gate). Red = above the gate → sleeve refusing bypasses; green = inside range → bypasses granted while the monitor is ON.">24h-low --</span>
+            <!-- 🌋🫂 (DECISION_LOG 700) the two market-wide entry gates: the MARKET_CRASH long guard (DL 693) and BTC's settled funding (EXH_CROWDED_SHORTS, DL 694) -->
+            <span class="text-gray-600">·</span>
+            <span id="crash-chip" class="whitespace-nowrap px-2 py-0.5 rounded text-[10px] font-bold bg-gray-500/20 text-gray-500 tracking-wide cursor-help tip-right tip-lines" data-tip="🌋 MARKET_CRASH long guard (DL 693): waiting for the first reading.">🌋 --</span>
+            <span id="btcfund-chip" class="whitespace-nowrap px-2 py-0.5 rounded text-[10px] font-bold bg-gray-500/20 text-gray-500 tracking-wide cursor-help tip-right tip-lines" data-tip="🫂 BTC settled funding (EXH_CROWDED_SHORTS, DL 694): waiting for the first reading.">🫂 --</span>
             <!-- pair-count cluster kept for the JS writers but folded into the Breadth tooltip (duplicate of Breadth) -->
             <span class="hidden"><span id="regime-pair-count"></span><span id="regime-bull-count"></span><span id="regime-bear-count"></span><span id="regime-neutral-count"></span></span>
         </div>
@@ -665,7 +669,7 @@
                 </div>
                 <div class="glass rounded-xl p-5">
                     <p class="text-sm text-gray-400 mb-1">Total Portfolio Value</p>
-                    <p id="total-portfolio" class="text-2xl font-bold text-white">$0.00</p>
+                    <p id="total-portfolio" class="text-2xl font-bold text-white cursor-help tip-lines" data-tip="Colour = distance of NAV / share from its peak (DECISION_LOG 699) — waiting for the first reading.">$0.00</p>
                     <p id="portfolio-open-pnl" class="hidden"></p>   <!-- 🏦 (344) kept, never shown: the card line was removed 10-22 (operator); the exports keep "incl. open P&L" -->
                     <!-- 🎨 (DECISION_LOG 387) the return sparkline was removed 10-27 (operator: no added value; two different % on one card) -->
                     <p id="total-trades-count" class="text-xs text-gray-500 mt-1"></p>
@@ -10560,6 +10564,11 @@
                     }
                 }
 
+                // 🙈 (DECISION_LOG 700) a chip whose sleeve is switched OFF is hidden (it comes back when the sleeve is on); unknown config → shown (old behaviour)
+                const _cfgT = window._cachedConfig?.thresholds || null;
+                const _offSw = (k) => !!(_cfgT && _cfgT[k] === false);
+                const _bullOff = _offSw('bullrun_sleeve_enabled') || (data.bullrun && data.bullrun.enabled === false), _bearOff = _offSw('bearrun_sleeve_enabled') || (data.bearrun && data.bearrun.enabled === false);
+                const _surgeOff = (_offSw('surge_long_enabled') && _offSw('surge_short_enabled')) || (data.surge && data.surge.long && data.surge.short && !data.surge.long.enabled && !data.surge.short.enabled);
                 // 🌊 Aug 21 gate 57: Bull-Run Monitor chip (timestamps → UTC-3 via formatTime, operator)
                 // chip format (operator): compact 'Aug 21, 14:54' — 24h, no seconds, same UTC-3 zone as the tables
                 const _brFmt = (t) => (t ? new Date(String(t).replace(' ', 'T') + ':00Z').toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Argentina/Buenos_Aires' }) : '');
@@ -10601,6 +10610,10 @@
                         _offChip.textContent = `24h-high ${_off.toFixed(2)}%`;
                         _offChip.className = 'whitespace-nowrap px-2 py-0.5 rounded text-[10px] font-bold tracking-wide cursor-help tip-right ' + (_gateAbs == null ? 'bg-gray-500/20 text-gray-400' : (_gated ? 'bg-red-500/20 text-red-400' : 'bg-emerald-500/20 text-emerald-400'));
                         _offChip.dataset.tip = `BTC is ${_off.toFixed(2)}% below its 24h high` + (_gateAbs == null ? ' (gate off)' : (_gated ? ` — at/under the ${_gateAbs}% gate: sleeve refusing new entries (dips kept alive, re-checked every scan)` : ` — inside the ${_gateAbs}% gate: the next dip-reclaim fires`));
+                        if (_bullOff) {   // 🙈 (700) Bull-Run off: no gate to colour against — plain BTC context (the crash guard's first leg)
+                            _offChip.className = 'whitespace-nowrap px-2 py-0.5 rounded text-[10px] font-bold tracking-wide cursor-help tip-right bg-gray-500/20 text-gray-400';
+                            _offChip.dataset.tip = `BTC is ${_off.toFixed(2)}% below its 24h high. The 🌋 crash guard's first condition is BTC ≥ 5 % under its 24 h high (Bull-Run sleeve off — no gate here).`;
+                        }
                     } else {
                         _offChip.textContent = '24h-high --';
                     }
@@ -10651,11 +10664,57 @@
                         _loChip.textContent = `24h-low +${_lo.toFixed(2)}%`;
                         _loChip.className = 'whitespace-nowrap px-2 py-0.5 rounded text-[10px] font-bold tracking-wide cursor-help tip-right ' + (!(_loGate > 0) ? 'bg-gray-500/20 text-gray-400' : (_loGated ? 'bg-red-500/20 text-red-400' : 'bg-emerald-500/20 text-emerald-400'));
                         _loChip.dataset.tip = `BTC is ${_lo.toFixed(2)}% above its 24h low` + (!(_loGate > 0) ? ' (gate off)' : (_loGated ? ` — above the ${_loGate}% gate: bear sleeve refusing bypasses (bounce phase)` : ` — inside the ${_loGate}% gate: bypasses granted while the monitor is ON`));
+                        if (_bearOff) {   // 🙈 (700) Bear-Run off: plain BTC context
+                            _loChip.className = 'whitespace-nowrap px-2 py-0.5 rounded text-[10px] font-bold tracking-wide cursor-help tip-right bg-gray-500/20 text-gray-400';
+                            _loChip.dataset.tip = `BTC is ${_lo.toFixed(2)}% above its 24h low (Bear-Run sleeve off — no gate here).`;
+                        }
                     } else {
                         _loChip.textContent = '24h-low --';
                     }
                 }
 
+                // 🙈 (700) hide the chips of OFF sleeves — AFTER they are painted (each paint resets its className)
+                [['bullrun-chip', _bullOff], ['bearrun-chip', _bearOff], ['surge-chip', _surgeOff]].forEach(([id, off]) => { const el = document.getElementById(id); if (el) el.classList.toggle('hidden', !!off); });
+                // 🌋 (DECISION_LOG 700) MARKET_CRASH chip — off / ON with its five conditions (DL 693; the banner above still shows while ON)
+                {
+                    const _cc = document.getElementById('crash-chip'), _mc = data.market_crash;
+                    if (_cc) {
+                        const _base = 'whitespace-nowrap px-2 py-0.5 rounded text-[10px] font-bold tracking-wide cursor-help tip-right tip-lines ';
+                        if (!_mc) { _cc.textContent = '🌋 --'; }
+                        else {
+                            const r = _mc.readings || {}, f = (v, d = 1) => (v == null || !isFinite(Number(v)) ? '—' : Number(v).toFixed(d));
+                            const _ck = (b) => (b === true ? '✓' : (b === false ? '✗' : '—'));   // ✓ = that crash condition holds now
+                            const _legs = (r && Object.keys(r).length) ? [
+                                `① ${_ck(r.c_speed)} BTC ${f(r.btc_off24_pct)} % vs its 24 h high (crash: ≤ −5 %)`,
+                                `② ${_ck(r.c_pressure)} BTC 1h close ${r.c_pressure == null ? '—' : (r.c_pressure ? 'below' : 'above')} its 1h EMA50 (crash: below)`,
+                                `③ ${_ck(r.c_bear)} daily EMA50 ${r.c_bear == null ? '—' : (r.c_bear ? '<' : '≥')} EMA200 (crash: <)`,
+                                `④ ${_ck(r.c_panic)} BTC 24 h vol ${f(r.vol_ratio, 2)}× its 30-day normal (crash: ≥ 2×)`,
+                                `⑤ ${_ck(r.c_broad)} ETH ${f(r.eth_off24_pct)} % vs its 24 h high (crash: ≤ −5 %)`] : ['no readings yet'];
+                            const _state = !_mc.enabled ? 'switched OFF' : (_mc.on === true ? 'ON — WILLY, WILLY_HT and ENCORE longs are blocked' : (_mc.on === false ? 'off — longs allowed' : 'unread (fail-open: longs allowed)'));
+                            _cc.dataset.tip = `🌋 MARKET_CRASH long guard (DL 693): ${_state}\n` + _legs.join('\n') + `\nCrash = ① ∧ ② ∧ ③ ∧ (④ ∨ ⑤), closed bars` + (_mc.at ? ` · read ${new Date(Number(_mc.at)).toISOString().slice(5, 16).replace('T', ' ')} UTC` : '');
+                            if (_mc.enabled && _mc.on === true) { _cc.textContent = '🌋 CRASH'; _cc.className = _base + 'bg-red-500/20 text-red-400'; }
+                            else { _cc.textContent = !_mc.enabled ? '🌋 off' : (_mc.on === false ? '🌋 no crash' : '🌋 unread'); _cc.className = _base + 'bg-gray-500/20 text-gray-400'; }
+                        }
+                    }
+                }
+                // 🫂 (DECISION_LOG 700) BTC settled funding chip — red below the EXH_CROWDED_SHORTS cut (no new EXHAUSTION shorts)
+                {
+                    const _fc = document.getElementById('btcfund-chip'), _bf = data.btc_funding;
+                    if (_fc) {
+                        const _base = 'whitespace-nowrap px-2 py-0.5 rounded text-[10px] font-bold tracking-wide cursor-help tip-right tip-lines ';
+                        if (!_bf || _bf.rate == null || !isFinite(Number(_bf.rate))) { _fc.textContent = '🫂 --'; _fc.dataset.tip = '🫂 BTC settled funding (EXH_CROWDED_SHORTS, DL 694): not read yet.'; }
+                        else {
+                            const _r = Number(_bf.rate), _cut = Number(_bf.crowded_max || 0), _blk = _bf.crowded_on && _r < _cut;
+                            const _at = _bf.settled_at ? new Date(Number(_bf.settled_at)).toISOString().slice(5, 16).replace('T', ' ') + ' UTC' : '—';
+                            _fc.textContent = `🫂 ${(_r * 100 >= 0 ? '+' : '')}${(_r * 100).toFixed(4)}%`;
+                            _fc.className = _base + (_blk ? 'bg-red-500/20 text-red-400' : 'bg-gray-500/20 text-gray-400');
+                            _fc.dataset.tip = `🫂 BTC's last settled funding: ${(_r * 100).toFixed(4)} % (settled ${_at}).\n`
+                                + (!_bf.crowded_on ? 'EXH_CROWDED_SHORTS is switched OFF — no block.'
+                                   : (_blk ? `Below ${(_cut * 100).toFixed(4)} % → the market is crowded short → no new EXHAUSTION shorts (a squeeze risk).`
+                                           : `At / above ${(_cut * 100).toFixed(4)} % → EXHAUSTION shorts allowed. Red would mean < ${(_cut * 100).toFixed(4)} %: crowded short, EXH blocked.`));
+                        }
+                    }
+                }
                 // BTC EMA20 slope display
                 const slopeEl = document.getElementById('btc-ema20-slope');
                 const slope = data.btc_ema20_slope_pct;
@@ -11094,13 +11153,13 @@
                 document.getElementById('total-portfolio').textContent = formatUSD(data.total_portfolio);
                 // 🏦 (344) the card's "incl. open P&L" line was removed (operator 10-22: card too busy) — the text exports keep it (window._lastOpenPnl)
                 {   // Oct-1 (operator): white at the starting balance (or when it is unknown), green above it, red below it
-                    const _tp = document.getElementById('total-portfolio');
                     const _d = data.pnl_vs_start != null ? Number(data.pnl_vs_start)   // paper: vs the true seed (an open trade's entry fee counts) · live: equity − fixed baseline − net deposits
                         : ((data.starting_balance != null && data.total_portfolio != null) ? Number(data.total_portfolio) - Number(data.starting_balance) : 0);
                     // operator 10-22: moves within ±0.1 % of the portfolio (e.g. BNB price wobble) stay neutral — never red / green for cents
                     const _thr = Math.max(0.005, 0.001 * Math.abs(Number(data.total_portfolio) || 0));
-                    const _st = _d > _thr ? 'text-emerald-400' : (_d < -_thr ? 'text-red-400' : 'text-white');
-                    ['text-emerald-400', 'text-red-400', 'text-white'].forEach(c => _tp.classList.toggle(c, c === _st));
+                    // 🟢 (DECISION_LOG 699, operator: "we want a continue winning bot") the number's colour = NAV / share vs its peak, not P&L vs the start:
+                    // painted by _paintPortfolioColor from the Portfolio Management load (same 5 s money refresh). The P&L line below keeps its sign colour.
+                    if (window._paintPortfolioColor) window._paintPortfolioColor();
                     // Oct-1 (operator): Initial Balance + P&L under Total Trades. Paper: the seed. Live: the FIXED baseline (BotState.live_initial_total_usd)
                     // (deposits / withdrawals since the first live order are shown on the Initial line and never count as P&L).
                     const _pi = document.getElementById('portfolio-initial'), _pp = document.getElementById('portfolio-pnl');
@@ -22978,6 +23037,29 @@
             el.classList.remove('hidden');
         }
 
+        // 🟢 (DECISION_LOG 699) Total Portfolio Value colour = how far NAV / share is from its high-water mark (both from /api/investors —
+        // deposits and withdrawals move shares, never NAV / share): green within PF_GREEN_PCT of the peak (or at a new high) · white
+        // PF_GREEN_PCT–PF_RED_PCT below · red more than PF_RED_PCT below. Unknown NAV → white. The hover explains the colour shown. Never throws.
+        const PF_GREEN_PCT = 5, PF_RED_PCT = 15;
+        window._paintPortfolioColor = function () {
+            try {
+                const el = document.getElementById('total-portfolio'); if (!el) return;
+                const n = Number(window._navNow), h = Number(window._navHwm);
+                let cls = 'text-white', tip;
+                const rule = `Green = within ${PF_GREEN_PCT} % of the peak (or a new high) · white = ${PF_GREEN_PCT}–${PF_RED_PCT} % below · red = more than ${PF_RED_PCT} % below.\nNAV / share, so deposits and withdrawals never change the colour.`;
+                if (isFinite(n) && isFinite(h) && n > 0 && h > 0) {
+                    const below = Math.max(0, (1 - n / h) * 100);
+                    const where = below < 0.005 ? `is at its peak $${h.toFixed(4)}` : `is ${below.toFixed(1)} % below its peak $${h.toFixed(4)}`;
+                    if (below <= PF_GREEN_PCT) { cls = 'text-emerald-400'; tip = `🟢 Green: NAV / share $${n.toFixed(4)} ${where}.`; }
+                    else if (below <= PF_RED_PCT) { cls = 'text-white'; tip = `⚪ White: NAV / share $${n.toFixed(4)} ${where}.`; }
+                    else { cls = 'text-red-400'; tip = `🔴 Red: NAV / share $${n.toFixed(4)} ${where}.`; }
+                } else {
+                    tip = '⚪ White: the NAV / share peak is not known yet (Portfolio Management loads it).';
+                }
+                ['text-emerald-400', 'text-red-400', 'text-white'].forEach(c => el.classList.toggle(c, c === cls));
+                el.dataset.tip = tip + '\n' + rule;
+            } catch (e) {}
+        };
         async function loadInvestors() {
             try {
                 const res = await _fetchT(`${API_BASE}/api/investors`, 15000);   // 📱 Nov-16
@@ -22986,6 +23068,8 @@
 
                 document.getElementById('portfolio-total-value').textContent = `$${data.portfolio_value.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2})}`;
                 document.getElementById('portfolio-nav').textContent = `$${data.nav_per_share.toFixed(4)}`;
+                window._navNow = data.nav_per_share; window._navHwm = data.nav_high_water;   // 🟢 (699) the card colour
+                if (window._paintPortfolioColor) window._paintPortfolioColor();
                 document.getElementById('portfolio-total-shares').textContent = data.total_shares.toFixed(2);
                 window._navTotalShares = data.total_shares || 0;   // 📈 (337) the epoch button / first-deposit warning read it
 

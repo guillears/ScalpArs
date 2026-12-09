@@ -105,7 +105,7 @@ def test_render_greys_and_hides_with_one_condition():
     assert "input[type=checkbox]:not(.ss-proxy)" in HTML                              # proxies judged with their parent, not alone
     assert "tr.querySelectorAll('.ss-ro-sw, input.ss-proxy[type=checkbox]')" in HTML
     assert "tr.classList.toggle('opacity-50', rowOff);" in HTML
-    assert "tr.classList.toggle('hidden', hideOff && rowOff && !_ssStickyRows.has(k));" in HTML
+    assert "tr.classList.toggle('hidden', hideOff && rowOff && !sticky);" in HTML and "const sticky = _ssStickyRows.has(k)" in HTML   # (702) sticky also covers a ↳ cell's parent
     assert "hdr.classList.toggle('hidden', hideOff && !anyShown)" in HTML             # empty sections hide
     assert "if (tr.id === 'ss-totals') return;" in HTML                               # totals always shown
     assert "_ssSyncProxies(body);" in HTML
@@ -195,7 +195,7 @@ def test_review_fixes_wired():
     assert HTML.count('id="ss-hidden-n"') == 1
     assert HTML.index('id="ss-hidden-n"') - HTML.index('id="ss-hide-inactive"') < 200       # right after the checkbox
     assert "hn.textContent = hideOff && nHidden > 0 ? `· ${nHidden} hidden — show` : '';" in HTML
-    assert "tr.classList.toggle('hidden', hideOff && rowOff && !_ssStickyRows.has(k));" in HTML
+    assert "tr.classList.toggle('hidden', hideOff && rowOff && !sticky);" in HTML and "const sticky = _ssStickyRows.has(k)" in HTML   # (702) sticky also covers a ↳ cell's parent
     assert "_ssStickyRows.clear();" in HTML
     assert "document.addEventListener('input', _ssMarkSticky, true);" in HTML and "document.addEventListener('change', _ssMarkSticky, true);" in HTML
     assert "document.addEventListener('focusout'," in HTML and "if (src.step && p.step !== src.step) p.step = src.step;" in HTML

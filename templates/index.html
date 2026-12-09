@@ -22628,6 +22628,7 @@
             };
             const modeOf = (dir) => momOn(dir) ? '<span class="text-emerald-400">on</span>' : '<span class="text-gray-500">off</span>';
             const MOM_L = ['mom_long', 'unm', 'quiet', 'demux', 'calm3d', 'crossob', 'adxs'], MOM_S = ['mom_short', 'c1', 'c1demux'];   // pcells lists both directions → greyed only when both are off (below)
+            const SS_PARENT = { negdi: 'flip', tg: 'flip', fz_strong: 'fz', fzlr: 'fzl' }, ssOff = {};   // ↳ cell rows with no switch of their own follow their parent sleeve row (rendered above them); LITE_RETRY cannot fire without LITE (engine)
             body.querySelectorAll('tr[data-ss]').forEach(tr => {
                 const k = tr.dataset.ss, sp = S[k]; if (!sp) return;
                 const set = (cls, html, title) => { const td = tr.querySelector('.' + cls); if (td) { td.innerHTML = html; if (title !== undefined) td.title = title; } };
@@ -22643,11 +22644,13 @@
                 const roDim = roSw.filter(el => !el.classList.contains('ss-ro-nodim'));
                 const roOff = roDim.length > 0 && !roDim.some(roIsOn);
                 const momOff = (MOM_L.includes(k) && !momOn('long')) || (MOM_S.includes(k) && !momOn('short')) || (k === 'pcells' && !momOn('long') && !momOn('short'));   // (578) parent momentum entries OFF → the whole family greys out
-                const rowOff = momOff || roOff || (boxes.length > 0 && !boxes.some(b => b.checked));
+                const rowOff = momOff || roOff || (boxes.length > 0 && !boxes.some(b => b.checked)) || !!ssOff[SS_PARENT[k]];
+                ssOff[k] = rowOff;
                 tr.classList.toggle('opacity-50', rowOff);
-                tr.classList.toggle('hidden', hideOff && rowOff && !_ssStickyRows.has(k));   // a row toggled in the table stays until the hide box changes
-                if (hideOff && rowOff && !_ssStickyRows.has(k)) nHidden++;   // 👁 "Hide inactive sleeves" (view preference) — the same OFF condition as the grey
-                tr.title = momOff ? 'Momentum entries are OFF (DECISION_LOG 578) — this row cannot trade until the parent switch is on' : (roOff ? 'Switched OFF (or its parent sleeve is OFF) in its own settings box' : '');
+                const sticky = _ssStickyRows.has(k) || _ssStickyRows.has(SS_PARENT[k]);   // a ↳ cell stays with its parent when the parent was toggled in the table
+                tr.classList.toggle('hidden', hideOff && rowOff && !sticky);   // a row toggled in the table stays until the hide box changes
+                if (hideOff && rowOff && !sticky) nHidden++;   // 👁 "Hide inactive sleeves" (view preference) — the same OFF condition as the grey
+                tr.title = momOff ? 'Momentum entries are OFF (DECISION_LOG 578) — this row cannot trade until the parent switch is on' : (roOff ? 'Switched OFF (or its parent sleeve is OFF) in its own settings box' : (ssOff[SS_PARENT[k]] ? 'Its parent sleeve is OFF — this cell cannot trade until the parent switch is on' : ''));
                 if (sp.info !== undefined) { ['ss-margin', 'ss-lev', 'ss-notional', 'ss-stop', 'ss-cost'].forEach(c => set(c, '')); set('ss-note', sp.info); return; }
                 const r = _ssSize(B, sp.inv, sp.lev, sp.target, sp.baseLev, sp.baseInv);
                 if (r.skip || !(B.eq > 0)) {

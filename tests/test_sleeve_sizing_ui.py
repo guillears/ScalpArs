@@ -77,3 +77,26 @@ def test_balance_endpoint_carries_the_sizing_base():
     src = open(os.path.join(ROOT, "main.py"), encoding="utf-8").read()
     assert src.count('"sizing_equity":') == 2 and src.count('"fee_reserve_burn_usd": round(_fee_reserve_burn_leg(), 2)') == 2
     assert "_fee_res = max(_fee_res, _fee_reserve_burn_leg())" in src           # one burn-leg source for the card and the preview
+
+
+def test_switchless_cell_rows_follow_their_parent_sleeve():
+    """↳ cell rows with no switch of their own (FLIP's NEGDI / Trend-gap, FRENZY_LONG's strong-bar lev) grey + hide with
+    their parent row — FLIP OFF left its two cells showing under "Hide inactive sleeves" (operator, 2026-12-09)."""
+    assert "const SS_PARENT = { negdi: 'flip', tg: 'flip', fz_strong: 'fz', fzlr: 'fzl' }, ssOff = {};" in HTML
+    assert "|| !!ssOff[SS_PARENT[k]];" in HTML and "ssOff[k] = rowOff;" in HTML
+    assert "const sticky = _ssStickyRows.has(k) || _ssStickyRows.has(SS_PARENT[k]);" in HTML   # caveman: a child keeps its parent's stickiness
+    rows = re.findall(r'data-ss="([a-z_0-9]+)"', HTML)
+    for child, parent in (("negdi", "flip"), ("tg", "flip"), ("fz_strong", "fz"), ("fzlr", "fzl")):
+        assert rows.index(parent) < rows.index(child), child   # the parent renders first, so its OFF state is known
+
+
+def test_every_switchless_cell_row_has_a_parent_rule():
+    """(702 deep review) a future ↳ row with no switch of its own must map to a parent (momentum family / pcells / SS_PARENT)."""
+    mom = re.search(r"const MOM_L = \[([^\]]*)\], MOM_S = \[([^\]]*)\]", HTML)
+    covered = set(re.findall(r"'([a-z_0-9]+)'", mom.group(1) + mom.group(2))) | {"pcells"}
+    covered |= set(re.findall(r"(\w+): '\w+'", re.search(r"const SS_PARENT = \{([^}]*)\}", HTML).group(1)))
+    for m in re.finditer(r'<tr data-ss="([a-z_0-9]+)"[^>]*>(.*?)</tr>', HTML, re.S):
+        key, row = m.group(1), m.group(2)
+        if "↳" not in row[:200] or 'type="checkbox"' in row or "ss-ro-sw" in row or "ss-proxy" in row:
+            continue
+        assert key in covered, f"↳ row {key} has no switch and no parent rule"

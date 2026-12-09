@@ -1528,6 +1528,14 @@ def run():
     except Exception as _hdz_e:
         log(f"HT dip zone failed: {_hdz_e}")
         _rg_sec += ["## 🧱✂ HT DIP ZONE (DECISION_LOG 678)", "", f"Unavailable this run ({str(_hdz_e)[:120]}).", ""]
+    try:                                               # 🌋 Dec-09 DL 693 MARKET_CRASH long guard — blocked WILLY / HT priced per crash window (alert)
+        if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import scout_market_crash_693 as _mc693
+        _rg_sec += _mc693.run(now_ms=now_ms)
+    except Exception as _mc_e:
+        log(f"MARKET_CRASH scout failed: {_mc_e}")
+        _rg_sec += ["## 🌋 MARKET_CRASH (DECISION_LOG 693)", "", f"Unavailable this run ({str(_mc_e)[:120]}).", ""]
     # ⛔ scout_ht_near_high_split_675 RETIRED 2026-12-01 (DECISION_LOG 678): the cut went to 0.7, its SLICE refusals are real fills now
     # ⛔ scout_ml_bull90_watch RETIRED 2026-11-11 (DECISION_LOG 530): ML_BULL90 — ARMED (DL 527): scout_blocked_filters
     try:                                               # 🏦 Nov-9 MEGACAP_READMIT — top-10 momentum longs with the mega-cap block OFF, frozen bar (DECISION_LOG 506; forward)

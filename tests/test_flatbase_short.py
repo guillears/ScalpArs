@@ -1314,7 +1314,7 @@ def test_higher_high_config_ui_scout():
     import config as C
     mf = type(C.trading_config.thresholds).model_fields
     assert mf["flatbase_higher_high_block"].default is False
-    assert json.load(open(os.path.join(ROOT, "trading_config.json")))["thresholds"]["flatbase_higher_high_block"] is True
+    assert json.load(open(os.path.join(ROOT, "trading_config.json")))["thresholds"]["flatbase_higher_high_block"] is False   # ⛔ DL 692: switched OFF by its own revert gate (12-09)
     html = open(os.path.join(ROOT, "templates", "index.html"), encoding="utf-8").read()
     assert html.count('id="config-fbs-higher-high"') == 1
     assert "config.thresholds.flatbase_higher_high_block === true" in html

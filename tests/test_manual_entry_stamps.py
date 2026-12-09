@@ -154,7 +154,9 @@ def test_manual_fill_records_every_field_a_momentum_fill_records(monkeypatch):
                      _market_bear_pct=22.0, _global_volume_ratio=1.123456, _current_btc_ema13=100.0, _current_btc_price=100.3,
                      _current_btc_regime="BULLISH", _current_btc_ema50_100_gap_pct=0.2, _current_eth_5m_ret1_pct=0.05,
                      _current_btc_1d_ret_pct=1.1, _zone_stamps_at=time.time(),
-                     _current_btc_rsi_closed=61.5, _current_btc_rsi_closed_bar_ts=int(time.time() * 1000) - 300_000).items():   # 🩹 Oct-2 recovery-hold ruler
+                     _current_btc_rsi_closed=61.5, _current_btc_rsi_closed_bar_ts=int(time.time() * 1000) - 300_000,   # 🩹 Oct-2 recovery-hold ruler
+                     _market_crash_state=dict(on=False, at=int(time.time() * 1000), why="no crash",   # 🌋 (693) the published crash state
+                                              readings=dict(btc_off24_pct=-1.2, eth_off24_pct=-1.5, vol_ratio=0.9))).items():
         monkeypatch.setattr(T, k, v, raising=False)
     now = T._leash_time.time()
     for k, v in dict(off24h=-0.8, r72=2.1, eff=0.4, above=63.0, updated_at=now, off30d=-6.0, off30d_at=now).items():

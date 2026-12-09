@@ -640,6 +640,7 @@
                 <button id="balance-eye-btn" onclick="toggleBalancesHidden()" title="Hide/show balances" class="text-gray-400 hover:text-white transition text-lg leading-none">🐵</button>
             </div>
             <div id="untracked-alert" class="hidden mb-4 rounded-lg border border-red-500/60 bg-red-500/15 px-4 py-3 text-sm text-red-200 font-semibold"></div>   <!-- 🛡 (DECISION_LOG 292 ②) -->
+            <div id="market-crash-alert" class="hidden mb-4 rounded-lg border border-red-500/60 bg-red-500/10 px-4 py-3 text-sm text-red-200 font-semibold"></div>   <!-- 🌋 (DECISION_LOG 693) -->
             <div id="stamp-gap-alert" class="hidden mb-4 rounded-lg border border-red-500/60 bg-red-500/15 px-4 py-3 text-sm text-red-200 font-semibold break-words"></div>   <!-- 🚨 (DECISION_LOG 405) bot fills with required entry data missing -->
             <div id="balance-cards" class="grid grid-cols-1 md:grid-cols-4 gap-4">
                 <div class="glass rounded-xl p-5">
@@ -5891,6 +5892,20 @@
                         </div>
                     </div>
                     <!-- ===== ENCORE_LONG BOX END ===== -->
+                    <!-- ===== 🌋 MARKET_CRASH LONG GUARD (2026-12-09 · DECISION_LOG 693) ===== -->
+                    <div class="border border-red-500/25 rounded-xl p-4 bg-red-500/[0.03] mt-4">
+                        <label class="text-sm font-semibold text-red-300">🌋 MARKET_CRASH — no new WILLY / WILLY_HT / ENCORE long while the market is crashing (paper · operator declared override)</label>
+                        <p class="text-xs text-gray-500 mt-1 mb-3">ON when BTC is at least the drop % under its high of the last hours AND below its 1h EMA AND in a bear market (daily EMA50 under EMA200) AND either BTC's 24 h volatility is at least the panic multiple of its 30-day normal OR ETH is also the ETH drop % under its 24 h high. Closed bars only; unreadable data never blocks (fail-open). Shorts and open positions are not touched. Evidence: on 1.8 % of hours since 2025-11; blocked HT 2025–26 backtest −0.74 %/trade, real longs in the B28 crash all lost.</p>
+                        <div class="grid grid-cols-2 md:grid-cols-6 gap-4">
+                            <div title="🌋 (DECISION_LOG 693) master switch. OFF: long entries are never blocked by the crash state (stamps still recorded)."><label class="block text-xs text-gray-400 mb-1">Guard on</label><label class="flex items-center gap-2 text-sm"><input type="checkbox" id="config-mc-enabled"> on</label></div>
+                            <div title="① BTC 1h close at least this % under its high of the last hours — 5. (1, 50]."><label class="block text-xs text-gray-400 mb-1">BTC drop %</label><input type="number" step="0.5" id="config-mc-drop" class="w-full bg-white/5 border border-white/10 rounded px-2 py-1 text-sm"></div>
+                            <div title="The look-back for ① and ⑤, hours — 24. 2–168."><label class="block text-xs text-gray-400 mb-1">Drop window (h)</label><input type="number" step="1" id="config-mc-hours" class="w-full bg-white/5 border border-white/10 rounded px-2 py-1 text-sm"></div>
+                            <div title="② BTC 1h close below this 1h EMA — 50. 5–400."><label class="block text-xs text-gray-400 mb-1">BTC 1h EMA</label><input type="number" step="1" id="config-mc-ema" class="w-full bg-white/5 border border-white/10 rounded px-2 py-1 text-sm"></div>
+                            <div title="④ BTC 24 h realised volatility at least this × its 30-day median — 2. 1–10."><label class="block text-xs text-gray-400 mb-1">Panic × normal vol</label><input type="number" step="0.1" id="config-mc-panic" class="w-full bg-white/5 border border-white/10 rounded px-2 py-1 text-sm"></div>
+                            <div title="⑤ ETH 1h close at least this % under its 24 h high — 5. (1, 50]."><label class="block text-xs text-gray-400 mb-1">ETH drop %</label><input type="number" step="0.5" id="config-mc-eth" class="w-full bg-white/5 border border-white/10 rounded px-2 py-1 text-sm"></div>
+                        </div>
+                    </div>
+                    <!-- ===== MARKET_CRASH BOX END ===== -->
                     <!-- ===== ⛔ MOMENTUM ENTRY SWITCHES (2026-11-18 · DECISION_LOG 578) ===== -->
                     <div class="border border-white/10 rounded-xl p-4 bg-white/[0.02] mt-4">
                         <label class="text-sm font-semibold text-gray-200">⛔ Momentum entries — new core momentum trades on / off</label>
@@ -10016,6 +10031,8 @@
             ['config-enc-churn-vol', 'encore_churn_vol_mult', 1.613], ['config-enc-stop', 'encore_stop_pct', 10.0], ['config-enc-atr', 'encore_atr_trail_mult', 5.0],
             ['config-enc-oi-gain', 'encore_oi_exit_min_gain_pct', 100.0], ['config-enc-oi-drop', 'encore_oi_exit_drop_pct', 0.0], ['config-enc-max-hold', 'encore_max_hold_hours', 120.0], ['config-enc-fade-gain', 'encore_fade_exit_min_gain_pct', 30.0],   // 🫗 (689)
             ['config-enc-invest-mult', 'encore_invest_mult', 0.3], ['config-enc-lev-mult', 'encore_lev_mult', 0.25]];
+        const MARKET_CRASH_NUM_FIELDS = [['config-mc-drop', 'market_crash_btc_drop_pct', 5.0], ['config-mc-hours', 'market_crash_drop_hours', 24.0],   // 🌋 (DECISION_LOG 693)
+            ['config-mc-ema', 'market_crash_btc_ema', 50.0], ['config-mc-panic', 'market_crash_panic_mult', 2.0], ['config-mc-eth', 'market_crash_eth_drop_pct', 5.0]];
         const DISTRIBUTION_NUM_FIELDS = [['config-dist-pos-chg', 'distribution_pos_chg_4h_max', -0.01097], ['config-dist-vsw-mult', 'distribution_vsw_vol_mult', 5.0],
             ['config-dist-crash-dd', 'distribution_crash_btc_dd_pct', -20.0], ['config-dist-crash-funding-min', 'distribution_crash_funding_min', 0.00005],   // 📉🌡 (651)
             ['config-dist-min-vol', 'distribution_min_vol_usd', 20000000], ['config-dist-max-hours', 'distribution_max_hours_after_spike', 72.0],
@@ -10387,6 +10404,7 @@
                 const _seq0 = _runToggleSeq;
                 const res = await fetch(`${API_BASE}/api/status`);
                 const data = await res.json();
+                window._lastStatus = data;   // 🌋 (693) the config export reads the crash state from the last poll
 
                 if (_seq0 === _runToggleSeq) {   // no Pause/Start click since this poll was sent → its run state is current
                     isRunning = data.is_running;
@@ -10404,6 +10422,22 @@
                             _ua.classList.remove('hidden');
                         } else {
                             _ua.classList.add('hidden');
+                        }
+                    }
+                }
+                {   // 🌋 (DECISION_LOG 693) MARKET_CRASH — shown while the crash state is ON (new WILLY / WILLY_HT / ENCORE longs blocked) or unreadable
+                    const _mb = document.getElementById('market-crash-alert');
+                    const _mc = data.market_crash || {};
+                    const _mcFresh = typeof _mc.at === 'number' && (Date.now() - _mc.at) <= 2 * 3600 * 1000;   // (693 review) a state older than 2 h (bot paused) is not shown
+                    if (_mb) {
+                        if (_mc.enabled && _mcFresh && _mc.on === true) {
+                            _mb.textContent = `🌋 MARKET CRASH — new WILLY / WILLY_HT / ENCORE longs are blocked. ${_mc.why || ''}`;
+                            _mb.classList.remove('hidden');
+                        } else if (_mc.enabled && _mcFresh && _mc.on === null && _mc.why) {
+                            _mb.textContent = `🌋 Market-crash state unreadable — long entries proceed (fail-open). ${_mc.why}`;
+                            _mb.classList.remove('hidden');
+                        } else {
+                            _mb.classList.add('hidden');
                         }
                     }
                 }
@@ -12823,6 +12857,7 @@
                 lines.push(`  🪫 EXHAUSTION_SHORT (DECISION_LOG 578, paper · declared override): ${_bt.exhaustion_short_enabled === true ? 'ON' : 'OFF'} · FRENZY coin ≤ ${_bt.exhaustion_max_hours_after_spike ?? 72} h after the spike · 15m RSI${_bt.exhaustion_rsi_period ?? 14} > ${_bt.exhaustion_rsi_level ?? 70} → ≤ (closed bar) · 24h vol ≥ $${((_bt.exhaustion_min_vol_usd ?? 20000000) / 1e6).toFixed(0)}M · SPOT market required · vol_decay ≥ ${_bt.exhaustion_vol_decay_min ?? 0.6366} · spot-share chg < ${_bt.exhaustion_spot_share_chg_max ?? -0.0066} · TP min(${_bt.exhaustion_tp_atr_mult ?? 3}×ATR, ${_bt.exhaustion_tp_cap_pct ?? 5}%) ${_bt.resting_tp_exhaustion_enabled !== false ? '(resting maker)' : '(software)'} · SL min(${_bt.exhaustion_sl_atr_mult ?? 1.5}×ATR, ${_bt.exhaustion_sl_cap_pct ?? 5}%) · ${_bt.exhaustion_max_hold_hours ?? 24} h · Inv ${_bt.exhaustion_invest_mult ?? 0.5}x / Lev ${_bt.exhaustion_lev_mult ?? 0.25}x · shares the bot slots · revert: first 20 fills of the current exit re-priced avg ≤ 0 or modelled slip > 0.25 % · 🎯 TP cap 7 % (DECISION_LOG 609, declared; was 10 % since DL 579): first 20 fills walked on 1m at TP 7 vs TP 10 — one-sided 90 % upper bound of the paired Δ < 0 → flag revert to 10 · 🧯 EXH_SSC_OIVOL (DL 582, declared override): ${_bt.exhaustion_ssc_oivol_block_enabled === true ? 'ON' : 'OFF'} — block spot-share chg > ${_bt.exhaustion_ssc_oivol_ssc_min ?? -0.0366} ∧ OI ÷ 24h vol > ${_bt.exhaustion_ssc_oivol_oivol_min ?? 0.128} (OI unreadable → trade) · revert: first 30 blocked signals priced with the live exit (≥ 10 days) mean > 0 → flag revert · 🌡 EXH_BEAR80 (DL 650, declared override): ${_bt.exhaustion_bear80_block_enabled === true ? 'ON' : 'OFF'} — block when the market is > ${_bt.exhaustion_bear_pct_max ?? 80} % bearish · ⏱ EXH_EARLY_SPIKE (DL 650): ${_bt.exhaustion_early_spike_block_enabled === true ? 'ON' : 'OFF'} — block < ${_bt.exhaustion_min_hours_after_spike ?? 0.5} h after the spike (FRENZY universe) · revert: first 10 blocked signals per line priced with the live exit (≥ 5 days) mean ≥ the kept EXH fills' mean → flag revert`);
                 lines.push(`  🌐 EXHAUSTION WIDE universe (DECISION_LOG 585, paper · declared override): ${_bt.exhaustion_wide_enabled === true ? 'ON' : 'OFF'} · spikes by the FRENZY bar rule at ≥ ${_bt.exhaustion_wide_spike_vol_mult ?? 15}× the normal hour · 24h vol ≥ $${((_bt.exhaustion_wide_min_vol_usd ?? 5000000) / 1e6).toFixed(0)}M · ≤ 30 extra coins read per 15m close · a FRENZY-flagged episode is always FRENZY · everything else = EXHAUSTION's rule / DL 582 / DL 609 exit (TP 7) · revert: first 30 WIDE fills over ≥ 10 days, 80 % upper bound of the mean net (re-priced) < 0 → flag OFF`);
                 lines.push(`  🔁💰 ENCORE_LONG (DECISION_LOG 677, paper · declared override): ${_bt.encore_long_enabled === true ? 'ON' : 'OFF'} · WILLY_HT setup (sold at +6${_bt.encore_include_refused !== false ? ', or refused by HT filters with the same +6 before −4' : ''}) → first 5m close ≥ +${_bt.encore_up_pct ?? 10}% over HT's entry (5 min–24 h) · 24h vol ≥ $${((_bt.encore_min_vol_usd ?? 130000000) / 1e6).toFixed(0)}M · CHURN skip market buys ≤ ${_bt.encore_churn_taker_max ?? 0.503} ∧ 24h vol > ${_bt.encore_churn_vol_mult ?? 1.613}× its week · SL −${_bt.encore_stop_pct ?? 10}% net · trail ${_bt.encore_atr_trail_mult ?? 5}× ATR(1h) · open-interest exit ${Number(_bt.encore_oi_exit_drop_pct) > 0 ? '−' + _bt.encore_oi_exit_drop_pct + '% / 4 h from best gain +' + (_bt.encore_oi_exit_min_gain_pct ?? 100) + '%' : 'OFF (shadow only)'} · 🫗 buyers-fade exit (DL 689) ${Number(_bt.encore_fade_exit_min_gain_pct ?? 30) > 0 ? 'from best gain +' + (_bt.encore_fade_exit_min_gain_pct ?? 30) + '% (new high ≤ 15 min ∧ above 12 h ago ∧ net buying last 4 h < ½ the 4 h before; revert: first 5 fires Σ vs trail < 0 or a cut > 30 pts)' : 'OFF'} · ${_bt.encore_max_hold_hours ?? 120} h · Inv ${_bt.encore_invest_mult ?? 0.3}x / Lev ${_bt.encore_lev_mult ?? 0.25}x · shares the bot slots · no funding guard · revert (alert only): avg ≤ 0 at 15 fills or Σ ≤ −60 % → operator review`);
+                lines.push(`  🌋 MARKET_CRASH long guard (DECISION_LOG 693, paper · declared override): ${_bt.market_crash_guard_enabled !== false ? 'ON' : 'OFF'} · no new WILLY / WILLY_HT / ENCORE long while BTC ≥ ${_bt.market_crash_btc_drop_pct ?? 5}% under its ${_bt.market_crash_drop_hours ?? 24} h high ∧ below its 1h EMA${_bt.market_crash_btc_ema ?? 50} ∧ daily EMA50 < EMA200 ∧ (BTC vol ≥ ${_bt.market_crash_panic_mult ?? 2}× normal ∨ ETH ≥ ${_bt.market_crash_eth_drop_pct ?? 5}% under its 24 h high) · now: ${(window._lastStatus && window._lastStatus.market_crash) ? (window._lastStatus.market_crash.on === true ? 'CRASH ON' : window._lastStatus.market_crash.on === false ? 'off' : 'unreadable') : 'n/a'}`);   // 🌋 (693)
                 lines.push(`  📉 DISTRIBUTION_SHORT (DECISION_LOG 586, paper · declared override): ${_bt.distribution_short_enabled === true ? 'ON' : 'OFF'} · EXHAUSTION-tracked FRENZY coin ≤ ${_bt.distribution_max_hours_after_spike ?? 72} h after the spike · closed red 15m candle with quote volume ≥ ${_bt.distribution_vsw_vol_mult ?? 5}× the 20-candle mean · top-trader position L/S 4 h change ≤ ${_bt.distribution_pos_chg_4h_max ?? -0.01097} · 24h vol ≥ $${((_bt.distribution_min_vol_usd ?? 20000000) / 1e6).toFixed(0)}M · TP min(${_bt.distribution_tp_atr_mult ?? 20}×ATR, ${_bt.distribution_tp_cap_pct ?? 10}%) ${_bt.resting_tp_distribution_enabled !== false ? '(resting maker)' : '(software)'} · SL min(${_bt.distribution_sl_atr_mult ?? 1.5}×ATR, ${_bt.distribution_sl_cap_pct ?? 6}%) · ${_bt.distribution_max_hold_hours ?? 24} h · Inv ${_bt.distribution_invest_mult ?? 0.5}x / Lev ${_bt.distribution_lev_mult ?? 0.25}x · 🔒 RSI1h filter (declared override): ${Number(_bt.distribution_rsi1h_min) > 0 ? 'keep 1h RSI ≥ ' + _bt.distribution_rsi1h_min + ' (unreadable → block)' : 'OFF'} · 📉🌡 crash-funding filter (DL 651): ${_bt.distribution_crash_funding_block_enabled === true ? 'ON' : 'OFF'} — block when BTC ≤ ${_bt.distribution_crash_btc_dd_pct ?? -20} % below its 30 d high and funding ≥ ${_bt.distribution_crash_funding_min ?? 0.00005} (revert: first 15 blocked priced mean ≥ 0) · gates: ≥ 60 kept fills mean ≤ +0.30 → flag disarm · ≥ 30 blocked priced 80 % lower bound > +0.30 → flag blocks winners · shares the bot slots · revert: first 30 fills over ≥ 10 days, 80 % upper bound of the mean net (re-priced) < 0 → flag OFF`);
                 lines.push(`  ⛔ Momentum entries (DECISION_LOG 578): LONG ${_bt.momentum_long_entries_enabled === false ? 'OFF' : 'ON'} · SHORT ${_bt.momentum_short_entries_enabled === false ? 'OFF' : 'ON'} (new core momentum entries only; open trades keep their exits)`);
                 lines.push(`  🎯 Resting take-profit (DECISION_LOG 296): WILLY ${_bt.resting_tp_willy_enabled !== false ? 'ON' : 'OFF'} · LITE ${_bt.resting_tp_lite_enabled !== false ? 'ON' : 'OFF'} · LITE RETRY ${_bt.resting_tp_lite_retry_enabled !== false ? 'ON' : 'OFF'} · FAN flip ${_bt.resting_tp_flip_fan_enabled === true ? 'ON' : 'OFF'} · FRENZY_LONG ${_bt.resting_tp_frenzy_long_enabled !== false ? 'ON' : 'OFF'} · Manual FIXED ${_bt.resting_tp_manual_enabled !== false ? 'ON' : 'OFF'} · Override TP ${_bt.resting_tp_override_enabled !== false ? 'ON' : 'OFF'} (310) — reduce-only post-only limit at the net TP with the maker fee; software TP = safety net after ≥${_bt.resting_tp_through_ticks ?? 2} ticks through for ≥${_bt.resting_tp_grace_s ?? 3}s; every other exit cancels it first; paper fills at ≥ 1 tick through`);
@@ -24492,6 +24527,8 @@
                 { const _e = document.getElementById('config-enc-enabled'); if (_e) _e.checked = config.thresholds.encore_long_enabled === true; }   // 🔁💰 (677) code default OFF
                 { const _e = document.getElementById('config-enc-refused'); if (_e) _e.checked = config.thresholds.encore_include_refused !== false; }
                 for (const [_id, _key, _def] of ENCORE_NUM_FIELDS) { const _e = document.getElementById(_id); if (_e) _e.value = (config.thresholds[_key] !== undefined && config.thresholds[_key] !== null) ? config.thresholds[_key] : _def; }
+                { const _e = document.getElementById('config-mc-enabled'); if (_e) _e.checked = config.thresholds.market_crash_guard_enabled !== false; }   // 🌋 (693) code default ON
+                for (const [_id, _key, _def] of MARKET_CRASH_NUM_FIELDS) { const _e = document.getElementById(_id); if (_e) _e.value = (config.thresholds[_key] !== undefined && config.thresholds[_key] !== null) ? config.thresholds[_key] : _def; }
                 { const _e = document.getElementById('config-dist-enabled'); if (_e) _e.checked = config.thresholds.distribution_short_enabled === true; }   // 📉 (586) code default OFF
                 { const _e = document.getElementById('config-rtp-distribution-enabled'); if (_e) _e.checked = config.thresholds.resting_tp_distribution_enabled !== false; }
                 { const _e = document.getElementById('config-dist-crash-funding-enabled'); if (_e) _e.checked = config.thresholds.distribution_crash_funding_block_enabled === true; }   // 📉🌡 (651) code default OFF
@@ -26080,6 +26117,8 @@
                     encore_long_enabled: document.getElementById('config-enc-enabled')?.checked ?? false,
                     encore_include_refused: document.getElementById('config-enc-refused')?.checked ?? true,
                     ...Object.fromEntries(ENCORE_NUM_FIELDS.map(([_id, _key, _def]) => { const v = String(document.getElementById(_id)?.value ?? '').trim(); const x = v === '' ? _def : safeFloat(v); return [_key, (x === null || x === undefined || Number.isNaN(x)) ? _def : x]; })),
+                    market_crash_guard_enabled: document.getElementById('config-mc-enabled')?.checked ?? true,   // 🌋 (693)
+                    ...Object.fromEntries(MARKET_CRASH_NUM_FIELDS.map(([_id, _key, _def]) => { const v = String(document.getElementById(_id)?.value ?? '').trim(); const x = v === '' ? _def : safeFloat(v); return [_key, (x === null || x === undefined || Number.isNaN(x)) ? _def : x]; })),
                     distribution_short_enabled: document.getElementById('config-dist-enabled')?.checked ?? false,
                     resting_tp_distribution_enabled: document.getElementById('config-rtp-distribution-enabled')?.checked ?? true,
                     distribution_crash_funding_block_enabled: document.getElementById('config-dist-crash-funding-enabled')?.checked ?? false,   // 📉🌡 (651)

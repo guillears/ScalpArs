@@ -842,6 +842,8 @@ def run(now_ms=None, dec_paths=None, ord_paths=None, state_path=STATE, store_pat
     if since_ms is None:
         return L + [f"⚠ NOT EVALUABLE — the DECISION_LOG {FLOOR_DL} commit is not in git; nothing is counted.", ""]
     B0 = near_high_today(load_blocked(dec_paths, since_ms), th().get("frenzy_willy_ht_min_dip_pct"))   # 🧱 (678)
+    if len(B0):   # 🌋 (693 review) MARKET_CRASH refusals are a market-state guard judged per crash WINDOW (scripts/scout_market_crash_693.py prices them with
+        B0 = B0[~_has_line(B0.lines, "MARKET_CRASH")]   # this pricer) — kept out of here so they never count per trade, hold or shadow the WILLY / HT filter gates
     K0 = load_kept(ord_paths, since_ms)
     K0 = K0[K0.sleeve.isin(list(LINES))] if len(K0) else K0
     KR = kept_as_rows(K0) if len(K0) else kept_as_rows(pd.DataFrame())

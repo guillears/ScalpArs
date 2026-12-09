@@ -166,6 +166,7 @@ CTOR_ALWAYS = {
     'entry_bracket_max_leverage', 'entry_bracket_cap_notional', 'entry_mcap_usd', 'entry_cmc_rank', 'entry_vol_mcap_ratio',
     'entry_alt_corr24', 'entry_alt_beta24', 'entry_mkt_up4h_pct', 'entry_mkt_up4h_n', 'entry_btc_off30d_high_pct', 'entry_pair_1h_ema20_200_gap_pct', 'entry_pair_volume_24h_usd',
     'entry_atr_pct', 'entry_btc_regime', 'entry_btc_rsi_closed', 'entry_btc_r72_pct', 'entry_btc_eff72',   # the never-backfilled five
+    'entry_mkt_crash', 'entry_mkt_crash_btc_off24_pct', 'entry_mkt_crash_eth_off24_pct', 'entry_mkt_crash_vol_ratio',   # 🌋 (693) splatted: **self._market_crash_stamps()
 }
 BACKFILL_EXPLICIT = {'entry_funding_rate', 'entry_pair_1d_ndi', 'entry_quality_score', 'entry_pair_age_days', 'entry_pair_alpha', 'entry_btc_price',
                      'entry_btc_4h_ema50_200_gap_pct', 'entry_btc_ema50_100_gap_pct', 'entry_eth_5m_ret1_pct', 'entry_btc_1d_ret_pct'}
@@ -189,6 +190,9 @@ def test_universal_columns_have_a_source_on_every_path():
                                                                              "entry_btc_1d_ret_pct"), c
     i = src.index("        order = Order(\n            binance_order_id=binance_order_id,"); j = src.index("        db.add(order)", i)
     mon = set(TE.monitor_entry_stamps({}, {}, 0)) if "**monitor_entry_stamps(" in src[i:j] else set()   # splatted into the constructor
+    if "**self._market_crash_stamps()" in src[i:j]:   # 🌋 (693) the crash stamps are splatted too
+        from services import market_crash as _MC
+        mon |= set(_MC.stamps(None, {}))
     for c in CTOR_ALWAYS:
         assert c in mon or re.search(rf"\b{c}=(?!=)", src[i:j]), f"{c} is not a kwarg of open_position's Order(...)"
     missing = [c for c in E.STAMP_UNIVERSAL if c not in bf and c not in CTOR_ALWAYS]

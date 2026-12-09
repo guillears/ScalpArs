@@ -260,6 +260,10 @@ class Order(Base):
     # ⚠ Sep-25: the BTC legs were switched off (breadth ≥85 only) → fills from then on stamp 0/1; never compare across it.
     entry_long_heat_flags = Column(Integer, nullable=True)
     entry_btc_off30d_high_pct = Column(Float, nullable=True)
+    entry_mkt_crash = Column(Float, nullable=True)                 # 🌋 (DECISION_LOG 693) MARKET_CRASH state at the fill: 1 on · 0 off · NULL unread / stale
+    entry_mkt_crash_btc_off24_pct = Column(Float, nullable=True)   # 🌋 BTC % vs its 24 h high (① speed)
+    entry_mkt_crash_eth_off24_pct = Column(Float, nullable=True)   # 🌋 ETH % vs its 24 h high (⑤ broad)
+    entry_mkt_crash_vol_ratio = Column(Float, nullable=True)       # 🌋 BTC 24 h realised vol ÷ its 30-day median (④ panic)
     # Sep 18 (narrowed overbought band): BTC 72h return at entry (the bull-run monitor's r72, ≤30 min old) on EVERY fill —
     # the variable that splits 'breakout from a base' (<+5%) from 'extended run' (≥+5%). Rides the orders CSV.
     entry_btc_r72_pct = Column(Float, nullable=True)

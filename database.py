@@ -346,6 +346,9 @@ async def init_db():
                                 'entry_enc_atr1h', 'entry_enc_decision_price', 'encore_atr1h', 'encore_oi_shadow_pnl'):
                     if _en_col not in columns:
                         connection.execute(text(f"ALTER TABLE orders ADD COLUMN {_en_col} FLOAT"))
+                for _mc_col in ('entry_mkt_crash', 'entry_mkt_crash_btc_off24_pct', 'entry_mkt_crash_eth_off24_pct', 'entry_mkt_crash_vol_ratio'):   # 🌋 (DECISION_LOG 693)
+                    if _mc_col not in columns:
+                        connection.execute(text(f"ALTER TABLE orders ADD COLUMN {_mc_col} FLOAT"))
                 if 'entry_exh_universe' not in columns:   # 🌐 (DECISION_LOG 585) the episode universe (FRENZY · WIDE)
                     connection.execute(text("ALTER TABLE orders ADD COLUMN entry_exh_universe VARCHAR(8)"))
                 if 'entry_exh_spot_symbol' not in columns:   # 🔤 (DECISION_LOG 589) the spot symbol read (1000PEPEUSDT → PEPEUSDT)

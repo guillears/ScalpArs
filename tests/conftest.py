@@ -68,6 +68,14 @@ def _momentum_entries_on(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _market_crash_guard_off(monkeypatch):
+    """🌋 (DECISION_LOG 693) the MARKET_CRASH long guard reads BTC / ETH candles from Binance. The suite pins each sleeve's own open-path mechanics, so every test
+    starts with the guard OFF (no network, no MARKET_CRASH_UNREAD count); tests/test_market_crash_693.py switches it on itself."""
+    import config as _cfg
+    monkeypatch.setattr(_cfg.trading_config.thresholds, "market_crash_guard_enabled", False, raising=False)
+
+
+@pytest.fixture(autouse=True)
 def _no_burst_network(monkeypatch):
     """💥 (DECISION_LOG 619) the WILLY_HT_BURST_REJECTION 1m read never reaches Binance in tests (an unread read = fail-open, as live);
     tests/test_willy_ht_burst_rejection_619.py stubs it with bars where it needs them."""

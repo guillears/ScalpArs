@@ -16068,6 +16068,8 @@ async def update_config(config_update: ConfigUpdate):
     _cfg_errs.extend(_dist_cfg_errors(new_config.thresholds, _sb_lev))
     from services.encore import encore_config_errors as _enc_cfg_errors   # 🔁💰 (DECISION_LOG 677) ENCORE_LONG
     _cfg_errs.extend(_enc_cfg_errors(new_config.thresholds, _sb_lev))
+    from services.market_crash import config_errors as _mc_cfg_errors   # 🌋 (DECISION_LOG 693) MARKET_CRASH long guard
+    _cfg_errs.extend(_mc_cfg_errors(new_config.thresholds))
     try:   # ⚖️ (DECISION_LOG 298) the momentum-long margin share: 0.05 – 1 (the UI saves a blank as 1.0 = off)
         _mli = float(getattr(new_config.thresholds, 'momentum_long_invest_mult', 1.0))
         if not (math.isfinite(_mli) and 0.05 - 1e-12 <= _mli <= 1.0 + 1e-12):

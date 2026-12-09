@@ -116,7 +116,7 @@ ENTRY_SNAPSHOT = {
     'flatbase_confirm_hours': 24.0,
     'flatbase_flat_max': 0.444,
     'flatbase_funding_above_base_block': True,
-    'flatbase_higher_high_block': True,
+    'flatbase_higher_high_block': False,   # ⛔ (DL 692, 12-09) OFF — no RECHECK: switching a filter OFF only ADMITS; a HOLDOUT-era HIGHER_HIGH skip (SKIPPED_CONFIRM, before the order decision) stays not-taken in the dataset — stated in PREREG Addendum 21
     'flatbase_max_entry_funding_rate': 5e-05,
     'flatbase_max_hours_after_spike': 96.0,
     'flatbase_min_dist_above_base_pct': 2.09,

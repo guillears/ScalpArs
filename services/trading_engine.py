@@ -60,6 +60,7 @@ from services import exhaustion as _exh_rules   # 🪫 (DECISION_LOG 578) EXHAUS
 from services.exhaustion import (EXHAUSTION_SHORT, EXHAUSTION_CLASS, exhaustion_enabled, exhaustion_params, exhaustion_exit_for,   # 🪫 (578)
                                  max_hold_minutes as exhaustion_max_hold_minutes, ENTRY_MAX_LATE_S as EXH_ENTRY_MAX_LATE_S)
 from services import distribution as _dist_rules   # 📉 (DECISION_LOG 586) DISTRIBUTION_SHORT pure rules
+from services import market_crash as _mkt_crash   # 🌋 (DECISION_LOG 693) MARKET_CRASH long guard, pure rule
 from services.distribution import (DISTRIBUTION_SHORT, DISTRIBUTION_CLASS, distribution_enabled, distribution_params, distribution_exit_for,   # 📉 (586)
                                    max_hold_minutes as distribution_max_hold_minutes, ENTRY_MAX_LATE_S as DIST_ENTRY_MAX_LATE_S)
 from services import encore as _enc_rules   # 🔁💰 (DECISION_LOG 677) ENCORE_LONG pure rules
@@ -4891,6 +4892,7 @@ class TradingEngine:
         'entry_global_volume_ratio', 'entry_btc_off24h_pct', 'entry_btc_off24lo_pct', 'entry_btc_r72_pct', 'entry_btc_eff72',
         'entry_btc_above72_pct', 'entry_btc_ema50_100_gap_pct', 'entry_eth_5m_ret1_pct', 'entry_btc_1d_ret_pct', 'entry_btc_price',
         'entry_btc_4h_ema50_200_gap_pct', 'entry_btc_off30d_high_pct',
+        'entry_mkt_crash', 'entry_mkt_crash_btc_off24_pct', 'entry_mkt_crash_eth_off24_pct', 'entry_mkt_crash_vol_ratio',   # 🌋 (DECISION_LOG 693)
         # the momentum pattern signatures + execution
         'entry_pattern_c1_match', 'entry_pattern_c2_match', 'entry_pattern_c3_match', 'entry_pattern_c4_match', 'entry_pattern_c5_match',
         'entry_pattern_c6_match', 'entry_pattern_c7_match', 'entry_pattern_c8_match', 'entry_pattern_c9_match', 'entry_pattern_c_any_match',
@@ -4926,6 +4928,7 @@ class TradingEngine:
             return {}
     STAMP_LEGACY = ('entry_btc_regime_started_at',)   # no code path writes it (0 % on every sleeve) — kept for old CSVs, never required
     STAMP_BEST_EFFORT = ('entry_mcap_usd', 'entry_cmc_rank', 'entry_vol_mcap_ratio', 'entry_pair_1d_ndi', 'entry_funding_rate',
+                         'entry_mkt_crash', 'entry_mkt_crash_btc_off24_pct', 'entry_mkt_crash_eth_off24_pct', 'entry_mkt_crash_vol_ratio',   # 🌋 (693 review) NULL while Binance is unreadable > 2 h / right after a restart
                          'entry_pair_1h_ema20_200_gap_pct',   # external source can be missing for a small / new coin: alert bar 60 %, not 90 %
                          'entry_btc_4h_ema50_200_gap_pct',    # its global refreshes only while the fade laggard gate is on (spike_fade_lag_ndi_min > 0)
                          'entry_mkt_up4h_pct', 'entry_mkt_up4h_n')   # 🌡 (489 safety review) observe-only: NULL before HH:01:30 / when off / on a skipped hour (repaired)
@@ -4935,7 +4938,10 @@ class TradingEngine:
     # fills carry NULL by construction and must not raise stamp-gap alarms (dashboard banner, scout_stamp_coverage)
     STAMP_SINCE = {'entry_pair_alpha': datetime(2026, 11, 4, 23, 0),
                    # 🌡 (DECISION_LOG 489) set to the deploy (+ the first hourly refresh) when committed — earlier fills are NULL by construction
-                   'entry_mkt_up4h_pct': datetime(2026, 11, 6, 19, 0), 'entry_mkt_up4h_n': datetime(2026, 11, 6, 19, 0)}   # deploy ≈ 17:40 UTC → first full hour after
+                   'entry_mkt_up4h_pct': datetime(2026, 11, 6, 19, 0), 'entry_mkt_up4h_n': datetime(2026, 11, 6, 19, 0),
+                   # 🌋 (DECISION_LOG 693) required from the deploy (≈ 13:50 UTC 2026-12-09) + the first full hour after it
+                   **{c: datetime(2026, 12, 9, 15, 0) for c in ('entry_mkt_crash', 'entry_mkt_crash_btc_off24_pct', 'entry_mkt_crash_eth_off24_pct',
+                                                                 'entry_mkt_crash_vol_ratio')}}
 
     @classmethod
     def stamp_class(cls, col) -> str:
@@ -6186,7 +6192,10 @@ class TradingEngine:
         minutes = (runtime % 3600) // 60
         seconds = runtime % 60
         
+        _mcs = globals().get('_market_crash_state') or {}
         return {
+            "market_crash": (dict(enabled=_mkt_crash.params(config.trading_config.thresholds)['enabled'], on=_mcs.get('on'), why=_mcs.get('why'),
+                                  at=_mcs.get('at'), readings=_mcs.get('readings'))),   # 🌋 (DECISION_LOG 693) header banner
             "is_running": self.is_running,
             "is_paper_mode": self.is_paper_mode,
             "paper_balance": self.paper_balance,
@@ -12186,6 +12195,7 @@ class TradingEngine:
         if late > ENC_ENTRY_MAX_LATE_S:
             await self._encore_end(r, _enc_rules.ST_REFUSED, _enc_rules.B_LATE, f"the +10 % candle closed {late:.0f}s ago (max {ENC_ENTRY_MAX_LATE_S}s — restart or missed read)", **_v)
             return
+        _mcw = await self._market_crash_gate("ENCORE_LONG", pair)   # 🌋 (693) read here (≤ 8 s network on a cache miss) — applied after the rule below
         async with AsyncSessionLocal() as db:
             try:
                 held = (await db.execute(select(Order.entry_strategy, Order.direction).where(and_(
@@ -12208,6 +12218,10 @@ class TradingEngine:
                 ok, code, why = False, _enc_rules.B_NO_DATA, "1h ATR unreadable (fail-closed)"
             if not ok:
                 await self._encore_end(r, _enc_rules.ST_BLOCKED, code, why, **_v)
+                return
+            if _mcw:   # 🌋 (DECISION_LOG 693) judged LAST among the rules (read before this DB session — review: no network wait inside it)
+                logger.info(f"[ENCORE_LONG] {pair}: {why} but MARKET_CRASH — skipped ({_mcw})")
+                await self._encore_end(r, _enc_rules.ST_BLOCKED, "ENC_" + _mkt_crash.B_CRASH, f"market crash — {_mcw}"[:200], **_v)   # the block counter is _encore_end's
                 return
             try:
                 _fr = await asyncio.wait_for(binance_service.fetch_funding_rate(pair.replace('USDT', '/USDT:USDT'), max_age_s=300), 4.0)
@@ -12311,6 +12325,73 @@ class TradingEngine:
                             logger.info(f"[ENCORE_LONG] {o.pair} #{o.id}: 👁 open-interest shadow — {d:+.1f} % in 4 h, it would have sold at {_spn:+.1f} % net")
             except Exception as e:
                 logger.warning(f"[ENCORE_LONG] {o.pair} #{o.id}: position upkeep failed ({str(e)[:120]}) — the last ATR and the stop stay")
+
+    async def _market_crash_refresh(self) -> Tuple[Optional[bool], Dict, str]:
+        """🌋 (DECISION_LOG 693) the market crash state for the long sleeves (services/market_crash.py) — read once per CLOSED hour (cached; a
+        failed read is retried at most once a minute, ≤ 8 s; the last good state is reused for ≤ 2 h, older → None = FAIL-OPEN). Publishes the
+        global _market_crash_state (status API, entry stamps). Never raises."""
+        _backoff = False
+        try:
+            now_ms = int(_leash_time.time() * 1000)
+            hour = now_ms // 3_600_000
+            hit = getattr(self, '_mkt_crash_cache', None)
+            if hit and hit[0] == hour:
+                return hit[1], hit[2], hit[3]
+            _backoff = now_ms - int(getattr(self, '_mkt_crash_fail_ms', 0) or 0) < 60_000   # (693 review) a failed read is retried ≤ once a minute
+            if _backoff:
+                raise RuntimeError(getattr(self, '_mkt_crash_fail_why', None) or 'read failed < 60 s ago')
+            if _bs_ban_active():
+                raise RuntimeError("Binance ban active")
+            _p = _mkt_crash.params(config.trading_config.thresholds)
+            _nb = min(1500, max(1000, _mkt_crash.VOL_MED_H + _mkt_crash.VOL_N + 50, int(_p['ema']) * 3 + 50, int(_p['hours']) + 50))
+            b1h, e1h, b1d = await asyncio.wait_for(asyncio.gather(
+                binance_service.get_ohlcv('BTC/USDT:USDT', '1h', _nb), binance_service.get_ohlcv('ETH/USDT:USDT', '1h', max(60, int(_p['hours']) + 10)),
+                binance_service.get_ohlcv('BTC/USDT:USDT', '1d', 400)), 8.0)
+            on, rd, why = _mkt_crash.state(b1h, e1h, b1d, now_ms, config.trading_config.thresholds)
+            if on is None:
+                raise RuntimeError(why)
+            self._mkt_crash_cache = (hour, on, rd, why, now_ms)
+            prev = globals().get('_market_crash_state') or {}
+            globals()['_market_crash_state'] = dict(on=on, readings=rd, why=why, at=now_ms)
+            if bool(prev.get('on')) != on:
+                logger.warning(f"[MARKET_CRASH] {'🌋 ON — new WILLY / WILLY_HT / ENCORE longs blocked' if on else '✅ OFF — long entries allowed again'} · {why}")
+            return on, rd, why
+        except Exception as e:
+            if not _backoff:   # a real read attempt failed (not the back-off itself) → wait ≥ 60 s before the next one
+                self._mkt_crash_fail_ms, self._mkt_crash_fail_why = int(_leash_time.time() * 1000), (str(e)[:80] or type(e).__name__)
+            hit = getattr(self, '_mkt_crash_cache', None)
+            if hit and int(_leash_time.time() * 1000) - hit[4] <= 2 * 3_600_000:
+                return hit[1], hit[2], hit[3] + " (last good read)"
+            globals()['_market_crash_state'] = dict(on=None, readings={}, why=f"unreadable ({str(e)[:80]})", at=int(_leash_time.time() * 1000))
+            return None, {}, f"unreadable ({str(e)[:80]})"
+
+    def _market_crash_stamps(self) -> Dict:
+        """🌋 (693) the entry stamps of the published state (≤ 2 h old, else all None). Never raises."""
+        try:
+            s = globals().get('_market_crash_state') or {}
+            if not s or int(_leash_time.time() * 1000) - int(s.get('at') or 0) > 2 * 3_600_000:
+                return _mkt_crash.stamps(None, {})
+            return _mkt_crash.stamps(s.get('on'), s.get('readings'))
+        except Exception:
+            return _mkt_crash.stamps(None, {})
+
+    async def _market_crash_gate(self, sleeve: str, pair: str) -> Optional[str]:
+        """🌋 (693) None = the entry may proceed · a reason text = refused (MARKET_CRASH). Switch off → None; unreadable → None (FAIL-OPEN,
+        counted MARKET_CRASH_UNREAD once per hour). Never raises."""
+        try:
+            if not _mkt_crash.params(config.trading_config.thresholds)['enabled'] or sleeve not in _mkt_crash.SLEEVES:
+                return None
+            on, rd, why = await self._market_crash_refresh()
+            if on is None:
+                h = int(_leash_time.time()) // 3600
+                if getattr(self, '_mkt_crash_unread_hour', None) != h:
+                    self._mkt_crash_unread_hour = h
+                    self._record_filter_block(_mkt_crash.B_UNREAD, "LONG")
+                    logger.warning(f"[MARKET_CRASH] {sleeve} {pair}: crash state unreadable — fail-open, entry proceeds ({why})")
+                return None
+            return why if on else None
+        except Exception:
+            return None
 
     async def _dist_btc_dd30(self) -> Optional[float]:
         """📉🌡 (DECISION_LOG 651) BTC % below its 30-day high from the last CLOSED daily candle — read once per UTC day (cached; a failed read
@@ -14501,6 +14582,24 @@ class TradingEngine:
                     self._willy_event("WILLY_HT_BURST_REJECTION", pair, reason=(f"pre_vol {_bpv:.2f} > 1.60 · cloc15 {_bcl:.2f} < 0.50 ({_bsrc} {_bms} ms) · {willy}"
                                                                                 + (f" · also {'+'.join(x for x in _wfl if x != 'WILLY_HT_BURST_REJECTION')}" if len(_wfl) > 1 else "")),
                                       price=price, tally=False)
+                return
+            # 🌋 (DECISION_LOG 693) MARKET_CRASH — no new WILLY / WILLY_HT long while BTC is in a crash (services/market_crash.py: ① −5 % vs its 24 h
+            # high ∧ ② below its 1h EMA50 ∧ ③ daily EMA50 < EMA200 ∧ (④ panic vol ∨ ⑤ ETH −5 %)). Judged LAST (after every armed line), so a counted
+            # block is a trade that would otherwise have reached open_position; recorded as a blocked signal for the scout to price. Unreadable → fail-open.
+            _mcw = await self._market_crash_gate(_es, pair) if _wl else None
+            if _mcw:
+                self._record_filter_block(f"{_es}_BLOCK_{_mkt_crash.B_CRASH}", "LONG")   # same form as the armed lines (watch_block_code)
+                flag[_lfk] = f"{_bar_dt:%m-%d %H:%M} {_tg}refused: market crash"
+                logger.info(f"[{_es}] {pair}: {_sig} but MARKET_CRASH — skipped ({_mcw})")
+                _mef = dict(_ef)
+                _mef.update(entry_adx=(indicators or {}).get('adx'), entry_rsi=(indicators or {}).get('rsi'), entry_atr_pct=atr,
+                            entry_frenzy_vs_vwap_pct=flag.get('vs_vwap_pct'), entry_frenzy_vol_mult=flag.get('vol_mult'),
+                            entry_frenzy_hours=flag.get('hours'), entry_frenzy_spike_at=flag.get('spike_ts'), entry_frenzy_stop_pct=_stop,
+                            entry_pair_volume_24h_usd=flag.get('volume_24h'), entry_bull_pct=_g.get('_market_bull_pct'), entry_bear_pct=_g.get('_market_bear_pct'),
+                            entry_frenzy_willy_spike_high=flag.get('peak'), entry_frenzy_willy_trigger=willy,
+                            entry_frenzy_willy_dip_pct=(round(_ht_dip, 4) if _ht_dip is not None else None), **self._market_crash_stamps())
+                self._blocked_record(_es, "LONG", pair, price, [_mkt_crash.B_CRASH], _mef, bar_ms=(int(catchup_now) if _cu else int(bar_open)))
+                self._willy_event(_mkt_crash.B_CRASH, pair, reason=f"{_mcw} · {willy}", price=price, tally=False)
                 return
             _pvr = ((indicators.get('volume') or 0) / indicators['avg_volume']) if (indicators and indicators.get('avg_volume')) else None
             if _wl:   # 🎲 (251) the operator's log line: "[FRENZY_WILLY] PAIR: entry A (new flag) → opening" / "entry B (ON not taken: <reason>) → opening"
@@ -18244,6 +18343,7 @@ class TradingEngine:
             **monitor_entry_stamps(_bullrun_monitor, _bearrun_monitor, _leash_time.time()),
             entry_long_heat_flags=_lh_flags,          # heat legs ON and true at entry — 0-3 until Sep-25, 0/1 Sep-25→Oct-5 (breadth-only re-scope), 0-3 again after the Oct-5 revert (208)
             entry_btc_off30d_high_pct=_lh_off30d,     # Sep-18: BTC % below its 30-day high (≤0; None if stale/unknown)
+            **self._market_crash_stamps(),            # 🌋 (DECISION_LOG 693) the market crash state at the fill (every sleeve; None when unread / stale)
             entry_chop_burst_prior_fill_s=(_cb_prior_s if _cb_momentum else None),   # 🌀👥 Oct-4 (DECISION_LOG 201): s since the last other bot fill (≤10 min, else None)
             entry_bear_r24=entry_bear_r24, entry_bear_below24=entry_bear_below24, entry_bear_eff24=entry_bear_eff24,
             entry_bear_off24lo=entry_bear_off24lo, entry_bear_bypass=entry_bear_bypass,
@@ -20734,6 +20834,7 @@ class TradingEngine:
         except Exception as _e:
             logger.debug(f"[MANUAL_STAMPS] {pair}: pattern flags failed ({_e})")
         st['exit_btc_regime'] = st.get('entry_btc_regime')   # initialised to entry, updated on close — as open_position does
+        st.update(self._market_crash_stamps())   # 🌋 (693 review) the market crash state, as open_position stamps it
         return st
 
     async def _funding_at_close(self, order: Order, exit_price: float) -> Tuple[Optional[float], Optional[int]]:
@@ -24264,6 +24365,8 @@ class TradingEngine:
         inside the per-pair loops (their bodies `continue` from many places); this wrapper restores it whatever the scan raises."""
         _tok = _JOURNAL_MOM_SCOPE_CV.set(False)
         try:
+            if self.is_running:   # 🌋 (693) one read per closed hour (cached, even with the guard OFF — the stamps are recorded on every fill); only the gate reads the switch
+                await self._market_crash_refresh()
             return await self._scan_and_trade_body(db)
         finally:
             _JOURNAL_MOM_SCOPE_CV.reset(_tok)

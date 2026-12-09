@@ -1832,6 +1832,19 @@ class SignalThresholds(BaseModel):
     # +0.84 → +1.12 %/day, 8 fires 7 helped), 2021–24 48 +6.52 → +6.76 (4 fires 3 helped); RIVER +6.7 → +51.3. 0 = OFF (the 5 × ATR trail alone, DL 677).
     # 🔒 REVERT alert (scripts/scout_encore_fade_689.py): first 5 fires Σ (booked − today's trail on the same path) < 0, or one fire cutting > 30 points → operator review.
     encore_fade_exit_min_gain_pct: float = 30.0
+    # 🌋 (DECISION_LOG 693, operator 12-09 at the B28 review: "entering LONG during a crash makes no sense at all" · "yes build it"; DECLARED OVERRIDE, PAPER)
+    # MARKET_CRASH long guard (services/market_crash.py): no NEW FRENZY_WILLY / FRENZY_WILLY_HT / ENCORE_LONG entry while ① BTC ≥ drop % under its
+    # `hours` high ∧ ② BTC 1h close < its 1h EMA`ema` ∧ ③ BTC daily EMA50 < EMA200 ∧ (④ BTC 24 h vol ≥ panic × its 30-day median ∨ ⑤ ETH ≥ eth_drop % under its
+    # 24 h high) — closed bars only; unreadable → fail-open (counted MARKET_CRASH_UNREAD). Evidence: ON 1.8 % of hours, 34 windows since 2025-11; blocked HT
+    # backtest 2025–26 6 · 33 % · −0.74 · HT real 8 · 0 % · −3.96 · WILLY real 6 · −1.01 · ENCORE real 2 · −10.18 (WILLY's old-exit backtest disagrees, +0.49);
+    # B28 all longs +2.00 → +4.05 %/day, max DD −28.7 → −3.7 % (in-sample). 🔒 Alert (scripts/scout_market_crash_693.py): over the first 8 crash windows
+    # with priced blocked setups, Σ > 0 with > half the windows positive → operator review. Shorts and open positions untouched.
+    market_crash_guard_enabled: bool = True
+    market_crash_btc_drop_pct: float = 5.0
+    market_crash_drop_hours: float = 24.0
+    market_crash_btc_ema: float = 50.0
+    market_crash_panic_mult: float = 2.0
+    market_crash_eth_drop_pct: float = 5.0
     encore_invest_mult: float = 0.3                 # 📈 DL 681 operator 12-01 (declared, PAPER; 0.2 from DL 677): 0.3 × 5× (notional ≈ 36 % of the account, a −10 stop ≈ 3.7 %)
     encore_lev_mult: float = 0.25
     # 📉 2026-11-18 DISTRIBUTION_SHORT (DECISION_LOG 586 — operator-approved PAPER run, DECLARED OVERRIDE: reports/LEADS_DEEP_2026-11-18.md L1

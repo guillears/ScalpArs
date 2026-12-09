@@ -21,10 +21,12 @@ def test_frozen_rule_pinned():
     assert (WT.TAKER, WT.PARITY_TOL, WT.MAX_REQ, WT.WEIGHT_STOP, WT.BUDGET_S, WT.DEPLOY_GREP) == (0.045, 0.05, 2, 900, 25.0, "(DECISION_LOG 251)")
 
 
-def test_scout_hook_is_guarded():
+def test_retired_unhooked_from_the_scout():
+    """⛔ DECISION_LOG 696: unhooked (the module stays as the shared library) and listed as retired in the registry."""
     src = open(os.path.join(HERE, "scripts", "opportunity_scout.py")).read()
-    i = src.index("import scout_willy_timecap as _wt")
-    assert "try:" in src[i - 400:i] and "except Exception as _wt_e" in src[i:i + 400]
+    assert "import scout_willy_timecap as _wt" not in src and "scout_willy_timecap RETIRED 2026-12-09 (DECISION_LOG 696)" in src
+    import observe_registry as OR
+    assert "scout_willy_timecap.py" in OR.NONE and "scout_willy_timecap.py" not in OR.EXIT
 
 
 def test_state_file_gitignored():

@@ -61,7 +61,6 @@ EXIT = {
     "scout_exh_nospot_630.py": dict(dl="630", sleeves="EXHAUSTION_SHORT (refused EXH_NO_SPOT setups)", walks={"exhaustion_tp_atr_mult": 20.0,
                                     "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,
                                     "exhaustion_max_hold_hours": 24.0}),
-    "scout_willy_timecap.py": dict(dl="264 · 278 · 281 · 285 · 290 · 297", sleeves="FRENZY_WILLY", walks=_OLD_WILLY),
     # 🔁 (409) re-based 2026-10-29: every fill walked under today's V2b exit (the old +1.25 / −4 / 90 ruler printed as context only)
     "scout_willy_mktdip.py": dict(dl="305", sleeves="FRENZY_WILLY", walks=_OLD_WILLY),
     "scout_willy_avgdown.py": dict(dl="313", sleeves="FRENZY_WILLY", walks=_OLD_WILLY),
@@ -291,7 +290,10 @@ NONE = {"scout_features.py", "scout_features_parity.py", "scout_gatekit.py", "sc
         "scout_willy_ht_exit_lines.py",
         # ⛔ (DECISION_LOG 590) RETIRED 2026-11-19 (operator) — unhooked: WILLY_ADX55 was pinned to the V2b exit; plain WILLY is off and HT
         # runs TP +5 / SL −4. (WILLY_GAP's watch scout was already retired by DL 530; its filter only applies to plain WILLY, which is off.)
-        "scout_willy_adx_watch.py"}
+        "scout_willy_adx_watch.py",
+        # ⛔ (DECISION_LOG 696) RETIRED 2026-12-09 (operator: "retire timecap") — unhooked: CAP15 / CAP20 / S4 cells priced the flat +1 / +1.25 TP
+        # that no longer exists (V2b 358 · runner 541 · HT own exit 587); its walker parity could never pass. The module stays as the shared library
+        "scout_willy_timecap.py"}
 
 
 def thresholds(path=CONFIG):

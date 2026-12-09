@@ -1346,14 +1346,7 @@ def run():
     except Exception as _lo_e:
         log(f"LITE_OFF30H3 observe line failed: {_lo_e}")
         _rg_sec += ["## 🪶 LITE_OFF30H3", "", f"Unavailable this run ({str(_lo_e)[:120]}).", ""]
-    try:                                               # ⏱ Oct-9 WILLY_TIMECAP exit shadow (operator hypothesis, DECISION_LOG 264; orders exports + ticks / 1m; never breaks the run)
-        if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
-            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-        import scout_willy_timecap as _wt
-        _rg_sec += _wt.run(now_ms)
-    except Exception as _wt_e:
-        log(f"WILLY_TIMECAP exit shadow failed: {_wt_e}")
-        _rg_sec += ["## ⏱ WILLY_TIMECAP", "", f"Unavailable this run ({str(_wt_e)[:120]}).", ""]
+    # ⛔ scout_willy_timecap RETIRED 2026-12-09 (DECISION_LOG 696): WILLY_TIMECAP (CAP15 / CAP20 + the DL 278 S4 cells) — its +1 / +1.25 TP no longer exists (V2b target DL 358, runner DL 541, HT's own exit DL 587); the module stays as the shared tick / 1m library
     # ⛔ scout_willy_tp125 RETIRED 2026-11-11 (DECISION_LOG 530): WILLY +1.25 TP shadow — V2b exit live (DL 358)
     # ⛔ scout_willy_stop RETIRED 2026-11-11 (DECISION_LOG 530): WILLY stop shadow — V2b / −4 live
     # ⛔ scout_frenzy_willy_exit RETIRED 2026-11-11 (DECISION_LOG 530): FRENZY_WILLY_TP grid — stale (WIDE off, LITE +3, LONG −3)

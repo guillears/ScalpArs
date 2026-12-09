@@ -226,13 +226,13 @@ def test_registry_flags_stale_lines():
               frenzy_willy_high_k_pct=1.0, frenzy_willy_high_tp_max_pct=8.0, frenzy_willy_stop_pct=4.0, frenzy_willy_late_tp_minutes=30.0,
               frenzy_willy_late_tp_pct=0.25)
     st = {r[0]: r for r in OR.status(th)}
-    assert st["scout_willy_timecap.py"][4] == "STALE" and st["scout_willy_exit_v2.py"][4] == "OK"
+    assert st["scout_willy_mktdip.py"][4] == "STALE" and st["scout_willy_exit_v2.py"][4] == "OK"
     assert st["scout_frenzy.py"][5] == [("frenzy_long_stop_pct", 3.0, 4.0)]
     assert st["scout_bearrun_v2.py"][4] == "PROXY" and st["scout_willy_ht.py"][4] == "STALE" and st["scout_ml_turn.py"][4] == "OK"
     old = dict(th, frenzy_willy_high_target_enabled=False)
-    assert {r[0]: r for r in OR.status(old)}["scout_willy_timecap.py"][4] == "OK"   # back on the old exit → its lines read again
+    assert {r[0]: r for r in OR.status(old)}["scout_willy_mktdip.py"][4] == "OK"   # back on the old exit → its lines read again
     L = "\n".join(OR.run(th=th))
-    assert "⚠ scout_willy_timecap.py" in L and "scout_willy_exit_v2.py" not in L
+    assert "⚠ scout_willy_mktdip.py" in L and "scout_willy_exit_v2.py" not in L
 
 
 # ── sweep target + checklist + scout wiring ─────────────────────────────────────────────────────────────────────────────────────
@@ -272,7 +272,7 @@ def test_methodology_wired_everywhere():
 def test_registry_missing_key_and_era_booked_lines():
     st = {r[0]: r for r in OR.status(dict(frenzy_long_stop_pct=4.0, frenzy_lite_c_enabled=True))}
     assert st["scout_frenzy_entry_lines.py"][4] == "STALE" and st["scout_frenzy_wl_lines.py"][4] == "STALE"
-    assert ("frenzy_willy_high_target_enabled", False, "MISSING from config") in st["scout_willy_timecap.py"][5]
+    assert ("frenzy_willy_high_target_enabled", False, "MISSING from config") in st["scout_willy_mktdip.py"][5]
     assert OR.diffs({"k": 1.0}, {"k": "abc"}) == [("k", 1.0, "abc")]                 # a non-numeric value never crashes the section
 
 

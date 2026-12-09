@@ -16,8 +16,11 @@ ERAS (from the orders exports; dedup (opened_at[:19], pair, direction), CLOSED w
 Per fill (same tick → 1m hybrid path as the other WILLY scouts, scout_frenzy_willy_exit.load_path; caches + the budgeted public fetch helper
 of scout_willy_timecap.ensure_data only):
   LIVE    = the booked pnl_percentage.
-  PARITY  = re-walk of the LIVE V2b exit with the fill's stamped target (walk_v2, no floor) vs booked: < 90 % of priced fills within 0.15 →
-            "no verdict (parity)" (nothing is frozen on a failed parity).
+  PARITY  = REPLICA of each fill's OWN live exit era vs booked (funding stripped, DL 539): < 90 % of priced fills matching →
+            "no verdict (parity)" (nothing is frozen on a failed parity). (DECISION_LOG 696) the era replica: a FRENZY_WILLY_HT fill
+            opened ≥ the DL 587 commit + 10 min → HT's own exit (flat stored TP / −4 / no late TP / 1440 min, on a 1440-min path) · else
+            the V2b walk. DL 541 runner rows are OUT (dedup; before 696 the runner k was never read, so they were in). A match = within 0.15, or booked STOP_LOSS and the replica stopped too (a stop is a market order: the gap
+            is slippage, printed apart — not a walker error). Before 696 the V2b walk alone was the replica: 83 % on 12-09.
   SHADOWS on every RUNNER fill (same path, same convention; Δ = shadow − the live V2b re-walk, paired):
     (a) TODAY  — the pinned pre-356 exit: +1.25 resting maker TP / −4 / late +0.25 after 30 min / 90 cap (scout_willy_timecap.evaluate_late
                  (book="live")) — the GATE shadow, never read from config.
@@ -75,12 +78,17 @@ KEY = "V2B_"                                                              # ever
 EXPORT_GLOB = os.path.expanduser("~/Downloads/scalpars_orders_paper_*.csv")
 STRATEGIES = ("FRENZY_WILLY", "FRENZY_WILLY_HT")
 COLS = ("opened_at", "closed_at", "pair", "direction", "entry_strategy", "status", "entry_price", "pnl_percentage", "close_reason",
-        "peak_pnl", "entry_btc_1h_slope", "entry_fee", "quantity") + WEra.V2_COLS
+        "peak_pnl", "entry_btc_1h_slope", "entry_fee", "quantity",
+        # (DECISION_LOG 696) the runner k was never read, so dedup's DL 541 runner drop never fired (runner fills sat in the V2b cohort and
+        # its parity); the funding columns strip funding from the parity side (DL 539)
+        "frenzy_willy_runner_k", "funding_fee_usd", "notional_value", "funding_in_pnl") + WEra.V2_COLS
 # the PINNED pre-356 exit (shadow a) — DECISION_LOG 281 / 297; never read from config
 OLD_TP, OLD_STOP, OLD_CAP, (OLD_LATE_MIN, OLD_LATE_TP) = WEra.OLD_TP, WEra.OLD_STOP, WEra.OLD_HOLD, WEra.OLD_LATE
 ARM, FLOOR = 1.25, 1.0                    # the REMOVED DL 356 floor — shadow (b) / the V2-era re-walk only (never the live exit)
 FLOOR_SLIP = 0.05                         # a shadow floor exit = a taker market close (DL 357 convention)
 PARITY_TOL, PARITY_MIN = 0.15, 0.90
+SLIP_MAX = 1.0                            # (696 review) a both-stopped fill counts as slippage only while booked is within 1 pt of the replica stop
+HT_OWN_DL, HT_OWN_CAP = 587, 1440       # (696) HT's own exit from the DL 587 deploy: flat stored TP / −4 / no late TP / 24 h (608 = TP 6, stored on the row)
 EARLY_N, EARLY_GAP = 10, 0.15
 MAIN_N, MAIN_DAYS = 15, 6
 FINAL_N = 25
@@ -332,8 +340,50 @@ def btc_side(v):
     return "unread" if x is None else ("falling" if x <= 0 else "rising")
 
 
+_HTOWN = {}
+
+
+def _ht_own_floor():
+    """(696) the DL 587 commit + LAG_MIN in ms (HT's own exit), or None (not in git → HT walked as V2b, like before 696). Cached."""
+    if "v" not in _HTOWN:
+        try:
+            _HTOWN["v"] = _GK.dl_deploy_ms(HT_OWN_DL, LAG_MIN, label="HT own exit (DL 587)")
+        except Exception:
+            _HTOWN["v"] = None
+    return _HTOWN["v"]
+
+
+def exit_era(r):
+    """(696) → 'HT_OWN' (HT opened ≥ the DL 587 deploy + 10 min) · 'V2B'. Runner rows (DL 541) never get here — dedup drops them."""
+    if str(r.get("entry_strategy") or "") == "FRENZY_WILLY_HT":
+        fl, te = _ht_own_floor(), r.get("te")
+        return "HT_OWN" if (fl is not None and te is not None and np.isfinite(te) and int(te) >= fl) else "V2B"
+    return "V2B"
+
+
+def booked_ex_funding(r):
+    """booked net % WITHOUT funding (DL 539 folds it into pnl; no walker has funding) — the parity side only; gates keep `live`."""
+    p = _f(r.get("pnl_percentage"))
+    if p is None:
+        return None
+    f, n = _f(r.get("funding_fee_usd")), _f(r.get("notional_value"))
+    fin = str(r.get("funding_in_pnl")).strip().lower() in ("true", "1", "1.0")
+    return p - f / n * 100.0 if (fin and f is not None and n) else p
+
+
+def replica(P, r, tp):
+    """(696) the fill's OWN live exit on its path → (pct, why)."""
+    era = exit_era(r)
+    if era == "HT_OWN":
+        w = walk_v2(P, tp, cap=HT_OWN_CAP, late=None)
+        return w["pct"], w["why"]
+    w = walk_v2(P, tp)
+    return w["pct"], w["why"]
+
+
 def _price_cols():
-    return (("live", "shadow", "shadow_why", "v2b", "v2b_why", "v2f", "v2f_why", "runner", "src", "side", "delta")
+    return (("live", "shadow", "shadow_why", "v2b", "v2b_why", "v2f", "v2f_why", "rep", "rep_why", "era", "live_xf", "runner", "src", "side",
+             "delta")
             + tuple(x for k_ in SHADOWS for x in (f"sh_{k_}", f"d_{k_}")))
 
 
@@ -355,20 +405,32 @@ def price(c, path_fn=None, fetch=False, now_ms=None):
         E = pd.to_numeric(c.entry_price, errors="coerce")
         te = pd.to_datetime(c.opened_at.astype(str), format="ISO8601", errors="coerce").values.astype("datetime64[ms]").astype("int64")
         c["E"], c["te"] = E.values, te
+        own = np.array([exit_era(r) == "HT_OWN" for r in c[["entry_strategy", "te"]].to_dict("records")], dtype=bool)
         if fetch:
             try:
                 fr = c.assign(src=None)[["ts", "pair", "te", "src"]]
-                WT.ensure_data(fr, OLD_CAP, now_ms or int(pd.Timestamp.now("UTC").value // 1_000_000), fetch=True)
+                nm = now_ms or int(pd.Timestamp.now("UTC").value // 1_000_000)
+                mr = int(getattr(WT, "MAX_REQ", 2))   # (696 review) ONE request budget split between the two passes, never doubled
+                if own.any() and mr >= 2:
+                    WT.ensure_data(fr[~own], OLD_CAP, nm, fetch=True, max_req=mr - 1)
+                    WT.ensure_data(fr[own], HT_OWN_CAP, nm, fetch=True, max_req=1)   # (696) HT's own exit needs its 24 h path
+                else:
+                    WT.ensure_data(fr[~own] if own.any() else fr, OLD_CAP, nm, fetch=True)
             except Exception as e:
                 print(f"  (WILLY_EXIT_V2b: fetch pass skipped: {str(e)[:80]})")
 
         def path_fn(r):
             if not (r["E"] and r["E"] > 0):
                 return None
-            P = FX.load_path(r["pair"], int(r["te"]), float(r["E"]), max(OLD_CAP, 120), tcache)
+            hz = HT_OWN_CAP if exit_era(r) == "HT_OWN" else max(OLD_CAP, 120)
+            P = FX.load_path(r["pair"], int(r["te"]), float(r["E"]), hz, tcache)
             P["_src"] = FX.path_src(P)
             return P
-    cols = {k: [] for k in ("shadow", "shadow_why", "v2b", "v2b_why", "v2f", "v2f_why", "src")}
+    if "te" not in c:
+        c["te"] = pd.to_datetime(c.opened_at.astype(str), format="ISO8601", errors="coerce").values.astype("datetime64[ms]").astype("int64")
+    c["era"] = [exit_era(r) for r in c.to_dict("records")]
+    c["live_xf"] = [booked_ex_funding(r) for r in c.to_dict("records")]
+    cols = {k: [] for k in ("shadow", "shadow_why", "v2b", "v2b_why", "v2f", "v2f_why", "rep", "rep_why", "src")}
     sh = {k: [] for k in SHADOWS}
     for r in c.to_dict("records"):
         try:
@@ -377,7 +439,7 @@ def price(c, path_fn=None, fetch=False, now_ms=None):
             P = None
         if P is None or not len(P.get("t", [])):
             for k, v in (("shadow", np.nan), ("shadow_why", "UNPRICED"), ("v2b", np.nan), ("v2b_why", "UNPRICED"), ("v2f", np.nan),
-                         ("v2f_why", "UNPRICED"), ("src", None)):
+                         ("v2f_why", "UNPRICED"), ("rep", np.nan), ("rep_why", "UNPRICED"), ("src", None)):
                 cols[k].append(v)
             for k in SHADOWS:
                 sh[k].append(np.nan)
@@ -386,8 +448,14 @@ def price(c, path_fn=None, fetch=False, now_ms=None):
         s = shadow_today(P)
         w = walk_v2(P, tp)                       # the LIVE V2b exit (DL 358)
         wf = walk_v2(P, tp, floor=FLOOR)         # the V2 (DL 356) exit — parity of the V2-era fills only
+        try:
+            rp, rw = replica(P, r, tp)           # (696) the fill's own live exit era — parity only
+        except Exception as e:
+            rp, rw = float("nan"), f"ERR {type(e).__name__}"
+        if rw == "UNRES":
+            rp = float("nan")
         for k, v in (("shadow", s["pct"]), ("shadow_why", s["why"]), ("v2b", w["pct"]), ("v2b_why", w["why"]), ("v2f", wf["pct"]),
-                     ("v2f_why", wf["why"]), ("src", P.get("_src", "path"))):
+                     ("v2f_why", wf["why"]), ("rep", rp), ("rep_why", rw), ("src", P.get("_src", "path"))):
             cols[k].append(v)
         for k in SHADOWS:
             sh[k].append(shadow_walk(P, tp, k, r))
@@ -401,15 +469,32 @@ def price(c, path_fn=None, fetch=False, now_ms=None):
 
 
 # ─────────────────────────── gates ───────────────────────────
-def parity(c, col="v2b", label="V2b re-walk"):
-    """→ (ok, text): share of priced fills whose re-walk is within PARITY_TOL of the booked %."""
-    g = c[c[col].notna() & c.live.notna()] if len(c) else c
+def parity(c, col="rep", label="own-era replica"):
+    """→ (ok, text): share of priced fills whose replica matches the booked % (funding stripped): within PARITY_TOL, or (col "rep" only,
+    DECISION_LOG 696) booked STOP_LOSS with a replica STOP — a stop is a market order, its gap is slippage (median printed), not a walker
+    miss. col "v2f" (the V2-era informational line) keeps the plain ±tol rule on the booked %."""
+    if not len(c) or col not in c:
+        return True, f"parity ({label} vs booked): no priced fill yet"
+    bk = pd.to_numeric(c.live_xf, errors="coerce") if (col == "rep" and "live_xf" in c) else c.live
+    m = c[col].notna() & bk.notna()
+    g, b = c[m], bk[m]
     if not len(g):
         return True, f"parity ({label} vs booked): no priced fill yet"
-    within = (pd.to_numeric(g[col]) - g.live).abs() <= PARITY_TOL
-    share = float(within.mean())
+    gap = pd.to_numeric(g[col]) - b
+    within = gap.abs() <= PARITY_TOL
+    slip = pd.Series(False, index=g.index)
+    if col == "rep":
+        slip = ((g.close_reason.astype(str) == "STOP_LOSS") & (g[col + "_why"].astype(str) == "STOP") & ~within
+                & (gap.abs() <= SLIP_MAX))                       # (review) a larger stop gap is a walker / path miss, not slippage
+    match = within | slip
+    share = float(match.mean())
     ok = share >= PARITY_MIN
-    return ok, (f"parity ({label} vs booked, ±{PARITY_TOL}): {int(within.sum())}/{len(g)} = {share * 100:.0f} %"
+    eras = " · ".join(f"{e} {int(match[g.era == e].sum())}/{int((g.era == e).sum())}" for e in sorted(g.era.unique())) if "era" in g else ""
+    sd = (b - pd.to_numeric(g[col]))[slip]
+    sl = (f" · stops booked vs −4 (slippage ≤ {SLIP_MAX:g} pt, not a miss): {int(slip.sum())}, median {float(sd.median()):+.2f}, worst "
+          f"{float(sd.loc[sd.abs().idxmax()]):+.2f}" if slip.any() else "")
+    return ok, (f"parity ({label} vs booked, ±{PARITY_TOL}{' or both stopped' if col == 'rep' else ''}): {int(match.sum())}/{len(g)} = "
+                f"{share * 100:.0f} %" + (f" [{eras}]" if eras else "") + sl
                 + ("" if ok else f" < {PARITY_MIN * 100:.0f} % → no verdict (parity)"))
 
 

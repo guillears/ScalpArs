@@ -152,7 +152,7 @@ def test_run_mixed_book_reverts_and_floor_shadows_become_candidates(tmp_path, mo
     assert "booked avg +1.060 · what V2b would have booked +7.420 · today's +1.25 exit +1.250" in out
     assert "parity (V2-floor re-walk vs booked, ±0.15): 1/1 = 100 %" in out
     assert "runner fills (target > +1.25): 16" in out
-    assert "parity (V2b re-walk vs booked, ±0.15): 17/17 = 100 %" in out
+    assert "parity (own-era replica vs booked, ±0.15 or both stopped): 17/17 = 100 % [V2B 17/17]" in out
     # gates on runner fills: first 10 = 5 TP + 5 stops: live −0.300 vs shadow +1.250 → ALERT · 15 on 8 days: 8×2.25 + 7×(−5.35) = −19.45
     assert "V2B_EARLY: ⛔ RETIRED (DL 531): never frozen (now " in out and "first 10 runner fills: live -0.300 vs shadow +1.250 %/fill (alert if < shadow − 0.15)" in out
     assert "V2B_MAIN: ⛔ RETIRED (DL 531): never frozen (now " in out and "main read (15 runner fills on 8 days): Σ(live − shadow) -19.45 pts" in out
@@ -318,3 +318,41 @@ def test_per_sleeve_split_willy_vs_ht_observe_only(tmp_path):
     assert "same days only (" in out
     lines = S.sleeve_split_lines(S.price(S.cohort(_exports(out_rows), FLOOR_MS)["kept"], path_fn=_fn(paths)), pok=False)
     assert any("no verdict (parity)" in x for x in lines)                                               # the parity guard holds
+
+
+# ─────────── DECISION_LOG 696 — parity on each fill's own exit era ───────────
+def test_runner_rows_are_read_and_dropped_from_the_cohort(tmp_path):
+    """the runner k is in COLS, so read_exports keeps it and dedup's DL 541 drop fires (before 696 it was never read)."""
+    assert {"frenzy_willy_runner_k", "funding_fee_usd", "notional_value", "funding_in_pnl"} <= set(S.COLS)
+    a = _row("RUNUSDT", "2026-11-20 10:00:00", 2.0, 0.6, "WILLY_RUNNER_TRAIL")
+    b = _row("PLAINUSDT", "2026-11-20 11:00:00", 2.0, 2.0, "FRENZY_TP")
+    f = tmp_path / "scalpars_orders_paper_x.csv"
+    pd.DataFrame([dict(a, frenzy_willy_runner_k=2.0), dict(b, frenzy_willy_runner_k=None)]).to_csv(f, index=False)
+    o = S.dedup(S.read_exports(str(tmp_path / "scalpars_orders_paper_*.csv")))
+    assert list(o.pair) == ["PLAINUSDT"]
+
+
+def test_ht_own_exit_era_replica(monkeypatch):
+    """an HT fill opened after the DL 587 deploy is replicated on its own exit: flat TP, no late TP, 1440 min."""
+    monkeypatch.setattr(S, "_HTOWN", {"v": TE0 - MIN})
+    ht = dict(entry_strategy="FRENZY_WILLY_HT", te=TE0)
+    old = dict(entry_strategy="FRENZY_WILLY_HT", te=TE0 - 2 * MIN)
+    assert S.exit_era(ht) == "HT_OWN" and S.exit_era(old) == "V2B" and S.exit_era(dict(entry_strategy="FRENZY_WILLY", te=TE0)) == "V2B"
+    P = _P(TE0, [(1, 0.5, 0.5), (40, 1.0, 1.0), (300, 6.2, 6.2)], cap=1440)
+    assert S.replica(P, ht, 6.0) == (6.0, "TP")                 # HT's own exit waits for +6
+    v, why = S.replica(P, old, 6.0)
+    assert why == "LATE_TP"                                    # the V2b walk takes the +0.25 late line instead
+
+
+def test_parity_counts_a_slipped_stop_and_strips_funding():
+    c = pd.DataFrame([
+        dict(rep=-4.0, rep_why="STOP", live_xf=-4.6, live=-4.6, close_reason="STOP_LOSS", era="HT_OWN"),   # slippage, not a miss
+        dict(rep=6.0, rep_why="TP", live_xf=6.0, live=5.2, close_reason="FRENZY_TP", era="HT_OWN"),        # funding stripped → match
+        dict(rep=1.25, rep_why="TP", live_xf=0.9, live=0.9, close_reason="FRENZY_TP", era="V2B"),          # a real miss
+    ])
+    ok, txt = S.parity(c)
+    assert not ok and "2/3 = 67 %" in txt and "[HT_OWN 2/2 · V2B 0/1]" in txt and "stops booked vs −4 (slippage ≤ 1 pt, not a miss): 1, median -0.60, worst -0.60" in txt
+    far = pd.concat([c, pd.DataFrame([dict(rep=-4.0, rep_why="STOP", live_xf=-5.5, live=-5.5, close_reason="STOP_LOSS", era="V2B")])])
+    assert "2/4 = 50 %" in S.parity(far)[1]                   # a 1.5-pt stop gap is a miss, never hidden as slippage
+    assert S.booked_ex_funding(dict(pnl_percentage=5.2, funding_fee_usd=-8.0, notional_value=1000.0, funding_in_pnl=True)) == 6.0
+    assert S.booked_ex_funding(dict(pnl_percentage=5.2, funding_fee_usd=-8.0, notional_value=1000.0, funding_in_pnl=False)) == 5.2

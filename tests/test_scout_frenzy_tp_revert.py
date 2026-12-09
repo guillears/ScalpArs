@@ -37,7 +37,7 @@ def test_frenzy_willy_tp_rebased_to_dl283():
 
 def test_hook_after_frenzy_willy_tp_and_guarded():
     src = open(os.path.join(HERE, "scripts", "opportunity_scout.py")).read()
-    i, j = src.index("import scout_willy_timecap as _wt"), src.index("import scout_frenzy_tp_revert as _ftr")   # DL 530: FRENZY_WILLY_TP unhooked; anchor on the fetch pass
+    i, j = src.index("scout_willy_timecap RETIRED 2026-12-09"), src.index("import scout_frenzy_tp_revert as _ftr")   # DL 530 / 696: anchor on the retired-line comment
     assert i < j and "try:" in src[j - 400:j] and "except Exception as _ftr_e" in src[j:j + 400]
 
 

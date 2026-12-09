@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""⏱ Scout — WILLY_TIMECAP exit shadow (operator hypothesis 2026-10-09, DECISION_LOG 264; OBSERVE only — never changes config, no bot API).
+"""⛔ RETIRED 2026-12-09 (DECISION_LOG 696, operator: "retire timecap"): its +1 / +1.25 TP no longer exists (V2b target DL 358, runner DL 541,
+HT's own exit DL 587) — walker parity could never pass again. Unhooked from the opportunity scout; still runnable standalone; the module stays
+as the SHARED tick / 1m library (ensure_data, load_1m, _load_day, evaluate_late, net_pct) many scouts and studies import.
+⏱ Scout — WILLY_TIMECAP exit shadow (operator hypothesis 2026-10-09, DECISION_LOG 264; OBSERVE only — never changes config, no bot API).
 
 HYPOTHESIS  FRENZY_WILLY should take its TP (+1 % net) within the first 15 or 20 minutes, else close as it is at that minute — instead of
             today's live exit (TP +frenzy_willy_tp_pct net · NO stop in paper · frenzy_willy_max_hold_minutes 120 cap, read from

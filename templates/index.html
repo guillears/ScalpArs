@@ -676,152 +676,17 @@
             </div>
         </section>
 
-        <!-- Top 50 Pairs Table -->
-        <section>
-            <div class="flex items-center justify-between mb-4">
-                <div class="flex items-center space-x-3">
-                    <h2 class="text-lg font-semibold text-gray-300">Top Pairs by Volume</h2>
-                    <select id="top-pairs-limit" onchange="updateTradingPairsLimit()" class="bg-white/5 border border-white/10 rounded px-2 py-1 text-white text-sm">
-                        <option value="5">Top 5</option>
-                        <option value="10">Top 10</option>
-                        <option value="20">Top 20</option>
-                        <option value="50" selected>Top 50</option>
-                    </select>
-                    <span class="text-xs text-yellow-400/80 ml-2">← Only these pairs can open trades</span>
-                </div>
-                <div class="flex items-center space-x-2 text-sm text-gray-500">
-                    <span>Auto-refresh: 10s</span>
-                    <button id="refresh-btn" onclick="refreshPairs()" class="px-3 py-1 glass rounded-lg hover:bg-white/10 transition">
-                        Refresh Now
-                    </button>
-                    <button type="button" id="manual-entry-btn" onclick="openManualModal()" class="px-2 py-1 glass rounded-lg hover:bg-white/10 transition text-amber-300" title="Manual entry" aria-label="Manual entry">🖐</button>
-                </div>
-            </div>
-            <!-- 🖐 Sep-29 MANUAL sleeve: operator-opened position (bypasses every entry gate; own label MANUAL; own exit mode).
-                 Oct-20 (operator, DECISION_LOG 320): the form lives in a pop-up opened by the 🖐 button in the Top Pairs header; the Note field
-                 is gone (historic notes still show in the MANUAL badge hover); a live risk line sits above the Open button. -->
-            <div id="manual-entry-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="manual-entry-modal-title" onclick="manualModalBackdropClick(event)">
-                <div class="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl border border-amber-500/30 bg-[#1f2333] p-4 shadow-2xl" oninput="manualRiskLine()" onchange="manualRiskLine()">
-                    <div class="flex items-center justify-between mb-3">
-                        <h3 id="manual-entry-modal-title" class="text-sm font-semibold text-amber-300" title="Opens a position NOW at market, bypassing every entry gate and cell multiplier. Labelled MANUAL — never counted in any systematic sleeve. SL/TP are % of price move NET of fees (leverage-invariant, the same pnl every exit uses): 1.5 ≈ −1.4% raw price ≈ −30% of margin at 20×. MAX_HOLD still applies as the universal safety net. The widest stop allowed is leverage-aware: the tighter of the config floor and 80% of the liquidation distance (100/leverage minus 0.5% maintenance margin) — with the default floor: 20× → −3.0%, 30× → −2.3%, 50× → −1.2%, 100× → −0.4%. Works in paper and in LIVE (live: a real market order + an exchange safety stop; needs the broker backstop on and whole-number leverage).">🖐 Manual entry</h3>
-                        <button type="button" id="manual-entry-close" onclick="closeManualModal()" class="px-2 py-0.5 rounded text-gray-400 hover:text-white hover:bg-white/10" title="Close (Esc)" aria-label="Close">✕</button>
-                    </div>
-                    <div class="flex flex-wrap items-end gap-3 text-xs">
-                    <label class="flex flex-col text-gray-400">Pair<input id="manual-pair" type="text" list="manual-pair-list" placeholder="DOGEUSDT" autocomplete="off" oninput="manualPairHint(); manualLimitHint()" class="w-32 bg-white/5 border border-amber-500/40 rounded px-2 py-1 text-amber-200"><datalist id="manual-pair-list"></datalist></label>
-                    <label class="flex flex-col text-gray-400">Side<select id="manual-direction" class="bg-white/5 border border-amber-500/40 rounded px-2 py-1 text-amber-200"><option value="LONG">LONG</option><option value="SHORT">SHORT</option></select></label>
-                    <label class="flex flex-col text-gray-400">Size $<input id="manual-investment" type="number" step="10" min="1" value="500" oninput="manualLimitHint()" class="w-20 bg-white/5 border border-amber-500/40 rounded px-2 py-1 text-amber-200"></label>
-                    <label class="flex flex-col text-gray-400">Lev<input id="manual-leverage" type="number" step="1" min="1" max="125" value="20" oninput="manualLimitHint()" class="w-14 bg-white/5 border border-amber-500/40 rounded px-2 py-1 text-amber-200"></label>
-                    <label class="flex flex-col text-gray-400" title="FIXED = only your SL (and optional TP) · MOMENTUM = the momentum exit stack; refused only when its EMA13-cross exit would close the trade at the first tick (counter-trend entry with the EMA5/EMA8 stack against it) · FLOOR = hard stop at the floor (the widest safe stop for your leverage) + optional TP · FRENZY = the FRENZY sleeve's exit with its CURRENT settings (stop, trailing exit, max hold — see the FRENZY box); no SL / TP to type · BULL-RUN = the Bull-Run sleeve's exit with its CURRENT settings (stop widened by ATR, break-even lock, ATR trail, profit ladder — exact values in the MANUAL badge hover); no SL / TP to type · BULL-RUN TP + CUSTOM SL = your own stop (type it in SL %) until the break-even arms at +1 %, then the same Bull-Run profit side (lock, ATR trail, ladder); no TP to type">Exit<select id="manual-exit-mode" class="bg-white/5 border border-amber-500/40 rounded px-2 py-1 text-amber-200" onchange="manualExitModeChanged()"><option value="FIXED">Custom SL/TP</option><option value="MOMENTUM" selected>Momentum stack</option><option value="FLOOR">Floor stop (+ opt. TP)</option><option value="FRENZY">🔥 Frenzy exit</option><option value="BULLRUN">🌊 Bull-Run exit</option><option value="BULLRUN_SL">🌊 Bull-Run TP + custom SL</option><option value="NOSTOP">🚫 No stop (+ opt. TP)</option></select></label>
-                    <div class="flex flex-col text-gray-400" title="⇄ (DECISION_LOG 326) type the stop / target in % (P&amp;L net of fees, what the engine uses) or in $ (= Size × Lev × % / 100, exactly). The order always carries the %. Remembered in this browser.">Unit<div id="manual-sltp-unit" role="group" aria-label="Stop / target unit" class="flex rounded border border-amber-500/40 overflow-hidden"><button type="button" id="manual-sltp-unit-pct" onclick="manualSetSlTpUnit('pct')" aria-pressed="true" class="px-2 py-1 text-xs">%</button><button type="button" id="manual-sltp-unit-usd" onclick="manualSetSlTpUnit('usd')" aria-pressed="false" class="px-2 py-1 text-xs border-l border-amber-500/40">$</button></div></div>
-                    <label class="flex flex-col text-gray-400"><span class="whitespace-nowrap"><span id="manual-sl-unit-lbl">SL %</span> <span id="manual-sl-conv" class="text-[10px] text-gray-500"></span></span><input id="manual-sl" type="number" step="0.1" min="0" placeholder="1.5" class="w-20 bg-white/5 border border-amber-500/40 rounded px-2 py-1 text-amber-200"></label>
-                    <label class="flex flex-col text-gray-400"><span class="whitespace-nowrap"><span id="manual-tp-unit-lbl">TP %</span> <span id="manual-tp-conv" class="text-[10px] text-gray-500"></span></span><input id="manual-tp" type="number" step="0.1" min="0" placeholder="opt." class="w-20 bg-white/5 border border-amber-500/40 rounded px-2 py-1 text-amber-200"></label>
-                    <div id="manual-emergency-wrap" class="hidden items-end gap-2 text-gray-400" title="🚫 (DECISION_LOG 343) No stop: the bot never closes this trade on a loss (no stop, no floor, no max hold) — only at the TP or when you close it. Emergency stop ticked = ONE stop-market order (close-all) rests on Binance this % of PRICE from the fill (LONG below, SHORT above) — the only stop; it is a price move, not the net-of-fees SL % (the loss is ≈ this % of the position + fees). Unticked = nothing on the loss side: loss unlimited until liquidation. Live: a % at or beyond the liquidation price Binance reports after the fill is moved inside it (you are told)."><label class="flex items-center gap-1 pb-1 whitespace-nowrap"><input id="manual-emergency-on" type="checkbox" checked onchange="manualExitModeChanged()" class="accent-amber-400"> Emergency stop</label><label class="flex flex-col">% of price<input id="manual-emergency-pct" type="number" step="0.5" min="0.5" max="94" value="15" class="w-16 bg-white/5 border border-amber-500/40 rounded px-2 py-1 text-amber-200"></label></div>
-                    <label class="basis-full flex items-center gap-1 text-[11px] text-rose-300" title="⛔ (DECISION_LOG 343) While this position is open the bot opens NO trade of its own (every sleeve refused, counter MANUAL_BLOCK) — to keep the account's collateral for it. Your manual / import / ➕ trades are never blocked. Lifts by itself when this position closes; the dashboard banner has a Lift block button."><input id="manual-block-bot" type="checkbox" class="accent-rose-400"> ⛔ Block bot trades while this is open</label>
-                    <div id="manual-exit-explain" class="basis-full text-[11px] text-sky-200/90 -mt-1" aria-live="polite" title="📖 (DECISION_LOG 338) What the chosen exit will do, from the bot's LIVE saved settings (re-read at page load and after every successful Save) — in the unit picked (% or $; $ = Size × Lev × % / 100). Stops and targets are P&amp;L % net of fees, as the engine reads them. Greyed SL / TP boxes are not used by this exit and are never sent."></div>
-                    <div id="manual-limit-hint" class="hidden basis-full text-[11px] text-gray-500 -mt-1" title="🪜 The exchange's position limit for this pair at the leverage typed (Binance lowers the leverage it allows as the position grows). An order over the limit is refused, never resized."></div>
-                    <div id="manual-pair-hint" class="basis-full text-[11px] text-gray-500 -mt-1" title="What the bot sees for this pair right now — stamped on the order automatically (manual_block_reason / manual_setup_rating / manual_setup_side in the export)"></div>
-                    <div id="manual-risk-line" class="basis-full text-[11px] text-gray-400" title="Loss if the stop fires. SL / stop % are P&amp;L net of fees (the engine closes when the trade's net-of-fees P&amp;L reaches the stop), so the round-trip fee is already inside this figure — no fee is added on top. Slippage past the stop is not included. Account = the latest total portfolio shown on the dashboard."></div>
-                    <div class="basis-full flex justify-end"><button id="manual-open-btn" onclick="openManualPosition()" class="px-4 py-2 rounded-lg bg-amber-500/20 border border-amber-400/60 text-amber-200 hover:bg-amber-500/30 transition font-semibold">Open position</button></div>
-                    </div>
-                </div>
-            </div>
-            <!-- ➕ (DECISION_LOG 324, operator 2026-10-20) ADD TO AN OPEN POSITION — opened by the ➕ button on an Open Orders row. Adds margin at the
-                 row's own leverage INSIDE the same row (one quantity, one average entry, one stop / target, one exchange safety stop) — never a
-                 second position in the Binance app (one-way mode nets it into the bot's row and the bot's exits sell it: BTW 10-20). Fixed-level
-                 exits only (manual Custom / Floor, or any exit you edited); the stop / target P&L % then apply to the NEW average entry. -->
-            <div id="add-position-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="add-position-modal-title" onclick="addModalBackdropClick(event)">
-                <div class="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-xl border border-emerald-500/30 bg-[#1f2333] p-4 shadow-2xl">
-                    <div class="flex items-center justify-between mb-3">
-                        <h3 id="add-position-modal-title" class="text-sm font-semibold text-emerald-300" title="Adds size to this position at market, at its own leverage, inside the same tracked row. The stop / target stay the same P&amp;L % (net of fees) but are re-based on the NEW average entry, so their prices move. Live: Binance must hold exactly this trade (an extra position opened in the app is refused — close it there first); the resting take profit is cancelled before the order and re-placed after it, the exchange safety stop is moved to the new average.">➕ Add to position</h3>
-                        <button type="button" id="add-position-close" onclick="closeAddModal()" class="px-2 py-0.5 rounded text-gray-400 hover:text-white hover:bg-white/10" title="Close (Esc)" aria-label="Close">✕</button>
-                    </div>
-                    <div class="text-xs space-y-1">
-                        <div id="add-pos-head" class="font-semibold text-gray-200"></div>
-                        <div id="add-pos-now" class="text-gray-400"></div>
-                    </div>
-                    <div class="flex flex-wrap items-end gap-3 text-xs mt-3">
-                        <label class="flex flex-col text-gray-400">Add $ (margin)<input id="add-pos-investment" type="number" step="10" min="1" value="" placeholder="100" oninput="addPreviewSoon()" class="w-24 bg-white/5 border border-emerald-500/40 rounded px-2 py-1 text-emerald-200"></label>
-                        <label class="flex flex-col text-gray-400" title="An add always uses the position's own leverage">Lev<input id="add-pos-leverage" type="text" readonly tabindex="-1" class="w-14 bg-white/5 border border-white/10 rounded px-2 py-1 text-gray-400"></label>
-                        <div id="add-pos-max" class="text-[11px] text-gray-500 pb-1"></div>
-                    </div>
-                    <div id="add-pos-preview" class="mt-3 text-[11px] text-gray-300 space-y-0.5"></div>
-                    <div id="add-pos-risk" class="mt-1 text-[11px] text-gray-400" title="Loss if the stop fires on the NEW total size. Stops are P&amp;L % NET of fees (the engine closes when the trade's net-of-fees P&amp;L reaches the stop), so the round-trip fee is already inside this figure. Slippage past the stop is not included. Account = the latest total portfolio shown on the dashboard."></div>
-                    <div id="add-pos-refusal" class="mt-1 text-[11px] text-red-400"></div>
-                    <div class="flex justify-end mt-3"><button id="add-pos-btn" onclick="submitAddPosition()" disabled class="px-4 py-2 rounded-lg bg-emerald-500/20 border border-emerald-400/60 text-emerald-200 hover:bg-emerald-500/30 transition font-semibold disabled:opacity-40 disabled:cursor-not-allowed">Add to position</button></div>
-                </div>
-            </div>
-            <!-- 📥 (DECISION_LOG 328, operator 2026-10-20) IMPORT A POSITION OPENED IN THE BINANCE APP — opened by the 📥 Import button of the banner
-                 above the orders tabs (shown only while Binance holds a position the bot does not track). Books that ONE position as a 🖐
-                 manual trade: the exit picked here, an exchange safety stop placed on Binance, a resting take profit when a fixed TP is set;
-                 entries on the pair unblock. Nothing is bought or sold. -->
-            <div id="import-position-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="import-position-modal-title" onclick="importModalBackdropClick(event)">
-                <div class="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl border border-sky-500/30 bg-[#1f2333] p-4 shadow-2xl" oninput="importRiskLine()" onchange="importRiskLine()">
-                    <div class="flex items-center justify-between mb-3">
-                        <h3 id="import-position-modal-title" class="text-sm font-semibold text-sky-300" title="Takes over a position you opened in the Binance app: no order is sent for the position itself. The bot books it at Binance's own entry price and size (the entry fee is an estimate), places its exchange safety stop, and from then on runs the exit you pick here, exactly like a 🖐 manual trade. SL / TP are P&amp;L % NET of fees on the imported entry. The app's own TP / SL on Binance are cancelled at the import; a kept TP is re-created by the bot at the same price (DECISION_LOG 343). Refused when another kind of order rests on the symbol, when the stop / target is already passed, or when the position changes while it is being imported.">📥 Import from Binance</h3>
-                        <button type="button" id="import-position-close" onclick="closeImportModal()" class="px-2 py-0.5 rounded text-gray-400 hover:text-white hover:bg-white/10" title="Close (Esc)" aria-label="Close">✕</button>
-                    </div>
-                    <div class="text-xs space-y-1">
-                        <div id="import-pos-head" class="font-semibold text-gray-200"></div>
-                        <div id="import-pos-facts" class="text-gray-400"></div>
-                    </div>
-                    <div class="flex flex-wrap items-end gap-3 text-xs mt-3">
-                    <label class="flex flex-col text-gray-400" title="The same exits as the 🖐 manual entry. FIXED = only your SL (and optional TP) · MOMENTUM = the momentum exit stack (refused when its EMA13-cross exit would close the trade at the first tick) · FLOOR = hard stop at the widest safe stop for the position's leverage + optional TP · FRENZY = the FRENZY sleeve's exit with its CURRENT settings · BULL-RUN = the Bull-Run sleeve's exit · BULL-RUN TP + CUSTOM SL = your own stop until the break-even arms, then the Bull-Run profit side">Exit<select id="import-exit-mode" class="bg-white/5 border border-sky-500/40 rounded px-2 py-1 text-sky-200" onchange="importExitModeChanged()"><option value="FIXED">Custom SL/TP</option><option value="MOMENTUM">Momentum stack</option><option value="FLOOR" selected>Floor stop (+ opt. TP)</option><option value="FRENZY">🔥 Frenzy exit</option><option value="BULLRUN">🌊 Bull-Run exit</option><option value="BULLRUN_SL">🌊 Bull-Run TP + custom SL</option><option value="NOSTOP">🚫 No stop (+ opt. TP)</option></select></label>
-                    <div class="flex flex-col text-gray-400" title="⇄ (DECISION_LOG 326) type the stop / target in % (P&amp;L net of fees, what the engine uses) or in $ (= quantity × entry × % / 100, exactly). The import always carries the %. Remembered in this browser.">Unit<div id="import-sltp-unit" role="group" aria-label="Stop / target unit" class="flex rounded border border-sky-500/40 overflow-hidden"><button type="button" id="import-sltp-unit-pct" onclick="importSetSlTpUnit('pct')" aria-pressed="true" class="px-2 py-1 text-xs">%</button><button type="button" id="import-sltp-unit-usd" onclick="importSetSlTpUnit('usd')" aria-pressed="false" class="px-2 py-1 text-xs border-l border-sky-500/40">$</button></div></div>
-                    <label class="flex flex-col text-gray-400"><span class="whitespace-nowrap"><span id="import-sl-unit-lbl">SL %</span> <span id="import-sl-conv" class="text-[10px] text-gray-500"></span></span><input id="import-sl" type="number" step="0.1" min="0" placeholder="1.5" class="w-20 bg-white/5 border border-sky-500/40 rounded px-2 py-1 text-sky-200"></label>
-                    <label class="flex flex-col text-gray-400"><span class="whitespace-nowrap"><span id="import-tp-unit-lbl">TP %</span> <span id="import-tp-conv" class="text-[10px] text-gray-500"></span></span><input id="import-tp" type="number" step="0.1" min="0" placeholder="opt." class="w-20 bg-white/5 border border-sky-500/40 rounded px-2 py-1 text-sky-200"></label>
-                    <div id="import-emergency-wrap" class="hidden items-end gap-2 text-gray-400" title="🚫 (DECISION_LOG 343) No stop: the bot never closes this trade on a loss (no stop, no floor, no max hold) — only at the TP or when you close it. Emergency stop ticked = ONE stop-market order (close-all) rests on Binance this % of PRICE from the entry (LONG below, SHORT above) — the only stop; a price move, not the net-of-fees SL % (the loss is ≈ this % of the position + fees). Refused when it sits at or beyond the liquidation price Binance reports. Unticked = nothing on the loss side: loss unlimited until liquidation."><label class="flex items-center gap-1 pb-1 whitespace-nowrap"><input id="import-emergency-on" type="checkbox" checked onchange="importExitModeChanged()" class="accent-sky-400"> Emergency stop</label><label class="flex flex-col">% of price<input id="import-emergency-pct" type="number" step="0.5" min="0.5" max="94" value="15" class="w-16 bg-white/5 border border-sky-500/40 rounded px-2 py-1 text-sky-200"></label></div>
-                    <div class="basis-full text-[11px] space-y-0.5" title="📥 (DECISION_LOG 343) The orders resting on Binance for this symbol, read when the pop-up opened (re-read at the import). On Import the bot places its own stop first, then CANCELS the app's TP / SL, checks they are gone, books the trade and places its own take profit. Kept TP = the bot's own TP at the same price, covering the whole position. Any other order (an entry limit, a trailing stop …) refuses the import — nothing is changed."><div id="import-app-orders" class="text-gray-400"></div><label id="import-keep-tp-wrap" class="hidden items-center gap-1 text-sky-200"><input id="import-keep-tp" type="checkbox" checked onchange="importExitModeChanged()" class="accent-sky-400"> Keep it (the bot takes it over)</label></div>
-                    <label class="basis-full flex items-center gap-1 text-[11px] text-rose-300" title="⛔ (DECISION_LOG 343) While this position is open the bot opens NO trade of its own (every sleeve refused, counter MANUAL_BLOCK) — to keep the account's collateral for it. Your manual / import / ➕ trades are never blocked. Lifts by itself when this position closes; the dashboard banner has a Lift block button."><input id="import-block-bot" type="checkbox" class="accent-rose-400"> ⛔ Block bot trades while this is open</label>
-                    <div id="import-risk-line" class="basis-full text-[11px] text-gray-400" title="Loss if the stop fires, on the imported position (quantity × entry). Stops are P&amp;L % NET of fees (the engine closes when the trade's net-of-fees P&amp;L reaches the stop), so the round-trip fee is already inside this figure. Slippage past the stop is not included. Account = the latest total portfolio shown on the dashboard."></div>
-                    <div id="import-what-line" class="basis-full text-[11px] text-sky-200/80"></div>
-                    <div class="basis-full flex justify-end"><button id="import-pos-btn" onclick="submitImportPosition()" class="px-4 py-2 rounded-lg bg-sky-500/20 border border-sky-400/60 text-sky-200 hover:bg-sky-500/30 transition font-semibold disabled:opacity-40 disabled:cursor-not-allowed">📥 Import position</button></div>
-                    </div>
-                </div>
-            </div>
-            <div class="glass rounded-xl overflow-hidden">
-                <div class="overflow-x-auto scrollbar-thin max-h-[28rem] overflow-y-auto">
-                    <table class="w-full text-sm">
-                        <thead class="bg-[#262a40] sticky top-0 z-10">
-                            <tr class="text-gray-400 text-left">
-                                <th class="px-3 py-3 font-medium w-[6.5rem] max-w-[6.5rem]">Pair</th>
-                                <th class="px-3 py-3 font-medium text-right">Volume 24h</th>
-                                <th class="px-3 py-3 font-medium text-right" title="💰 Market cap (circulating, USD) — CoinMarketCap data via Binance's Info panel, refreshed every ~30 min. Hover a value for the CMC rank. '–' = not available (futures-only pair / source down). Display only.">Mcap</th>
-                                <th class="px-3 py-3 font-medium text-right">Price</th>
-                                <th class="px-3 py-3 font-medium text-right">EMA5</th>
-                                <th class="px-3 py-3 font-medium text-right">EMA8</th>
-                                <th class="px-3 py-3 font-medium text-right">EMA13</th>
-                                <th class="px-3 py-3 font-medium text-right">EMA20</th>
-                                <th class="px-3 py-3 font-medium text-right" title="EMA5-EMA20 gap">Gap<br>5-20</th>
-                                <th class="px-3 py-3 font-medium text-right" title="EMA5-EMA8 gap, signed like Gap 5-20: + = EMA5 above EMA8, − = EMA5 below EMA8">Gap<br>5-8</th>
-                                <th class="px-3 py-3 font-medium text-right">RSI(12)</th>
-                                <th class="px-3 py-3 font-medium text-right">ADX</th>
-                                <th class="px-3 py-3 font-medium text-right" title="5-minute ATR(14) as % of price, closed candles (Wilder) — the reading the ⚡ SURGE sleeves judge. Yellow = at or above the SURGE ATR floor (only those pairs can be picked when BTC triggers).">ATR 5m</th>
-                                <th class="px-3 py-3 font-medium text-center">Block Reason</th>
-                                <th class="px-3 py-3 font-medium text-center">Confidence</th>
-                                <th class="px-3 py-3 font-medium text-center">Open Positions</th>
-                            </tr>
-                        </thead>
-                        <tbody id="pairs-table-body" class="divide-y divide-white/5">
-                            <tr>
-                                <td colspan="16" class="px-4 py-8 text-center text-gray-500">Loading pairs data...</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </section>
-
-        <!-- Orders Tabs -->
+        <!-- Orders Tabs — 📌 (DECISION_LOG 698) above Top Pairs, Open Orders first: the view acted on most -->
         <section>
             <!-- 📥 (DECISION_LOG 328) shown only while Binance holds a position the bot does not track (UNTRACKED NO_ROW); refreshed with the
                  open-orders cadence (≥ 5 s apart). Each line has its 📥 Import button (opens #import-position-modal). -->
             <div id="import-candidates-banner" class="hidden mb-3 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-xs text-sky-100 space-y-1" role="status" aria-live="polite"></div>
             <div id="manual-block-banner" class="hidden mb-3 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-100 space-y-1" role="status" aria-live="polite" title="⛔ (DECISION_LOG 343) A manual position you flagged blocks every bot entry while it is open (counter MANUAL_BLOCK). It lifts by itself when that position closes."></div>
             <div class="flex items-center space-x-8 border-b border-white/10 mb-4">
-                <button onclick="switchOrdersTab('transactions', event)" id="tab-transactions" class="px-4 py-3 text-sm font-medium text-gray-400 hover:text-white transition tab-active">
+                <button onclick="switchOrdersTab('transactions', event)" id="tab-transactions" class="px-4 py-3 text-sm font-medium text-gray-400 hover:text-white transition">
                     Transactions
                 </button>
-                <button onclick="switchOrdersTab('open', event)" id="tab-open" class="px-4 py-3 text-sm font-medium text-gray-400 hover:text-white transition">
+                <button onclick="switchOrdersTab('open', event)" id="tab-open" class="px-4 py-3 text-sm font-medium text-gray-400 hover:text-white transition tab-active">
                     Open Orders
                 </button>
                 <button onclick="switchOrdersTab('closed', event)" id="tab-closed" class="px-4 py-3 text-sm font-medium text-gray-400 hover:text-white transition">
@@ -833,7 +698,7 @@
             </div>
             
             <!-- Transactions Tab -->
-            <div id="content-transactions" class="glass rounded-xl overflow-hidden">
+            <div id="content-transactions" class="glass rounded-xl overflow-hidden hidden">
                 <div class="overflow-x-auto scrollbar-thin max-h-[28rem] overflow-y-auto">
                     <table class="w-full text-sm">
                         <thead class="bg-white/5 sticky top-0">
@@ -862,7 +727,7 @@
             </div>
             
             <!-- Open Orders Tab -->
-            <div id="content-open" class="glass rounded-xl overflow-hidden hidden">
+            <div id="content-open" class="glass rounded-xl overflow-hidden">
                 <div class="overflow-x-auto scrollbar-thin max-h-[28rem] overflow-y-auto">
                     <table class="w-full text-sm">
                         <thead class="bg-white/5 sticky top-0">
@@ -986,6 +851,142 @@
                 </div>
             </div>
         </section>
+
+        <!-- Top 50 Pairs Table -->
+        <section>
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center space-x-3">
+                    <h2 class="text-lg font-semibold text-gray-300 cursor-pointer select-none" onclick="secFold('pairs')" title="Show / hide the table (📌 DECISION_LOG 698)">Top Pairs by Volume <span id="fold-pairs-chev" class="text-xs text-gray-500">▼</span></h2>
+                    <select id="top-pairs-limit" onchange="updateTradingPairsLimit()" class="bg-white/5 border border-white/10 rounded px-2 py-1 text-white text-sm">
+                        <option value="5">Top 5</option>
+                        <option value="10">Top 10</option>
+                        <option value="20">Top 20</option>
+                        <option value="50" selected>Top 50</option>
+                    </select>
+                    <span class="text-xs text-yellow-400/80 ml-2">← Only these pairs can open trades</span>
+                </div>
+                <div class="flex items-center space-x-2 text-sm text-gray-500">
+                    <span>Auto-refresh: 10s</span>
+                    <button id="refresh-btn" onclick="refreshPairs()" class="px-3 py-1 glass rounded-lg hover:bg-white/10 transition">
+                        Refresh Now
+                    </button>
+                    <button type="button" id="manual-entry-btn" onclick="openManualModal()" class="px-2 py-1 glass rounded-lg hover:bg-white/10 transition text-amber-300" title="Manual entry" aria-label="Manual entry">🖐</button>
+                </div>
+            </div>
+            <!-- 🖐 Sep-29 MANUAL sleeve: operator-opened position (bypasses every entry gate; own label MANUAL; own exit mode).
+                 Oct-20 (operator, DECISION_LOG 320): the form lives in a pop-up opened by the 🖐 button in the Top Pairs header; the Note field
+                 is gone (historic notes still show in the MANUAL badge hover); a live risk line sits above the Open button. -->
+            <div id="manual-entry-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="manual-entry-modal-title" onclick="manualModalBackdropClick(event)">
+                <div class="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl border border-amber-500/30 bg-[#1f2333] p-4 shadow-2xl" oninput="manualRiskLine()" onchange="manualRiskLine()">
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 id="manual-entry-modal-title" class="text-sm font-semibold text-amber-300" title="Opens a position NOW at market, bypassing every entry gate and cell multiplier. Labelled MANUAL — never counted in any systematic sleeve. SL/TP are % of price move NET of fees (leverage-invariant, the same pnl every exit uses): 1.5 ≈ −1.4% raw price ≈ −30% of margin at 20×. MAX_HOLD still applies as the universal safety net. The widest stop allowed is leverage-aware: the tighter of the config floor and 80% of the liquidation distance (100/leverage minus 0.5% maintenance margin) — with the default floor: 20× → −3.0%, 30× → −2.3%, 50× → −1.2%, 100× → −0.4%. Works in paper and in LIVE (live: a real market order + an exchange safety stop; needs the broker backstop on and whole-number leverage).">🖐 Manual entry</h3>
+                        <button type="button" id="manual-entry-close" onclick="closeManualModal()" class="px-2 py-0.5 rounded text-gray-400 hover:text-white hover:bg-white/10" title="Close (Esc)" aria-label="Close">✕</button>
+                    </div>
+                    <div class="flex flex-wrap items-end gap-3 text-xs">
+                    <label class="flex flex-col text-gray-400">Pair<input id="manual-pair" type="text" list="manual-pair-list" placeholder="DOGEUSDT" autocomplete="off" oninput="manualPairHint(); manualLimitHint()" class="w-32 bg-white/5 border border-amber-500/40 rounded px-2 py-1 text-amber-200"><datalist id="manual-pair-list"></datalist></label>
+                    <label class="flex flex-col text-gray-400">Side<select id="manual-direction" class="bg-white/5 border border-amber-500/40 rounded px-2 py-1 text-amber-200"><option value="LONG">LONG</option><option value="SHORT">SHORT</option></select></label>
+                    <label class="flex flex-col text-gray-400">Size $<input id="manual-investment" type="number" step="10" min="1" value="500" oninput="manualLimitHint()" class="w-20 bg-white/5 border border-amber-500/40 rounded px-2 py-1 text-amber-200"></label>
+                    <label class="flex flex-col text-gray-400">Lev<input id="manual-leverage" type="number" step="1" min="1" max="125" value="20" oninput="manualLimitHint()" class="w-14 bg-white/5 border border-amber-500/40 rounded px-2 py-1 text-amber-200"></label>
+                    <label class="flex flex-col text-gray-400" title="FIXED = only your SL (and optional TP) · MOMENTUM = the momentum exit stack; refused only when its EMA13-cross exit would close the trade at the first tick (counter-trend entry with the EMA5/EMA8 stack against it) · FLOOR = hard stop at the floor (the widest safe stop for your leverage) + optional TP · FRENZY = the FRENZY sleeve's exit with its CURRENT settings (stop, trailing exit, max hold — see the FRENZY box); no SL / TP to type · BULL-RUN = the Bull-Run sleeve's exit with its CURRENT settings (stop widened by ATR, break-even lock, ATR trail, profit ladder — exact values in the MANUAL badge hover); no SL / TP to type · BULL-RUN TP + CUSTOM SL = your own stop (type it in SL %) until the break-even arms at +1 %, then the same Bull-Run profit side (lock, ATR trail, ladder); no TP to type">Exit<select id="manual-exit-mode" class="bg-white/5 border border-amber-500/40 rounded px-2 py-1 text-amber-200" onchange="manualExitModeChanged()"><option value="FIXED">Custom SL/TP</option><option value="MOMENTUM" selected>Momentum stack</option><option value="FLOOR">Floor stop (+ opt. TP)</option><option value="FRENZY">🔥 Frenzy exit</option><option value="BULLRUN">🌊 Bull-Run exit</option><option value="BULLRUN_SL">🌊 Bull-Run TP + custom SL</option><option value="NOSTOP">🚫 No stop (+ opt. TP)</option></select></label>
+                    <div class="flex flex-col text-gray-400" title="⇄ (DECISION_LOG 326) type the stop / target in % (P&amp;L net of fees, what the engine uses) or in $ (= Size × Lev × % / 100, exactly). The order always carries the %. Remembered in this browser.">Unit<div id="manual-sltp-unit" role="group" aria-label="Stop / target unit" class="flex rounded border border-amber-500/40 overflow-hidden"><button type="button" id="manual-sltp-unit-pct" onclick="manualSetSlTpUnit('pct')" aria-pressed="true" class="px-2 py-1 text-xs">%</button><button type="button" id="manual-sltp-unit-usd" onclick="manualSetSlTpUnit('usd')" aria-pressed="false" class="px-2 py-1 text-xs border-l border-amber-500/40">$</button></div></div>
+                    <label class="flex flex-col text-gray-400"><span class="whitespace-nowrap"><span id="manual-sl-unit-lbl">SL %</span> <span id="manual-sl-conv" class="text-[10px] text-gray-500"></span></span><input id="manual-sl" type="number" step="0.1" min="0" placeholder="1.5" class="w-20 bg-white/5 border border-amber-500/40 rounded px-2 py-1 text-amber-200"></label>
+                    <label class="flex flex-col text-gray-400"><span class="whitespace-nowrap"><span id="manual-tp-unit-lbl">TP %</span> <span id="manual-tp-conv" class="text-[10px] text-gray-500"></span></span><input id="manual-tp" type="number" step="0.1" min="0" placeholder="opt." class="w-20 bg-white/5 border border-amber-500/40 rounded px-2 py-1 text-amber-200"></label>
+                    <div id="manual-emergency-wrap" class="hidden items-end gap-2 text-gray-400" title="🚫 (DECISION_LOG 343) No stop: the bot never closes this trade on a loss (no stop, no floor, no max hold) — only at the TP or when you close it. Emergency stop ticked = ONE stop-market order (close-all) rests on Binance this % of PRICE from the fill (LONG below, SHORT above) — the only stop; it is a price move, not the net-of-fees SL % (the loss is ≈ this % of the position + fees). Unticked = nothing on the loss side: loss unlimited until liquidation. Live: a % at or beyond the liquidation price Binance reports after the fill is moved inside it (you are told)."><label class="flex items-center gap-1 pb-1 whitespace-nowrap"><input id="manual-emergency-on" type="checkbox" checked onchange="manualExitModeChanged()" class="accent-amber-400"> Emergency stop</label><label class="flex flex-col">% of price<input id="manual-emergency-pct" type="number" step="0.5" min="0.5" max="94" value="15" class="w-16 bg-white/5 border border-amber-500/40 rounded px-2 py-1 text-amber-200"></label></div>
+                    <label class="basis-full flex items-center gap-1 text-[11px] text-rose-300" title="⛔ (DECISION_LOG 343) While this position is open the bot opens NO trade of its own (every sleeve refused, counter MANUAL_BLOCK) — to keep the account's collateral for it. Your manual / import / ➕ trades are never blocked. Lifts by itself when this position closes; the dashboard banner has a Lift block button."><input id="manual-block-bot" type="checkbox" class="accent-rose-400"> ⛔ Block bot trades while this is open</label>
+                    <div id="manual-exit-explain" class="basis-full text-[11px] text-sky-200/90 -mt-1" aria-live="polite" title="📖 (DECISION_LOG 338) What the chosen exit will do, from the bot's LIVE saved settings (re-read at page load and after every successful Save) — in the unit picked (% or $; $ = Size × Lev × % / 100). Stops and targets are P&amp;L % net of fees, as the engine reads them. Greyed SL / TP boxes are not used by this exit and are never sent."></div>
+                    <div id="manual-limit-hint" class="hidden basis-full text-[11px] text-gray-500 -mt-1" title="🪜 The exchange's position limit for this pair at the leverage typed (Binance lowers the leverage it allows as the position grows). An order over the limit is refused, never resized."></div>
+                    <div id="manual-pair-hint" class="basis-full text-[11px] text-gray-500 -mt-1" title="What the bot sees for this pair right now — stamped on the order automatically (manual_block_reason / manual_setup_rating / manual_setup_side in the export)"></div>
+                    <div id="manual-risk-line" class="basis-full text-[11px] text-gray-400" title="Loss if the stop fires. SL / stop % are P&amp;L net of fees (the engine closes when the trade's net-of-fees P&amp;L reaches the stop), so the round-trip fee is already inside this figure — no fee is added on top. Slippage past the stop is not included. Account = the latest total portfolio shown on the dashboard."></div>
+                    <div class="basis-full flex justify-end"><button id="manual-open-btn" onclick="openManualPosition()" class="px-4 py-2 rounded-lg bg-amber-500/20 border border-amber-400/60 text-amber-200 hover:bg-amber-500/30 transition font-semibold">Open position</button></div>
+                    </div>
+                </div>
+            </div>
+            <!-- ➕ (DECISION_LOG 324, operator 2026-10-20) ADD TO AN OPEN POSITION — opened by the ➕ button on an Open Orders row. Adds margin at the
+                 row's own leverage INSIDE the same row (one quantity, one average entry, one stop / target, one exchange safety stop) — never a
+                 second position in the Binance app (one-way mode nets it into the bot's row and the bot's exits sell it: BTW 10-20). Fixed-level
+                 exits only (manual Custom / Floor, or any exit you edited); the stop / target P&L % then apply to the NEW average entry. -->
+            <div id="add-position-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="add-position-modal-title" onclick="addModalBackdropClick(event)">
+                <div class="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-xl border border-emerald-500/30 bg-[#1f2333] p-4 shadow-2xl">
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 id="add-position-modal-title" class="text-sm font-semibold text-emerald-300" title="Adds size to this position at market, at its own leverage, inside the same tracked row. The stop / target stay the same P&amp;L % (net of fees) but are re-based on the NEW average entry, so their prices move. Live: Binance must hold exactly this trade (an extra position opened in the app is refused — close it there first); the resting take profit is cancelled before the order and re-placed after it, the exchange safety stop is moved to the new average.">➕ Add to position</h3>
+                        <button type="button" id="add-position-close" onclick="closeAddModal()" class="px-2 py-0.5 rounded text-gray-400 hover:text-white hover:bg-white/10" title="Close (Esc)" aria-label="Close">✕</button>
+                    </div>
+                    <div class="text-xs space-y-1">
+                        <div id="add-pos-head" class="font-semibold text-gray-200"></div>
+                        <div id="add-pos-now" class="text-gray-400"></div>
+                    </div>
+                    <div class="flex flex-wrap items-end gap-3 text-xs mt-3">
+                        <label class="flex flex-col text-gray-400">Add $ (margin)<input id="add-pos-investment" type="number" step="10" min="1" value="" placeholder="100" oninput="addPreviewSoon()" class="w-24 bg-white/5 border border-emerald-500/40 rounded px-2 py-1 text-emerald-200"></label>
+                        <label class="flex flex-col text-gray-400" title="An add always uses the position's own leverage">Lev<input id="add-pos-leverage" type="text" readonly tabindex="-1" class="w-14 bg-white/5 border border-white/10 rounded px-2 py-1 text-gray-400"></label>
+                        <div id="add-pos-max" class="text-[11px] text-gray-500 pb-1"></div>
+                    </div>
+                    <div id="add-pos-preview" class="mt-3 text-[11px] text-gray-300 space-y-0.5"></div>
+                    <div id="add-pos-risk" class="mt-1 text-[11px] text-gray-400" title="Loss if the stop fires on the NEW total size. Stops are P&amp;L % NET of fees (the engine closes when the trade's net-of-fees P&amp;L reaches the stop), so the round-trip fee is already inside this figure. Slippage past the stop is not included. Account = the latest total portfolio shown on the dashboard."></div>
+                    <div id="add-pos-refusal" class="mt-1 text-[11px] text-red-400"></div>
+                    <div class="flex justify-end mt-3"><button id="add-pos-btn" onclick="submitAddPosition()" disabled class="px-4 py-2 rounded-lg bg-emerald-500/20 border border-emerald-400/60 text-emerald-200 hover:bg-emerald-500/30 transition font-semibold disabled:opacity-40 disabled:cursor-not-allowed">Add to position</button></div>
+                </div>
+            </div>
+            <!-- 📥 (DECISION_LOG 328, operator 2026-10-20) IMPORT A POSITION OPENED IN THE BINANCE APP — opened by the 📥 Import button of the banner
+                 above the orders tabs (shown only while Binance holds a position the bot does not track). Books that ONE position as a 🖐
+                 manual trade: the exit picked here, an exchange safety stop placed on Binance, a resting take profit when a fixed TP is set;
+                 entries on the pair unblock. Nothing is bought or sold. -->
+            <div id="import-position-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="import-position-modal-title" onclick="importModalBackdropClick(event)">
+                <div class="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl border border-sky-500/30 bg-[#1f2333] p-4 shadow-2xl" oninput="importRiskLine()" onchange="importRiskLine()">
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 id="import-position-modal-title" class="text-sm font-semibold text-sky-300" title="Takes over a position you opened in the Binance app: no order is sent for the position itself. The bot books it at Binance's own entry price and size (the entry fee is an estimate), places its exchange safety stop, and from then on runs the exit you pick here, exactly like a 🖐 manual trade. SL / TP are P&amp;L % NET of fees on the imported entry. The app's own TP / SL on Binance are cancelled at the import; a kept TP is re-created by the bot at the same price (DECISION_LOG 343). Refused when another kind of order rests on the symbol, when the stop / target is already passed, or when the position changes while it is being imported.">📥 Import from Binance</h3>
+                        <button type="button" id="import-position-close" onclick="closeImportModal()" class="px-2 py-0.5 rounded text-gray-400 hover:text-white hover:bg-white/10" title="Close (Esc)" aria-label="Close">✕</button>
+                    </div>
+                    <div class="text-xs space-y-1">
+                        <div id="import-pos-head" class="font-semibold text-gray-200"></div>
+                        <div id="import-pos-facts" class="text-gray-400"></div>
+                    </div>
+                    <div class="flex flex-wrap items-end gap-3 text-xs mt-3">
+                    <label class="flex flex-col text-gray-400" title="The same exits as the 🖐 manual entry. FIXED = only your SL (and optional TP) · MOMENTUM = the momentum exit stack (refused when its EMA13-cross exit would close the trade at the first tick) · FLOOR = hard stop at the widest safe stop for the position's leverage + optional TP · FRENZY = the FRENZY sleeve's exit with its CURRENT settings · BULL-RUN = the Bull-Run sleeve's exit · BULL-RUN TP + CUSTOM SL = your own stop until the break-even arms, then the Bull-Run profit side">Exit<select id="import-exit-mode" class="bg-white/5 border border-sky-500/40 rounded px-2 py-1 text-sky-200" onchange="importExitModeChanged()"><option value="FIXED">Custom SL/TP</option><option value="MOMENTUM">Momentum stack</option><option value="FLOOR" selected>Floor stop (+ opt. TP)</option><option value="FRENZY">🔥 Frenzy exit</option><option value="BULLRUN">🌊 Bull-Run exit</option><option value="BULLRUN_SL">🌊 Bull-Run TP + custom SL</option><option value="NOSTOP">🚫 No stop (+ opt. TP)</option></select></label>
+                    <div class="flex flex-col text-gray-400" title="⇄ (DECISION_LOG 326) type the stop / target in % (P&amp;L net of fees, what the engine uses) or in $ (= quantity × entry × % / 100, exactly). The import always carries the %. Remembered in this browser.">Unit<div id="import-sltp-unit" role="group" aria-label="Stop / target unit" class="flex rounded border border-sky-500/40 overflow-hidden"><button type="button" id="import-sltp-unit-pct" onclick="importSetSlTpUnit('pct')" aria-pressed="true" class="px-2 py-1 text-xs">%</button><button type="button" id="import-sltp-unit-usd" onclick="importSetSlTpUnit('usd')" aria-pressed="false" class="px-2 py-1 text-xs border-l border-sky-500/40">$</button></div></div>
+                    <label class="flex flex-col text-gray-400"><span class="whitespace-nowrap"><span id="import-sl-unit-lbl">SL %</span> <span id="import-sl-conv" class="text-[10px] text-gray-500"></span></span><input id="import-sl" type="number" step="0.1" min="0" placeholder="1.5" class="w-20 bg-white/5 border border-sky-500/40 rounded px-2 py-1 text-sky-200"></label>
+                    <label class="flex flex-col text-gray-400"><span class="whitespace-nowrap"><span id="import-tp-unit-lbl">TP %</span> <span id="import-tp-conv" class="text-[10px] text-gray-500"></span></span><input id="import-tp" type="number" step="0.1" min="0" placeholder="opt." class="w-20 bg-white/5 border border-sky-500/40 rounded px-2 py-1 text-sky-200"></label>
+                    <div id="import-emergency-wrap" class="hidden items-end gap-2 text-gray-400" title="🚫 (DECISION_LOG 343) No stop: the bot never closes this trade on a loss (no stop, no floor, no max hold) — only at the TP or when you close it. Emergency stop ticked = ONE stop-market order (close-all) rests on Binance this % of PRICE from the entry (LONG below, SHORT above) — the only stop; a price move, not the net-of-fees SL % (the loss is ≈ this % of the position + fees). Refused when it sits at or beyond the liquidation price Binance reports. Unticked = nothing on the loss side: loss unlimited until liquidation."><label class="flex items-center gap-1 pb-1 whitespace-nowrap"><input id="import-emergency-on" type="checkbox" checked onchange="importExitModeChanged()" class="accent-sky-400"> Emergency stop</label><label class="flex flex-col">% of price<input id="import-emergency-pct" type="number" step="0.5" min="0.5" max="94" value="15" class="w-16 bg-white/5 border border-sky-500/40 rounded px-2 py-1 text-sky-200"></label></div>
+                    <div class="basis-full text-[11px] space-y-0.5" title="📥 (DECISION_LOG 343) The orders resting on Binance for this symbol, read when the pop-up opened (re-read at the import). On Import the bot places its own stop first, then CANCELS the app's TP / SL, checks they are gone, books the trade and places its own take profit. Kept TP = the bot's own TP at the same price, covering the whole position. Any other order (an entry limit, a trailing stop …) refuses the import — nothing is changed."><div id="import-app-orders" class="text-gray-400"></div><label id="import-keep-tp-wrap" class="hidden items-center gap-1 text-sky-200"><input id="import-keep-tp" type="checkbox" checked onchange="importExitModeChanged()" class="accent-sky-400"> Keep it (the bot takes it over)</label></div>
+                    <label class="basis-full flex items-center gap-1 text-[11px] text-rose-300" title="⛔ (DECISION_LOG 343) While this position is open the bot opens NO trade of its own (every sleeve refused, counter MANUAL_BLOCK) — to keep the account's collateral for it. Your manual / import / ➕ trades are never blocked. Lifts by itself when this position closes; the dashboard banner has a Lift block button."><input id="import-block-bot" type="checkbox" class="accent-rose-400"> ⛔ Block bot trades while this is open</label>
+                    <div id="import-risk-line" class="basis-full text-[11px] text-gray-400" title="Loss if the stop fires, on the imported position (quantity × entry). Stops are P&amp;L % NET of fees (the engine closes when the trade's net-of-fees P&amp;L reaches the stop), so the round-trip fee is already inside this figure. Slippage past the stop is not included. Account = the latest total portfolio shown on the dashboard."></div>
+                    <div id="import-what-line" class="basis-full text-[11px] text-sky-200/80"></div>
+                    <div class="basis-full flex justify-end"><button id="import-pos-btn" onclick="submitImportPosition()" class="px-4 py-2 rounded-lg bg-sky-500/20 border border-sky-400/60 text-sky-200 hover:bg-sky-500/30 transition font-semibold disabled:opacity-40 disabled:cursor-not-allowed">📥 Import position</button></div>
+                    </div>
+                </div>
+            </div>
+            <div id="fold-pairs-body" data-fold-key="pairs" data-fold-default="open" class="glass rounded-xl overflow-hidden">
+                <div class="overflow-x-auto scrollbar-thin max-h-[28rem] overflow-y-auto">
+                    <table class="w-full text-sm">
+                        <thead class="bg-[#262a40] sticky top-0 z-10">
+                            <tr class="text-gray-400 text-left">
+                                <th class="px-3 py-3 font-medium w-[6.5rem] max-w-[6.5rem]">Pair</th>
+                                <th class="px-3 py-3 font-medium text-right">Volume 24h</th>
+                                <th class="px-3 py-3 font-medium text-right" title="💰 Market cap (circulating, USD) — CoinMarketCap data via Binance's Info panel, refreshed every ~30 min. Hover a value for the CMC rank. '–' = not available (futures-only pair / source down). Display only.">Mcap</th>
+                                <th class="px-3 py-3 font-medium text-right">Price</th>
+                                <th class="px-3 py-3 font-medium text-right">EMA5</th>
+                                <th class="px-3 py-3 font-medium text-right">EMA8</th>
+                                <th class="px-3 py-3 font-medium text-right">EMA13</th>
+                                <th class="px-3 py-3 font-medium text-right">EMA20</th>
+                                <th class="px-3 py-3 font-medium text-right" title="EMA5-EMA20 gap">Gap<br>5-20</th>
+                                <th class="px-3 py-3 font-medium text-right" title="EMA5-EMA8 gap, signed like Gap 5-20: + = EMA5 above EMA8, − = EMA5 below EMA8">Gap<br>5-8</th>
+                                <th class="px-3 py-3 font-medium text-right">RSI(12)</th>
+                                <th class="px-3 py-3 font-medium text-right">ADX</th>
+                                <th class="px-3 py-3 font-medium text-right" title="5-minute ATR(14) as % of price, closed candles (Wilder) — the reading the ⚡ SURGE sleeves judge. Yellow = at or above the SURGE ATR floor (only those pairs can be picked when BTC triggers).">ATR 5m</th>
+                                <th class="px-3 py-3 font-medium text-center">Block Reason</th>
+                                <th class="px-3 py-3 font-medium text-center">Confidence</th>
+                                <th class="px-3 py-3 font-medium text-center">Open Positions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="pairs-table-body" class="divide-y divide-white/5">
+                            <tr>
+                                <td colspan="16" class="px-4 py-8 text-center text-gray-500">Loading pairs data...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
 
         <!-- Daily P&L Calendar (Jun 11, 2026 — Option A: computed from closed orders;
              clears with paper reset by design, full lifetime history in live mode) -->
@@ -8819,7 +8820,7 @@
         let isPaperMode = true;
         let timerInterval = null;
         let runtimeSeconds = 0;
-        let currentTab = 'transactions';
+        let currentTab = 'open';   // 📌 (DECISION_LOG 698) Open Orders first; the last tab picked is restored at load (localStorage ordersTab)
         // Jul 22: signature of the newest closed order (id + closed_at), NOT a count —
         // /api/orders/closed is capped at 100 rows, so a count check froze once the
         // batch crossed 100 closed trades and the analytics tables went stale.
@@ -9006,7 +9007,8 @@
             setInterval(() => {
                 if (document.hidden) return;
                 const _now = Date.now();
-                const _ooEvery = currentTab !== 'open' ? 15000 : (_isCoarsePointer() ? 3000 : 0);
+                // 📌 (DECISION_LOG 698) with NO open position the Open tab polls every 5 s (nothing to watch); a position open → 1 s (3 s on touch)
+                const _ooEvery = currentTab !== 'open' ? 15000 : (window._ooHasOpen === false ? 5000 : (_isCoarsePointer() ? 3000 : 0));
                 if (_now - _ooLast < _ooEvery - 50) return;
                 if (_rfGuard('oo', loadOpenOrders)) _ooLast = _now;   // (Nov-16 review) a refused tick retries next second
             }, 1000);
@@ -20384,6 +20386,7 @@
             if (_ordersTabLast.tab === tab && _ts - _ordersTabLast.at >= 0 && _ts - _ordersTabLast.at < 600) return;   // pointerup + click of one tap
             _ordersTabLast = { tab, at: _ts };
             currentTab = tab;
+            try { localStorage.setItem('ordersTab', tab); } catch (e) {}   // 📌 (698) restored at the next load
             
             ['transactions', 'open', 'closed', 'bnb-swaps'].forEach(t => {
                 document.getElementById(`tab-${t}`).classList.remove('tab-active');
@@ -20576,7 +20579,8 @@
             }, opts);
             const watch = () => {
                 const tb = document.getElementById('pairs-table-body');
-                const sec = tb && tb.closest('section');
+                // 📌 (DECISION_LOG 698 review) the table card itself — folded (display:none) it never intersects, so a hidden table is not redrawn
+                const sec = tb && (document.getElementById('fold-pairs-body') || tb.closest('section'));
                 if (!sec || typeof IntersectionObserver === 'undefined') return;   // no observer → always render (old behaviour)
                 new IntersectionObserver((entries) => {
                     const vis = entries.some(en => en.isIntersecting);
@@ -20604,6 +20608,7 @@
                 (data || []).forEach(o => { if (o && o.id != null) window._openOrdersById[o.id] = o; });
                 try { renderManualBlockBanner(data || []); } catch (e) {}   // ⛔ (DECISION_LOG 343) the "bot trades blocked" banner
                 
+                window._ooHasOpen = !!(data && data.length);   // 📌 (698) the Open-tab poll cadence: 1 s with a position, 5 s without
                 if (!data || data.length === 0) {
                     _setHTMLIfChanged(tbody, '<tr><td colspan="20" class="px-4 py-8 text-center text-gray-500">No open orders</td></tr>');
                     return;
@@ -26918,6 +26923,13 @@
                     else fetch('/__layout-diag?' + q, { method: 'POST', keepalive: true }).catch(function () {});
                 } catch (e) {}
             }, 6000);
+        } catch (e) {}
+    })();
+    // 📌 (DECISION_LOG 698) the orders tabs open on Open Orders; the tab picked last (localStorage ordersTab) is restored at load. Never throws.
+    (function () {
+        try {
+            var t = null; try { t = localStorage.getItem('ordersTab'); } catch (e) {}
+            if (t && t !== 'open' && ['transactions', 'closed', 'bnb-swaps'].indexOf(t) >= 0 && typeof switchOrdersTab === 'function') switchOrdersTab(t);
         } catch (e) {}
     })();
     // 📚 (DECISION_LOG 697) section folds — the Trading Configuration bar on every section here (summary · deep analytics · charts · Portfolio

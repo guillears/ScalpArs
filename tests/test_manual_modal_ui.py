@@ -9,12 +9,12 @@ UI = open(os.path.join(ROOT, "templates", "index.html"), encoding="utf-8").read(
 
 def _modal_html():
     a = UI.index('<div id="manual-entry-modal"')
-    b = UI.index('<div class="glass rounded-xl overflow-hidden">', a)
+    b = UI.index('<div id="fold-pairs-body"', a)   # (698) the Top Pairs table card
     return UI[a:b]
 
 
 def test_hand_button_sits_in_the_top_pairs_header():
-    a = UI.index("Top Pairs by Volume</h2>")
+    a = UI.index('id="fold-pairs-chev"')   # (698) the Top Pairs title now ends with its fold chevron
     b = UI.index('<div id="manual-entry-modal"', a)
     header = UI[a:b]
     assert 'id="refresh-btn"' in header

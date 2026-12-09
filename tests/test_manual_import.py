@@ -420,7 +420,7 @@ def test_schema_migration_and_csv_columns():
 
 def test_ui_banner_modal_and_badges():
     assert UI.count('id="import-candidates-banner"') == 1 and UI.index('id="import-candidates-banner"') < UI.index('id="tab-open"')
-    a = UI.index('<div id="import-position-modal"'); m = UI[a:UI.index('<div class="glass rounded-xl overflow-hidden">', a)]
+    a = UI.index('<div id="import-position-modal"'); m = UI[a:UI.index('<div id="fold-pairs-body"', a)]
     for i in ("import-position-close", "import-pos-head", "import-pos-facts", "import-exit-mode", "import-sltp-unit-pct", "import-sltp-unit-usd",
               "import-sl", "import-tp", "import-sl-unit-lbl", "import-tp-unit-lbl", "import-sl-conv", "import-tp-conv", "import-risk-line",
               "import-what-line", "import-pos-btn"):

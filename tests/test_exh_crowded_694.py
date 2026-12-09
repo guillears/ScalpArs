@@ -75,17 +75,53 @@ def test_engine_unread_fails_open_and_counts():
     assert len(opens) == 1 and "EXH_CROWDED_SHORTS_UNREAD" in e.blocks and opens[0]["entry_exh_btc_funding"] is None
 
 
-def test_engine_switch_off_never_reads():
+def test_engine_switch_off_still_stamps_never_blocks():
+    """(694 deep review) switch OFF: the funding is still read and stamped (observe trail), a crowded market never blocks."""
     import services.trading_engine as TE
     mp = pytest.MonkeyPatch()
     try:
-        async def boom(self):
-            raise AssertionError("must not read when off")
-        mp.setattr(TE.TradingEngine, "_btc_settled_funding", boom)
+        async def crowded(self):
+            return -0.0001
+        mp.setattr(TE.TradingEngine, "_btc_settled_funding", crowded)
         e, opens, sig, _, _ = TX._run(mp, k=1, th_kw=dict(exhaustion_crowded_shorts_block_enabled=False), oi_rows=[])
-        assert len(opens) == 1 and opens[0]["entry_exh_btc_funding"] is None
+        assert len(opens) == 1 and opens[0]["entry_exh_btc_funding"] == -0.0001
     finally:
         mp.undo()
+
+
+def test_reader_backs_off_after_a_failed_read(monkeypatch):
+    """(694 deep review) an outage with no cache: one real read, then no new read for 60 s (no 4 s wait on every EXH signal)."""
+    import asyncio
+    import services.trading_engine as TE
+    e = TE.TradingEngine.__new__(TE.TradingEngine)
+    calls = []
+
+    async def hist(*a, **k):
+        calls.append(1)
+        return None
+    monkeypatch.setattr(TE.binance_service, "fetch_funding_history", hist)
+    assert asyncio.run(e._btc_settled_funding_read()) is None and asyncio.run(e._btc_settled_funding_read()) is None and len(calls) == 1
+    old = e._btc_fs_fail_ms = e._btc_fs_fail_ms - 61_000
+    asyncio.run(e._btc_settled_funding_read())
+    assert len(calls) == 2 and e._btc_fs_fail_ms > old                                    # the real failure refreshed the back-off clock
+
+
+def test_scout_freezes_only_when_window_8_is_closed(tmp_path, monkeypatch):
+    import scout_exh_crowded_694 as S
+    H = 3_600_000
+    ts = [i * 24 * H for i in range(8)]                     # 8 windows, one priced signal each, all losers
+    rows = iter([(-5.0,)] * 8)
+    monkeypatch.setattr(S.SO, "row_levels", lambda *a: (7.0, 6.0))
+    monkeypatch.setattr(S.SO, "price_signal", lambda *a, **k: next(rows))
+    monkeypatch.setattr(S.SO, "_save", lambda *a, **k: None)
+    monkeypatch.setattr(S, "cohort", lambda j, f: [dict(pair="X", _t=t, exh_signal_at="x") for t in ts])
+    st = tmp_path / "st.json"
+    txt = S.report(None, now_ms=ts[-1] + 2 * H, state_path=str(st), floor_ms=0)          # window 8 may still grow → not frozen
+    assert "FROZEN" not in txt and not st.exists()
+    rows = iter([(-5.0,)] * 8)
+    monkeypatch.setattr(S.SO, "price_signal", lambda *a, **k: next(rows))
+    txt = S.report(None, now_ms=ts[-1] + 31 * H, state_path=str(st), floor_ms=0)         # > GAP + 24 h after its last signal → frozen
+    assert "FROZEN" in txt and "KEEP" in txt
 
 
 def test_settled_funding_reader_cache_and_fallback(monkeypatch):
@@ -145,3 +181,19 @@ def test_scout_windows_verdict_and_hooks():
     import observe_registry as R
     assert "scout_exh_crowded_694.py" in R.EXIT
     assert "reports/SCOUT_EXH_CROWDED_694.json" in open(os.path.join(ROOT, ".gitignore"), encoding="utf-8").read()
+
+
+def test_scout_saves_the_price_cache_and_reports_a_failed_state_write(tmp_path, monkeypatch):
+    """(694 review) the shared price cache is saved every run; a failed state write is reported, never shown as FROZEN."""
+    import scout_exh_crowded_694 as S
+    import scout_exh_regime_650 as RG
+    H = 3_600_000
+    ts = [i * 24 * H for i in range(9)]                      # 9 windows → window 8 closed
+    saved = []
+    monkeypatch.setattr(S.SO, "row_levels", lambda *a: (7.0, 6.0))
+    monkeypatch.setattr(S.SO, "price_signal", lambda *a, **k: (-5.0,))
+    monkeypatch.setattr(S.SO, "_save", lambda d, p=None: saved.append(p))
+    monkeypatch.setattr(S, "cohort", lambda j, f: [dict(pair="X", _t=t, exh_signal_at="x") for t in ts])
+    monkeypatch.setattr(RG, "_save", lambda d, p: False)
+    txt = S.report(None, now_ms=ts[-1] + H, state_path=str(tmp_path / "st.json"), floor_ms=0)
+    assert S.SO.CACHE in saved and "FROZEN" not in txt and "not saved" in txt

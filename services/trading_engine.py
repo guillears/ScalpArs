@@ -11620,7 +11620,7 @@ class TradingEngine:
         # 🫂 (DECISION_LOG 694, DECLARED OVERRIDE) EXH_CROWDED_SHORTS — market-wide, every universe, after every other RULE gate: BTC's last SETTLED
         # funding < the cut (0) → the whole market is crowded short → BLOCKED, journaled with the shadow fields the revert scout prices
         # (scripts/scout_exh_crowded_694.py). Unreadable → FAIL-OPEN (counted EXH_CROWDED_SHORTS_UNREAD).
-        _btc_fs = await self._btc_settled_funding() if _exh_rules.crowded_enabled(th) else None
+        _btc_fs = await self._btc_settled_funding()   # (694 deep review) read even with the switch OFF — the stamp keeps the observe trail; crowded_block judges only when ON
         _cr_code, _cr_unread, _cr_why = _exh_rules.crowded_block(_btc_fs, th)
         if _cr_unread:
             self._exh_count(_exh_rules.B_CROWDED_UNREAD, pair)
@@ -12347,11 +12347,15 @@ class TradingEngine:
     async def _btc_settled_funding_read(self) -> Optional[float]:
         """🫂 (DECISION_LOG 694) BTCUSDT's last SETTLED funding rate (decimal per settlement) from the public funding history — cached 10 min (settlements
         are 8 h apart), ≤ 4 s per read; a failed read returns the cached value while ≤ 9 h old, else None (the caller fails OPEN). Never raises."""
+        _backoff = False
         try:
             now_ms = int(_leash_time.time() * 1000)
             hit = getattr(self, '_btc_fs_cache', None)
             if hit and now_ms - hit[0] <= 600_000:
                 return hit[1]
+            _backoff = now_ms - int(getattr(self, '_btc_fs_fail_ms', 0) or 0) < 60_000   # (694 deep review) a failed read is retried ≤ once a minute
+            if _backoff:
+                raise RuntimeError("read failed < 60 s ago")
             rows = await asyncio.wait_for(binance_service.fetch_funding_history('BTCUSDT', now_ms - 3 * 86_400_000, now_ms), 4.0)
             rows = [r for r in (rows or []) if int(r[0]) <= now_ms]
             if rows:
@@ -12361,6 +12365,8 @@ class TradingEngine:
                     return v
             raise RuntimeError("no settled row")
         except Exception:
+            if not _backoff:   # a real read attempt failed (not the back-off itself) → wait ≥ 60 s before the next one
+                self._btc_fs_fail_ms = int(_leash_time.time() * 1000)
             hit = getattr(self, '_btc_fs_cache', None)
             if hit and int(_leash_time.time() * 1000) - hit[2] <= 9 * 3_600_000:
                 return hit[1]

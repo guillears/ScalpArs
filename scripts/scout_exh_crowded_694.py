@@ -110,6 +110,7 @@ def report(journal, now_ms=None, state_path=STATE, floor_ms="auto"):
             nodata.append(tag)
             continue
         rows.append((r["_t"], float(p[0])))
+    SO._save(cache, SO.CACHE)   # (694 deep review) keep the priced paths — never re-fetch the whole cohort every run
     w = windows([t for t, _ in rows])
     means = {}
     for (t, v), k in zip(rows, w):
@@ -121,11 +122,17 @@ def report(journal, now_ms=None, state_path=STATE, floor_ms="auto"):
     rec = (st or {}).get(KEY) if st is not None else None
     if st is not None and not rec:
         v, txt = verdict(wm)
-        if v != "COLLECTING" and not halted and state_path:
+        # (694 deep review) freeze only once window N_WIN is CLOSED: a later window exists, or its last priced signal is > GAP + 24 h old
+        _w8 = [t for (t, _), k in zip(rows, w) if k == N_WIN - 1]
+        closed = len(wm) > N_WIN or (bool(_w8) and now_ms > max(_w8) + GAP_MS + 86_400_000)
+        if v != "COLLECTING" and not halted and closed and state_path:
             rec = dict(verdict=v, detail=txt, run_at=time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(now_ms / 1000)))
             st[KEY] = rec
-            if not SO._save(st, state_path):
+            import scout_exh_regime_650 as _RG     # its _save returns True / False (SO._save returns None)
+            if not _RG._save(st, state_path):
+                st.pop(KEY, None)
                 rec = None
+                out.append("  ⚠ state not saved — not frozen, re-read next run")
     if rec:
         out.append(f"  FROZEN ({rec.get('run_at')}): {rec.get('verdict')} — {rec.get('detail')} (alert only · operator switches)")
     else:

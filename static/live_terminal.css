@@ -800,51 +800,7 @@ body.lt-mode header.glass + .glass * {
 }
 #live-terminal-view .lt-pos-waiting .lt-label-mini { color: var(--lt-label); font-size: 10px; }
 
-/* ── Filter funnel panel ──────────────────────────────────────────────── */
-#live-terminal-view .lt-funnel-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  font-size: 11px;
-  line-height: 14px;
-  padding: 0;
-  color: var(--lt-fg);
-  transition: background 0.2s ease-out;
-  border-radius: 0;
-}
-#live-terminal-view .lt-funnel-row .lt-funnel-num {
-  font-weight: 600;
-  color: var(--lt-fg-bright);
-  min-width: 36px;
-  text-align: right;
-}
-#live-terminal-view .lt-funnel-row .lt-funnel-label {
-  color: var(--lt-label);
-  font-size: 10px;
-  letter-spacing: 0.04em;
-}
-#live-terminal-view .lt-funnel-row .lt-funnel-delta {
-  color: rgba(239, 68, 68, 0.7);
-  font-size: 10px;
-  margin-left: 6px;
-}
-#live-terminal-view .lt-funnel-row.lt-funnel-flash {
-  background: rgba(34, 197, 94, 0.18);
-}
-#live-terminal-view .lt-funnel-arrow {
-  text-align: center;
-  font-size: 9px;
-  line-height: 12px;
-  color: rgba(34, 197, 94, 0.4);
-  letter-spacing: 0.15em;
-  padding: 0;
-  margin: 0;
-  animation: lt-arrow-pulse 2.6s ease-in-out infinite;
-}
-@keyframes lt-arrow-pulse {
-  0%, 100% { opacity: 0.25; }
-  50%      { opacity: 0.75; }
-}
+/* ── Filter funnel panel: one line since DECISION_LOG 712 (rules at the end of this file) ── */
 
 /* ── Stats bar — bigger, glow on values ───────────────────────────────── */
 #live-terminal-view .lt-footerbar {
@@ -1045,3 +1001,11 @@ body.lt-mode header.glass + .glass * {
 #live-terminal-view .lt-w-fold { color: #7c8a99; line-height: 17px; }
 #live-terminal-view .lt-w-fold span { white-space: nowrap; }
 #live-terminal-view .lt-chip.c-hot_blocked { border-color: #475569; color: #64748b; text-decoration: line-through; }   /* (710) hot but EXH would refuse it */
+
+/* 📏 (DECISION_LOG 712) Pair Funnel = one line; the Positions panel above takes the freed height */
+#live-terminal-view .lt-funnel-panel { flex: 0 0 auto; }
+#live-terminal-view .lt-funnel-line { font-size: 11px; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+#live-terminal-view .lt-funnel-line .lt-fn-step { color: #94a3b8; }
+#live-terminal-view .lt-funnel-line .lt-fn-active { color: var(--lt-fg-bright); font-weight: 600; }
+#live-terminal-view .lt-funnel-line { transition: background 0.2s ease-out; }
+#live-terminal-view .lt-funnel-line.lt-funnel-flash { background: rgba(34, 197, 94, 0.18); }

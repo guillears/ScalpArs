@@ -1375,23 +1375,16 @@
     if (!elFunnelBody) return;
     const f = state.funnel;
     const fmt = v => v == null ? '—' : String(v);
-    const fmtDelta = v => (v == null || v === 0) ? '' : `-${v}`;
     const flashCls = flash ? ' lt-funnel-flash' : '';
-    // Labels shortened (drop "filter" suffix) so they fit the panel width.
-    elFunnelBody.innerHTML = `
-      <div class="lt-funnel-row${flashCls}"><span class="lt-funnel-num">${fmt(f.totalBinance)}</span><span class="lt-funnel-label">total</span></div>
-      <div class="lt-funnel-arrow">▼ new-listing</div>
-      <div class="lt-funnel-row${flashCls}"><span class="lt-funnel-num">${fmt(f.afterNewListing)}</span><span class="lt-funnel-delta">${fmtDelta(f.excludedNewListing)}</span></div>
-      <div class="lt-funnel-arrow">▼ alpha-subtype</div>
-      <div class="lt-funnel-row${flashCls}"><span class="lt-funnel-num">${fmt(f.afterAlpha)}</span><span class="lt-funnel-delta">${fmtDelta(f.excludedAlpha)}</span></div>
-      <div class="lt-funnel-arrow">▼ blacklist</div>
-      <div class="lt-funnel-row${flashCls}"><span class="lt-funnel-num">${fmt(f.afterBlacklist)}</span><span class="lt-funnel-delta">${fmtDelta(f.excludedBlacklist)}</span></div>
-      <div class="lt-funnel-arrow">▼ scan limit</div>
-      <div class="lt-funnel-row${flashCls}"><span class="lt-funnel-num">${fmt(f.active)}</span><span class="lt-funnel-label">active</span></div>
-    `;
+    // 📏 (DECISION_LOG 712) ONE line — the funnel rarely changes, its space goes to the panels that do
+    const step = (n, d, lbl) => `<span class="lt-fn-step" title="${escapeText(lbl)}${d ? ' (−' + d + ')' : ''}">${escapeText(fmt(n))}</span>`;
+    elFunnelBody.innerHTML = `<div class="lt-funnel-line${flashCls}" title="Binance perps → after new listings → after Alpha coins → after the blacklist → scanned">`
+      + step(f.totalBinance, 0, 'Binance perps') + ' → ' + step(f.afterNewListing, f.excludedNewListing, 'after new listings')
+      + ' → ' + step(f.afterAlpha, f.excludedAlpha, 'after Alpha coins') + ' → ' + step(f.afterBlacklist, f.excludedBlacklist, 'after the blacklist')
+      + ' → <span class="lt-fn-active" title="scanned each cycle (scan limit)">' + escapeText(fmt(f.active)) + '</span></div>';
     if (flash) {
       setTimeout(() => {
-        elFunnelBody.querySelectorAll('.lt-funnel-flash').forEach(el => el.classList.remove('lt-funnel-flash'));
+        elFunnelBody.querySelectorAll('.lt-funnel-line.lt-funnel-flash').forEach(el => el.classList.remove('lt-funnel-flash'));
       }, 220);
     }
   }

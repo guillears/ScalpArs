@@ -39,3 +39,11 @@ def test_no_theatre_left_and_every_cell_is_painted_from_data():
     assert "const lag = Date.now() - (Number(evt.ts) || 0) * 1000;" in JS and "if (!isReplay) {" in JS   # LAT on live events only
     assert "Starting scan_and_trade cycle/.test(msg)) {\n        state.scanCycle += 1;" in JS            # cyc counts real scans
     assert "real.sys = evt.hb.state.sys || {}; updateRealStats();" in JS
+
+
+def test_712_pair_funnel_is_one_line():
+    js = open(os.path.join(ROOT, "static", "live_terminal.js")).read()
+    html = open(os.path.join(ROOT, "templates", "index.html")).read()
+    assert 'class="lt-side-panel lt-funnel-panel"' in html and html.count('id="lt-funnel-body"') == 1
+    assert '<div class="lt-funnel-line${flashCls}"' in js and "lt-funnel-arrow" not in js       # the 9-line ladder is gone
+    assert 'title="scanned each cycle (scan limit)">' in js

@@ -333,3 +333,19 @@ def test_round2b_stamps_settle_the_entry_minute_and_family_y():
     holed = _bars([(0.1, -0.1)] * 3 + [(0.1, -0.1)] * 5 + [(1.5, -0.1)] * (PL.HORIZON_MIN + 300)).drop(index=[3, 4, 5])
     k = PL.label_from_bars(holed, T0 + 5_000, T0 + 30 * MIN, 100.0, "LONG", 0.8, 1.0, 3.9, now_ms=T0 + 10 ** 12, peak=1.5, trough=-0.1)
     assert k["label"] == "WORKED" and k["pass_min"] == pytest.approx(7.9, abs=0.1)     # real bar time after the hole (F4)
+
+
+def test_cache_key_carries_the_entry_price_and_stamps(monkeypatch, tmp_path):   # DL 704: v3 returned a stale label for a re-priced entry
+    import scout_willy_timecap as WT
+    monkeypatch.setattr(PL, "CACHE", str(tmp_path / "c.json"))
+    monkeypatch.setattr(PL, "stop_y", lambda s, table=None: (3.91, "config"))
+    path = [(0.1, -1.0), (0.2, -2.0), (0.0, -4.2)] + [(0.0, -4.0)] * (PL.HORIZON_MIN + 200)
+    monkeypatch.setattr(WT, "load_1m", lambda pair: _bars(path))
+    a = PL.label_frame(pd.DataFrame([_fill()]), fetch=False)
+    b = PL.label_frame(pd.DataFrame([dict(_fill(), entry_price=90.0)]), fetch=False)   # same fill, entry 10 % lower → a different path
+    assert a.path_label.iloc[0] != b.path_label.iloc[0] or a.reach.iloc[0] != b.reach.iloc[0]
+    keys = [k for k in json.load(open(PL.CACHE)) if not k.startswith("_")]
+    assert len(keys) == 2 and all(k.startswith(f"v{PL.LABEL_VERSION}|") for k in keys)
+    r = dict(_fill(), peak_pnl=1.0, trough_pnl=-2.0)
+    assert PL._key(r, 1.0, 3.91, False, True) != PL._key(dict(r, peak_pnl=3.0), 1.0, 3.91, False, True)
+    assert PL._key(r, 1.0, 3.91, False, True) == PL._key(dict(r, entry_price="100"), 1.0, 3.91, False, True)   # 100 vs "100" = one key

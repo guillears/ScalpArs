@@ -27,7 +27,7 @@ Bars: the shared 1m caches (scout_willy_timecap.load_1m) — missing windows fet
 1000 = weight 5; per-run budget: ≤ MAX_REQ requests, ≤ BUDGET_S wall-clock, stop at used weight ≥ WEIGHT_STOP, on a missing weight
 header, on the first network error or a 418 / 429 cooldown; an empty window is retried at most twice ever). The cache
 (reports/.path_labels_cache.json) holds PATH FACTS only (label · pass · reach · best · recovered), keyed by LABEL_VERSION + the fill +
-its close + X / Y + its stop flag; the group / left / capture are recomputed from the CURRENT booked % on every call (review M1).
+its close + its entry price + its peak / trough stamps + X / Y + its stop flag (all inputs of label_from_bars); the group / left / capture are recomputed from the CURRENT booked % on every call (review M1).
 
 Usage: venv/bin/python -I scripts/path_labels.py [orders.csv …] [--fetch] [--since 2026-10-23T18:30:00]
        (no file → the newest ~/Downloads/scalpars_orders_*.csv; --since defaults to sweep_separators.BATCH_START)
@@ -45,7 +45,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import review_math as RM  # noqa: E402
 
-LABEL_VERSION = 3
+LABEL_VERSION = 4   # v4 (DL 704): the key carries the entry price + the peak / trough stamps (v3 returned a stale label for a re-priced entry); bump on ANY labelling constant / logic change (HORIZON_MIN, POST_EXIT_MIN, BEST_POST_MIN, GAP_TOL_MIN, FEE_RT, ENTRY_X are not in the key)
 ENTRY_X = 1.0
 DEFAULT_Y = 3.0
 FEE_RT = 0.09                  # taker in + out ≈ 0.045 × 2: net booked % ≈ gross path % − FEE_RT
@@ -305,9 +305,19 @@ def _save_cache(c):
     os.replace(tmp, CACHE)
 
 
+def _kf(v):
+    """a key-safe number: 10 significant digits (a float round-trip never splits one fill into two keys), '-' when missing."""
+    v = _fnum(v)
+    return "-" if v is None else f"{v:.10g}"
+
+
 def _key(r, x, y, stopped, stamped):
-    return (f"v{LABEL_VERSION}|{str(r['opened_at']).replace(' ', 'T')[:19]}|{r['pair']}|{r['direction']}|"
-            f"{str(r.get('closed_at')).replace(' ', 'T')[:19]}|{x:g}|{y:g}|{int(bool(stopped))}|{int(bool(stamped))}")
+    """every input label_from_bars reads: the fill (open / pair / direction), its close, its ENTRY PRICE (a re-priced or modelled
+    entry on the same fill is a different path — DL 704), its peak / trough stamps (they bound bar 0), X / Y and the stop flag."""
+    pk, tr = (_kf(r.get("peak_pnl")), _kf(r.get("trough_pnl"))) if stamped else ("-", "-")
+    return (f"v{LABEL_VERSION}|{str(r['opened_at']).replace(' ', 'T')[:26]}|{r['pair']}|{r['direction']}|"
+            f"{str(r.get('closed_at')).replace(' ', 'T')[:19]}|{_kf(r.get('entry_price'))}|{pk}|{tr}|"
+            f"{x:g}|{y:g}|{int(bool(stopped))}|{int(bool(stamped))}")
 
 
 def _fnum(v):

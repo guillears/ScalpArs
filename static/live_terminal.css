@@ -560,45 +560,7 @@ body.lt-mode header.glass + .glass * {
 #live-terminal-view .lt-pos-up { color: var(--lt-fg-bright); }
 #live-terminal-view .lt-pos-dn { color: var(--lt-red); }
 
-/* ─── Neural Activity (May 18, replaces TOP SCANS) ─────────────────────
-   Pulsing-brain visualization. 24 nodes in two hemispheres, ~30 links,
-   chain-fires every 700ms. Phosphor glow on whole SVG. */
-#live-terminal-view .lt-brain-panel {
-  display: flex;
-  flex-direction: column;
-}
-#live-terminal-view .lt-brain-svg {
-  width: 100%;
-  height: auto;
-  aspect-ratio: 200 / 140;
-  display: block;
-  filter: drop-shadow(0 0 4px rgba(34, 197, 94, 0.4));
-}
-#live-terminal-view .lt-brain-svg .bn {
-  fill: #22c55e;
-  transition: r 0.3s;
-}
-#live-terminal-view .lt-brain-svg .bn.fr {
-  animation: brain-fire 1.2s ease-out;
-}
-#live-terminal-view .lt-brain-svg .bl {
-  stroke: #22c55e;
-  stroke-opacity: 0.25;
-  stroke-width: 0.6;
-  fill: none;
-}
-#live-terminal-view .lt-brain-svg .bl.ac {
-  animation: brain-link-active 1.2s ease-out;
-}
-@keyframes brain-fire {
-  0%   { r: 5; filter: drop-shadow(0 0 12px #ffffff); }
-  50%  { r: 4; }
-  100% { r: 2.5; filter: none; }
-}
-@keyframes brain-link-active {
-  0%   { stroke-opacity: 0.95; stroke-width: 1.2; }
-  100% { stroke-opacity: 0.25; stroke-width: 0.6; }
-}
+
 
 /* Activity heatmap */
 #live-terminal-view .lt-heatmap {
@@ -986,3 +948,68 @@ body.lt-mode header.glass + .glass * {
   40%  { opacity: 1; transform: translateY(0); }
   100% { opacity: 0; transform: translateY(30%); }
 }
+
+/* ─── 🧾 Decision tape + 🧱 gate wall (DECISION_LOG 705) ─────────────────
+   Static styles only: no animation, no filter / shadow (cheap to paint). Red = a guard blocking or money lost; a refusal is grey. */
+#live-terminal-view .lt-feedcol { display: flex; flex-direction: column; min-height: 0; min-width: 0; gap: 4px; }
+#live-terminal-view .lt-feedcol .lt-feed,
+#live-terminal-view .lt-tape { flex: 1 1 auto; min-height: 0; }
+#live-terminal-view .lt-feed-toolbar { display: flex; align-items: center; gap: 6px; font-size: 10px; letter-spacing: 0.14em; }
+#live-terminal-view .lt-ft-title { color: var(--lt-label); margin-right: 6px; }
+#live-terminal-view .lt-feed-toolbar button {
+  background: transparent; border: 1px solid var(--lt-border); color: var(--lt-fg-dim);
+  font: inherit; letter-spacing: 0.08em; padding: 1px 8px; cursor: pointer;
+}
+#live-terminal-view .lt-feed-toolbar button.active { color: var(--lt-fg-bright); border-color: rgba(34, 197, 94, 0.55); }
+#live-terminal-view .lt-tape {
+  border: 1px solid var(--lt-border); overflow-y: auto; background: #060906;
+  font-size: 12px; line-height: 18px; padding: 6px 10px;
+  font-variant-numeric: tabular-nums;
+}
+#live-terminal-view .lt-tape::-webkit-scrollbar { width: 6px; }
+#live-terminal-view .lt-tape::-webkit-scrollbar-thumb { background: rgba(34, 197, 94, 0.2); }
+#live-terminal-view .lt-tape-row { display: grid; grid-template-columns: 62px 14px auto auto 1fr; column-gap: 6px; align-items: baseline; padding: 1px 0; }
+#live-terminal-view .lt-tape-row .tt { color: #64748b; }
+#live-terminal-view .lt-tape-row .ti { text-align: center; }
+#live-terminal-view .lt-tape-row .tl { color: #cbd5e1; white-space: nowrap; }
+#live-terminal-view .lt-tape-row .tn { color: var(--lt-amber); }
+#live-terminal-view .lt-tape-row .td { color: #7c8a99; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#live-terminal-view .lt-tape-row:hover .td { white-space: normal; }
+#live-terminal-view .lt-tape-row.k-decision .ti,
+#live-terminal-view .lt-tape-row.k-group .ti { color: #94a3b8; }
+#live-terminal-view .lt-tape-row.k-scan .tl { color: var(--lt-fg-dim); }
+#live-terminal-view .lt-tape-row.k-watch .ti,
+#live-terminal-view .lt-tape-row.k-watch .tl { color: #67e8f9; }
+#live-terminal-view .lt-tape-row.k-entry .ti,
+#live-terminal-view .lt-tape-row.k-entry .tl { color: var(--lt-fg-bright); font-weight: 600; }
+#live-terminal-view .lt-tape-row.k-exit .ti,
+#live-terminal-view .lt-tape-row.k-exit .tl { color: var(--lt-fg-bright); }
+#live-terminal-view .lt-tape-row.k-loss .ti,
+#live-terminal-view .lt-tape-row.k-loss .tl { color: var(--lt-red); }
+#live-terminal-view .lt-tape-row.k-warn .ti,
+#live-terminal-view .lt-tape-row.k-warn .tl { color: var(--lt-amber); }
+#live-terminal-view .lt-tape-row.k-error .ti,
+#live-terminal-view .lt-tape-row.k-error .tl { color: var(--lt-red); font-weight: 600; }
+#live-terminal-view .lt-tape-row.k-gate .ti,
+#live-terminal-view .lt-tape-row.k-gate .tl { color: var(--lt-fg); }
+#live-terminal-view .lt-tape-row.k-on .ti,
+#live-terminal-view .lt-tape-row.k-on .tl { color: var(--lt-red); font-weight: 600; }
+#live-terminal-view .lt-tape-row.dim { opacity: 0.55; }
+
+#live-terminal-view .lt-gate-panel { display: flex; flex-direction: column; flex: 2.4; }
+#live-terminal-view .lt-gate-sub { margin-top: 8px !important; }
+#live-terminal-view .lt-gate { display: grid; grid-template-columns: 10px 1fr auto; column-gap: 6px; row-gap: 0; padding: 2px 0; border-bottom: 1px solid rgba(34, 197, 94, 0.08); }
+#live-terminal-view .lt-gate .gl { width: 8px; height: 8px; border-radius: 50%; margin-top: 4px; background: #334155; grid-row: span 2; }
+#live-terminal-view .lt-gate .gn { color: #cbd5e1; font-weight: 600; letter-spacing: 0.04em; }
+#live-terminal-view .lt-gate .gs { font-size: 10px; color: #64748b; }
+#live-terminal-view .lt-gate .gr { grid-column: 2 / span 2; color: #7c8a99; font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#live-terminal-view .lt-gate .gg { color: #64748b; }
+#live-terminal-view .lt-gate.s-pass .gl { background: var(--lt-fg); }
+#live-terminal-view .lt-gate.s-block .gl { background: var(--lt-red); }
+#live-terminal-view .lt-gate.s-block .gs { color: var(--lt-red); font-weight: 600; }
+#live-terminal-view .lt-gate.s-unread .gl { background: var(--lt-amber); }
+#live-terminal-view .lt-gate.s-off { opacity: 0.45; }
+#live-terminal-view .lt-gate-sum { color: var(--lt-fg-dim); font-size: 10px; padding-top: 4px; }
+#live-terminal-view .lt-ref { display: flex; justify-content: space-between; color: #94a3b8; font-size: 10px; padding: 1px 0; }
+#live-terminal-view .lt-ref .rc { color: #cbd5e1; font-variant-numeric: tabular-nums; }
+#live-terminal-view .lt-ref.dim { color: #64748b; }

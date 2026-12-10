@@ -96,7 +96,8 @@ INTENTIONALLY_REMOVED = {"config-fz-willy-floor", "config-fz-willy-floor-arm",  
                          "portfolio-spark-wrap", "portfolio-spark-box", "portfolio-spark", "portfolio-spark-hi", "portfolio-spark-lo",
                          "portfolio-spark-tip", "portfolio-spark-empty", "portfolio-spark-periods", "portfolio-spark-meta",
                          "portfolio-spark-guide", "psk-up", "psk-dn",   # 🎨 DL 387: sparkline removed
-                         "frenzy-breaks-body"}   # DL 419: Short Observations table removed (the data is still recorded)
+                         "frenzy-breaks-body",   # DL 419: Short Observations table removed (the data is still recorded)
+                         "lt-brain-svg"}         # 🧱 DL 705: Live Terminal Neural Activity replaced by the gate wall
 
 
 def test_no_existing_id_removed():

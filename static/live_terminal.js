@@ -96,7 +96,7 @@
   // ─── DOM hooks ─────────────────────────────────────────────────────────
   let elView, elFeed, elLatencyBar, elLatencyText,
     elConstellation, elEvMin, elScanCrawlBar, elScanCrawlText, elCycleNum,
-    elRadarSvg, elPosBody, elBrainSvg, elHeatmap, elFooterStats, elBoot,
+    elRadarSvg, elPosBody, elHeatmap, elFooterStats, elBoot,
     elBootLines, elAlertBanner, elAlertMsg, elKatakana, elHbDot,
     elFeedPulse, elRegimeBanner, elFunnelBody, elEquityCurve,
     elHeatCompassSvg, elHcPanel, elHcFootLean, elHcFootRegime, elHcFootPressure;
@@ -116,6 +116,7 @@
     }
     connect();
     syncRealPositions();  // immediate authoritative populate on entering terminal
+    updateFooterStats();  // (705) painted only while the terminal is open
   }
 
   function hide() {
@@ -183,8 +184,16 @@
   }
 
   // ─── Event router ──────────────────────────────────────────────────────
+  // (705 deep review) a hide → show reconnect replays the last 200 events again: drop what this page already saw (ordered by the
+  // server's own clock, so a bot restart that resets the event ids does not hide new events)
+  let _lastSeen = { ts: 0, id: 0 };
   function handleEvent(evt, isReplay) {
     if (!evt) return;
+    if (evt.tag !== 'HEARTBEAT') {
+      const t = Number(evt.ts) || 0, id = Number(evt.id) || 0;
+      if (t < _lastSeen.ts || (t === _lastSeen.ts && id <= _lastSeen.id)) return;
+      _lastSeen = { ts: t, id };
+    }
     // Track ev/min
     state.evTimes.push(evt.ts * 1000);
     const cutoff = Date.now() - 60000;
@@ -208,6 +217,7 @@
         updatePositionsPanel();
         updateFooterStats();
         if (evt.hb.state) updateHeatCompass(evt.hb.state);
+        if (evt.hb.state) renderGateWall(evt.hb.state.gates);
         state.health.log = true;
         updateConstellation();
       }
@@ -223,7 +233,7 @@
       const msg = evt.msg || '';
       const isFilterOut = /\b(excluded|Blacklist active|new-listing filter|Alpha-subtype filter)\b/i.test(msg);
       if (!isFilterOut) {
-        const allSyms = msg.match(/\b(?:\d+)?[A-Z]{2,10}USDT\b/g);
+        const allSyms = msg.match(/\b[A-Z0-9]{2,15}USDT\b/g);
         if (allSyms && allSyms.length > 0) {
           const now = Date.now();
           for (const sym of allSyms) {
@@ -300,14 +310,162 @@
       triggerAlert(evt);
     }
 
-    // Render the row
+    // Render: the decision tape always; the raw log keeps a 200-event buffer and only builds DOM while it is on screen
     if (evt.tag !== 'HEARTBEAT') {
-      appendFeedRow(evt, isReplay);
+      tapeIngest(evt);
+      rawBuf.push(evt);
+      if (rawBuf.length > MAX_FEED_ROWS) rawBuf.shift();
+      if (feedView === 'raw') appendFeedRow(evt, isReplay);
+    }
+  }
+
+  // (705) every decorative timer runs only while the terminal is on screen: the view is open AND the browser tab is visible
+  function _onScreen() { return state.inTerminal && !document.hidden; }
+
+  // ─── 🧾 Decision tape + 🧱 gate wall (DECISION_LOG 705) ───────────────
+  // The tape (static/lt_tape.js, pure) folds the raw stream into one row per decision; the raw log stays one click away.
+  // CPU: no timers, no animation — the tape and the wall repaint only when an event / a heartbeat arrives.
+  const MAX_TAPE_ROWS = 300;
+  const rawBuf = [];
+  let feedView = 'tape', tape = null, elTape = null, elGateBody = null, elRefusalBody = null;
+  let _gates = [], _gateSig = '', _refSig = '';
+  // the replayed history arrives BEFORE the first heartbeat (which says whether momentum is switched off) → hold the tape until
+  // that heartbeat, or 6 s at most, so the momentum scans fold the same way on a reload as live
+  let _gatesKnown = false, _tapeHold = [], _tapeHoldTimer = null;
+  const tapeRowEls = new Map();
+
+  function _gateState(key) { const g = _gates.find(x => x && x.key === key); return g ? g.state : null; }
+
+  function initTape() {
+    elTape = document.getElementById('lt-tape');
+    elGateBody = document.getElementById('lt-gate-body');
+    elRefusalBody = document.getElementById('lt-refusal-body');
+    if (window.LTTape) {
+      tape = window.LTTape.create({ momentumOff: side => _gateState(side === 'SHORT' ? 'veto_short' : 'veto_long') === 'off' });
+    }
+    const bT = document.getElementById('lt-view-tape'), bR = document.getElementById('lt-view-raw');
+    if (bT) bT.addEventListener('click', () => setFeedView('tape'));
+    if (bR) bR.addEventListener('click', () => setFeedView('raw'));
+    let v = 'tape';
+    try { v = localStorage.getItem('ltFeedView') === 'raw' ? 'raw' : 'tape'; } catch (e) { /* private mode */ }
+    setFeedView(v);
+  }
+
+  function setFeedView(v) {
+    feedView = v === 'raw' ? 'raw' : 'tape';
+    try { localStorage.setItem('ltFeedView', feedView); } catch (e) { /* private mode */ }
+    const bT = document.getElementById('lt-view-tape'), bR = document.getElementById('lt-view-raw');
+    if (bT) bT.classList.toggle('active', feedView === 'tape');
+    if (bR) bR.classList.toggle('active', feedView === 'raw');
+    if (elTape) elTape.style.display = feedView === 'tape' ? '' : 'none';
+    if (elFeed) elFeed.style.display = feedView === 'raw' ? '' : 'none';
+    if (feedView === 'raw' && elFeed) {          // rebuild the raw log from its buffer (no type-on: history)
+      elFeed.querySelectorAll('.lt-feed-row').forEach(r => r.remove());
+      for (const e of rawBuf) appendFeedRow(e, true, true);
+      elFeed.scrollTop = elFeed.scrollHeight;   // one layout read for the whole rebuild
+    }
+    if (feedView === 'tape' && elTape) elTape.scrollTop = elTape.scrollHeight;
+  }
+
+  function _hms(ms) { const d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); }
+
+  function _tapeRowEl(row) {
+    const el = document.createElement('div');
+    el.className = 'lt-tape-row k-' + row.kind.replace(/\s+/g, ' k-') + (row.dim ? ' dim' : '');
+    el.dataset.id = row.id;
+    el.innerHTML = `<span class="tt">${_hms(row.ts)}</span><span class="ti">${escapeText(row.icon)}</span>`
+      + `<span class="tl">${escapeText(row.title)}</span><span class="tn"></span>`
+      + (row.detail ? `<span class="td">${escapeText(row.detail)}</span>` : '');
+    tapeRowEls.set(row.id, el);
+    return el;
+  }
+
+  function tapeIngest(evt) {
+    if (!tape || !elTape) return;
+    if (!_gatesKnown) {
+      _tapeHold.push(evt);
+      if (!_tapeHoldTimer) _tapeHoldTimer = setTimeout(_releaseTape, 6000);
+      return;
+    }
+    _tapeApply(evt);
+  }
+
+  function _releaseTape() {
+    _gatesKnown = true;
+    if (_tapeHoldTimer) { clearTimeout(_tapeHoldTimer); _tapeHoldTimer = null; }
+    const held = _tapeHold; _tapeHold = [];
+    for (const e of held) _tapeApply(e);
+  }
+
+  function _tapeApply(evt) {
+    let ops;
+    try { ops = tape.ingest(evt); } catch (e) { return; }   // a tape bug never breaks the terminal
+    if (!ops || !ops.length) return;
+    const nearBottom = elTape.scrollHeight - elTape.scrollTop - elTape.clientHeight < 60;
+    const frag = document.createDocumentFragment();
+    for (const o of ops) {
+      if (o.op === 'add') frag.appendChild(_tapeRowEl(o.row));
+      else if (o.op === 'replace') {
+        const old = tapeRowEls.get(o.id);
+        if (old) { old.remove(); tapeRowEls.delete(o.id); }
+        frag.appendChild(_tapeRowEl(o.row));
+      } else if (o.op === 'repeat') {
+        const el = tapeRowEls.get(o.id);
+        if (el) {
+          const n = el.querySelector('.tn'), t = el.querySelector('.tt');
+          if (n) n.textContent = '×' + o.n;
+          if (t) t.textContent = _hms(o.ts);
+        } else tape.forget(o.id);            // the row was evicted: the next repeat starts a new one
+      }
+    }
+    elTape.appendChild(frag);
+    while (elTape.childElementCount > MAX_TAPE_ROWS) {
+      const f = elTape.firstElementChild;
+      tapeRowEls.delete(Number(f.dataset.id));
+      tape.forget(Number(f.dataset.id));
+      f.remove();
+    }
+    if (nearBottom) elTape.scrollTop = elTape.scrollHeight;
+  }
+
+  function renderGateWall(gates) {
+    if (!elGateBody) return;
+    _gates = Array.isArray(gates) ? gates : [];
+    if (!_gatesKnown) _releaseTape();
+    const v = tape ? tape.veto() : { long: null, short: null };
+    const rows = _gates.map(g => {
+      if (g.state !== 'tape') return g;
+      const r = g.key === 'veto_short' ? v.short : v.long;     // the momentum macro veto comes from the scan log
+      return Object.assign({}, g, r == null ? { state: 'unread', reading: 'waiting for the next scan' }
+                                            : (r === 'OK' ? { state: 'pass', reading: 'no BTC macro veto this scan' }
+                                                          : { state: 'block', reading: r }));
+    });
+    const sig = JSON.stringify(rows);
+    if (sig !== _gateSig) {                 // repaint only when a verdict or a reading changed
+      _gateSig = sig;
+      const nBlock = rows.filter(r => r.state === 'block').length;
+      elGateBody.innerHTML = rows.length ? rows.map(r =>
+        `<div class="lt-gate s-${escapeText(r.state)}" title="${escapeText(r.name + ' — ' + r.guards + ': ' + r.reading)}">`
+        + `<span class="gl"></span><span class="gn">${escapeText(r.name)}</span>`
+        + `<span class="gs">${escapeText(r.state === 'block' ? 'BLOCKING' : r.state === 'pass' ? 'pass' : r.state)}</span>`
+        + `<span class="gr"><span class="gg">${escapeText(r.guards)}</span> · ${escapeText(r.reading)}</span></div>`).join('')
+        + `<div class="lt-gate-sum">${nBlock ? nBlock + ' guard' + (nBlock > 1 ? 's' : '') + ' blocking now' : 'no guard blocking now'}</div>`
+        : '<div class="lt-gate-sum">waiting for the first heartbeat…</div>';
+    }
+    if (elRefusalBody && tape) {
+      const top = tape.refusalCounts(Date.now() - 3600 * 1000).slice(0, 6);
+      const rs = JSON.stringify(top);
+      if (rs !== _refSig) {
+        _refSig = rs;
+        elRefusalBody.innerHTML = top.length
+          ? top.map(r => `<div class="lt-ref"><span class="rn">${escapeText(r.reason)}</span><span class="rc">${r.n}</span></div>`).join('')
+          : '<div class="lt-ref dim">none in the last hour</div>';
+      }
     }
   }
 
   // ─── Feed (event log) ──────────────────────────────────────────────────
-  function appendFeedRow(evt, isReplay) {
+  function appendFeedRow(evt, isReplay, noScroll) {
     const row = document.createElement('div');
     row.className = 'lt-feed-row cat-' + (evt.category || 'INFO');
     const ts = new Date(evt.ts * 1000);
@@ -320,8 +478,8 @@
     if (body.length > 280) body = body.substring(0, 277) + '…';
 
     if (evt.category === 'ENTRY' && evt.symbol) {
-      const replaced = body.replace(evt.symbol,
-        `<span class="lt-entry-lock">[${evt.symbol}]</span>`);
+      const replaced = escapeText(body).replace(escapeText(evt.symbol),
+        `<span class="lt-entry-lock">[${escapeText(evt.symbol)}]</span>`);   // (705) the log text is escaped before it becomes HTML
       row.innerHTML = `<span style="color:#64748b">${time}</span>  <span class="lt-glow">${tagText}</span>  ${replaced}`;
       if (!isReplay) row.classList.add('lt-flash-entry');
     } else if (evt.category === 'EXIT' && evt.symbol) {
@@ -352,6 +510,7 @@
       elFeed.removeChild(elFeed.firstChild);
     }
 
+    if (noScroll) return;
     // Auto-scroll to bottom unless user has scrolled up
     const scrollGap = elFeed.scrollHeight - elFeed.scrollTop - elFeed.clientHeight;
     if (scrollGap < 60) elFeed.scrollTop = elFeed.scrollHeight;
@@ -554,8 +713,8 @@
   // Per-frame: advance sweep, recompute blip positions/states, render.
   function radarTick(now) {
     if (!state.inTerminal || !elRadarSvg) {
-      // Pause the loop when terminal hidden, but reschedule for when we come back
-      setTimeout(() => requestAnimationFrame(radarTick), 200);
+      // Pause the loop when terminal hidden, but reschedule for when we come back (1 s poll — no painting while hidden)
+      setTimeout(() => requestAnimationFrame(radarTick), 1000);
       return;
     }
     // Sweep angle — full rotation every 4s, clockwise.  Convert to radians.
@@ -1006,91 +1165,6 @@
     return '█'.repeat(filled) + '░'.repeat(slots - filled);
   }
 
-  // ─── Neural Activity brain (May 18) ──────────────────────────────────
-  // 24 nodes (12 per hemisphere), ~30 links, fires every 700ms.
-  // Random node lights up → connected links pulse → at +400ms, all other
-  // endpoints flash too. Pure CSS animations; JS only toggles classes.
-  const BRAIN_NODES = [
-    // Left hemisphere (indices 0-11)
-    [55,30], [75,22], [40,45], [60,42], [80,42], [45,60],
-    [65,60], [40,80], [60,80], [80,80], [55,98], [75,98],
-    // Right hemisphere (indices 12-23)
-    [125,30], [105,22], [140,45], [120,42], [100,42], [135,60],
-    [115,60], [140,80], [120,80], [100,80], [125,98], [105,98],
-  ];
-  const BRAIN_LINKS = [
-    // Within left
-    [0,1],[0,2],[1,3],[1,4],[2,5],[3,6],[4,6],[5,7],[5,8],[6,9],[7,10],[8,10],[9,11],[8,11],
-    // Within right
-    [12,13],[12,14],[13,15],[13,16],[14,17],[15,18],[16,18],[17,19],[17,20],[18,21],[19,22],[20,22],[21,23],[20,23],
-    // Cross-hemisphere (the propagation highways)
-    [1,13],[4,16],[6,18],[9,20],
-  ];
-  // Build adjacency map once: node index → array of link indices touching it
-  const BRAIN_ADJ = (function() {
-    const adj = Array.from({ length: BRAIN_NODES.length }, () => []);
-    BRAIN_LINKS.forEach(([a, b], i) => { adj[a].push(i); adj[b].push(i); });
-    return adj;
-  })();
-  let _brainNodeEls = null;
-  let _brainLinkEls = null;
-  function buildBrain() {
-    if (!elBrainSvg) return;
-    elBrainSvg.innerHTML = '';
-    const NS = 'http://www.w3.org/2000/svg';
-    // Render links first (under nodes)
-    const linkFrag = document.createDocumentFragment();
-    for (const [a, b] of BRAIN_LINKS) {
-      const [x1, y1] = BRAIN_NODES[a];
-      const [x2, y2] = BRAIN_NODES[b];
-      const line = document.createElementNS(NS, 'line');
-      line.setAttribute('class', 'bl');
-      line.setAttribute('x1', x1); line.setAttribute('y1', y1);
-      line.setAttribute('x2', x2); line.setAttribute('y2', y2);
-      linkFrag.appendChild(line);
-    }
-    elBrainSvg.appendChild(linkFrag);
-    // Render nodes on top
-    const nodeFrag = document.createDocumentFragment();
-    for (const [x, y] of BRAIN_NODES) {
-      const c = document.createElementNS(NS, 'circle');
-      c.setAttribute('class', 'bn');
-      c.setAttribute('cx', x); c.setAttribute('cy', y);
-      c.setAttribute('r', 2.5);
-      nodeFrag.appendChild(c);
-    }
-    elBrainSvg.appendChild(nodeFrag);
-    _brainLinkEls = elBrainSvg.querySelectorAll('.bl');
-    _brainNodeEls = elBrainSvg.querySelectorAll('.bn');
-  }
-  function _retrigger(el, cls) {
-    // Force-reflow restart so animation replays cleanly on rapid re-fires.
-    el.classList.remove(cls);
-    void el.offsetWidth;
-    el.classList.add(cls);
-    setTimeout(() => { if (el) el.classList.remove(cls); }, 1220);
-  }
-  function fireBrain() {
-    if (!_brainNodeEls || _brainNodeEls.length === 0) return;
-    const idx = Math.floor(Math.random() * _brainNodeEls.length);
-    _retrigger(_brainNodeEls[idx], 'fr');
-    // Flash all connected links + collect "other endpoints" for propagation.
-    const others = new Set();
-    for (const linkIdx of BRAIN_ADJ[idx]) {
-      const linkEl = _brainLinkEls[linkIdx];
-      if (linkEl) _retrigger(linkEl, 'ac');
-      const [a, b] = BRAIN_LINKS[linkIdx];
-      others.add(a === idx ? b : a);
-    }
-    // Propagate to ALL other endpoints at +400ms.
-    setTimeout(() => {
-      for (const otherIdx of others) {
-        const otherEl = _brainNodeEls[otherIdx];
-        if (otherEl) _retrigger(otherEl, 'fr');
-      }
-    }, 400);
-  }
-
   // Ticker removed (May 15 PM) — the empty "awaiting prices…" bar
   // was always-empty when no positions were open, so the whole strip
   // was retired. Scan crawl + radar + heatmap + feed type-on already
@@ -1098,7 +1172,7 @@
 
   // ─── Footer stats — bigger, glowing values + inline equity sparkline ───
   function updateFooterStats() {
-    if (!elFooterStats) return;
+    if (!elFooterStats || !state.inTerminal) return;   // (705) the terminal footer is not painted behind the dashboard
     const wr = state.closedTrades > 0
       ? Math.round((state.winsToday / state.closedTrades) * 100)
       : 0;
@@ -1293,6 +1367,7 @@
     // Pure textContent swap on a <span> — no layout, no reflow.
     if (window._ltRainTick) return;  // guard against double-init
     window._ltRainTick = setInterval(() => {
+      if (!_onScreen()) return;            // (705) animations only while the terminal is open and the tab visible
       for (const stream of _rainStreams) {
         const spans = stream.children;  // HTMLCollection of <span>s
         if (!spans || spans.length === 0) continue;
@@ -1312,6 +1387,7 @@
     return v;
   }
   function updateFlickers() {
+    if (!_onScreen()) return;              // (705)
     _flickerState.net = _walk(_flickerState.net, 0.15, 99.5, 100.0);
     _flickerState.cpu = _walk(_flickerState.cpu, 1.2, 12, 18);
     _flickerState.mem = _walk(_flickerState.mem, 0.3, 41, 44);
@@ -1405,7 +1481,6 @@
     elCycleNum = document.getElementById('lt-cycle-num');
     elRadarSvg = document.getElementById('lt-radar-svg');
     elPosBody = document.getElementById('lt-positions-body');
-    elBrainSvg = document.getElementById('lt-brain-svg');
     elHeatmap = document.getElementById('lt-heatmap');
     elFooterStats = document.getElementById('lt-footer-stats');
     elBoot = document.getElementById('lt-boot');
@@ -1439,11 +1514,7 @@
 
     if (elRadarSvg) buildRadar();
     buildKatakana();
-    // May 18: Neural Activity brain — build SVG, start 700ms fire loop
-    buildBrain();
-    if (!window._ltBrainTick) {
-      window._ltBrainTick = setInterval(fireBrain, 700);
-    }
+    initTape();
     // May 18: ambient flickers — pure-theater random-walk metrics, every 1200ms
     if (!window._ltFlickerTick) {
       updateFlickers();  // initial paint

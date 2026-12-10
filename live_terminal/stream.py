@@ -107,6 +107,20 @@ def _gather_bot_state() -> dict:
         # Don't penalise — assume green if we can't introspect
         pass
 
+    # 🧱 (DECISION_LOG 705) gate wall — every live entry guard's verdict NOW, from the engine's own judges (read-only, no network)
+    try:
+        import config as _cfg
+        import services.trading_engine as _te2
+        from live_terminal.gates import gate_wall
+        state["gates"] = gate_wall(_cfg.trading_config.thresholds, getattr(_te2, "_market_crash_state", None),
+                                   getattr(getattr(_te2, "trading_engine", None), "_btc_fs_cache", None),
+                                   getattr(_te2, "_market_stamps_snap", None),   # the snapshot EXH_BEAR80 itself reads
+                                   bool(state.get("ban_active")),
+                                   breadth_max_age_s=float(getattr(_te2, "EXH_BREADTH_MAX_AGE_S", 1800)))
+    except Exception as exc:
+        logger.debug(f"[HEARTBEAT_STATE] gate wall failed (non-fatal): {exc}")
+        state["gates"] = []
+
     return {"state": state, "health": health}
 
 

@@ -487,7 +487,7 @@
     </style>
     <!-- Live Terminal — phosphor-green observability view (UI-only, additive) -->
     <!-- Cache-bust query param: bump when CSS changes meaningfully -->
-    <link rel="stylesheet" href="/static/live_terminal.css?v=13">
+    <link rel="stylesheet" href="/static/live_terminal.css?v=14">
 </head>
 <body class="text-gray-100 font-sans">
     <!-- Toast Notification -->
@@ -8766,9 +8766,18 @@
 
             <!-- Main grid -->
             <div class="lt-main">
-                <div class="lt-feed" id="lt-feed">
-                    <!-- Right-edge activity pulse (peripheral motion indicator) -->
-                    <div class="lt-feed-pulse" id="lt-feed-pulse"></div>
+                <!-- 🧾 (DECISION_LOG 705) decision tape — one row per decision; the raw log stays one click away -->
+                <div class="lt-feedcol">
+                    <div class="lt-feed-toolbar">
+                        <span class="lt-ft-title">DECISION TAPE</span>
+                        <button id="lt-view-tape" type="button" class="active">Tape</button>
+                        <button id="lt-view-raw" type="button">Raw log</button>
+                    </div>
+                    <div class="lt-tape" id="lt-tape"></div>
+                    <div class="lt-feed" id="lt-feed" style="display:none">
+                        <!-- Right-edge activity pulse (peripheral motion indicator) -->
+                        <div class="lt-feed-pulse" id="lt-feed-pulse"></div>
+                    </div>
                 </div>
                 <div class="lt-col-radar">
                     <div class="lt-radar">
@@ -8798,10 +8807,12 @@
                         <h4>PAIR FUNNEL</h4>
                         <div id="lt-funnel-body"></div>
                     </div>
-                    <!-- Neural Activity — pulsing brain visualization (May 18, replaces TOP SCANS) -->
-                    <div class="lt-side-panel lt-brain-panel">
-                        <h4>NEURAL ACTIVITY</h4>
-                        <svg id="lt-brain-svg" class="lt-brain-svg" viewBox="0 0 200 140" preserveAspectRatio="xMidYMid meet"></svg>
+                    <!-- 🧱 (DECISION_LOG 705) gate wall — every live entry guard, blocking or passing NOW (replaces Neural Activity) -->
+                    <div class="lt-side-panel lt-gate-panel">
+                        <h4>GATE WALL</h4>
+                        <div id="lt-gate-body"><div class="lt-gate-sum">waiting for the first heartbeat…</div></div>
+                        <h4 class="lt-gate-sub">REFUSALS · LAST 60 MIN</h4>
+                        <div id="lt-refusal-body"></div>
                     </div>
                 </div>
             </div>
@@ -26418,7 +26429,8 @@
     </script>
 
     <!-- Live Terminal — UI-only observability layer (additive, no trading impact) -->
-    <script src="/static/live_terminal.js?v=13"></script>
+    <script src="/static/lt_tape.js?v=14"></script>
+    <script src="/static/live_terminal.js?v=14"></script>
     <script src="/static/trade_chart.js?v=3" defer></script><!-- 📈 (536) trade chart -->
 <!-- ============================================================
      JARVIS WELCOME — plays once on dashboard load after login.

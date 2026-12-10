@@ -27,7 +27,7 @@ _EVENT_ID = 0
 _TAG_RE = re.compile(r"^\[([A-Z][A-Z0-9_]*)\]\s*")
 # Symbol: matches XYZUSDT (no leading-digit pairs because regex is anchored on [A-Z])
 # Allowing 2-12 chars before USDT; covers 1000PEPEUSDT etc. via a separate digit-prefix variant.
-_SYMBOL_RE = re.compile(r"\b((?:\d+)?[A-Z]{2,10}USDT)\b")
+_SYMBOL_RE = re.compile(r"\b([A-Z0-9]{2,15}USDT)\b")   # (705) digits anywhere: API3USDT / 1000CHEEMSUSDT / 2ZUSDT
 _SIDE_RE = re.compile(r"\b(LONG|SHORT)\b")
 # key=value where value has no spaces or commas — common in our log style
 _KV_RE = re.compile(r"\b([A-Za-z_][\w]*)=([^\s,]+)")

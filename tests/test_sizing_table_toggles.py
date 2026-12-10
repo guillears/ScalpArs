@@ -22,6 +22,7 @@ ROWS = {
     "exhw": ("short", "config-exh-wide-enabled", "config-exh-enabled", None, None),
     "dist": ("short", "config-dist-enabled", None, "config-dist-invest-mult", "config-dist-lev-mult"),
     "fbs": ("short", "config-fbs-enabled", None, "config-fbs-invest-mult", "config-fbs-lev-mult"),
+    "enc": ("long", "config-enc-enabled", None, "config-enc-invest-mult", "config-enc-lev-mult"),   # ENCORE_LONG is a LONG sleeve → switch in the LONG column
 }
 
 

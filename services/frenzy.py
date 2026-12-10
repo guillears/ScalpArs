@@ -1018,6 +1018,19 @@ def frenzy_willy_ht_lev(th) -> float:
         return 0.0
 
 
+def frenzy_willy_ht_invest(th) -> float:
+    """💰 (DECISION_LOG 718) HT's OWN invest multiplier the engine USES (same scale / semantics as every sleeve's *_invest_mult: a share of one
+    slot, absolute-assign; the engine then clamps it like WILLY's — max(0.1, min(v, rsi_adx_multiplier_hard_cap)) — and applies the min-size
+    clamp): frenzy_willy_ht_invest_mult > 0 → that; blank / 0 / ≤ 0 / unreadable → 0 = HT's margin = WILLY's margin × frenzy_willy_ht_size_frac
+    (the behaviour before DL 718; the size fraction only matters while this is 0). Never raises."""
+    try:
+        v = getattr(th, 'frenzy_willy_ht_invest_mult', 0.0)
+        v = 0.0 if v is None or (isinstance(v, str) and not v.strip()) else float(v)
+        return v if (math.isfinite(v) and v > 0) else 0.0
+    except Exception:
+        return 0.0
+
+
 def frenzy_willy_plain_on(th) -> bool:
     """🎲 (DECISION_LOG 587, operator 11-18) PLAIN FRENZY_WILLY entries on (frenzy_willy_plain_entries_enabled; anything but False = on — the
     code default). False = the WILLY machinery (arming, red-candle wait, turnover read) keeps running for FRENZY_WILLY_HT, but a setup that
@@ -1066,6 +1079,13 @@ def frenzy_willy_ht_config_errors(th, base_leverage=20.0) -> list:
     s_ = _fin(getattr(th, 'frenzy_willy_ht_max_slots', 10))
     if s_ is None or s_ < 1:
         errs.append("frenzy_willy_ht_max_slots must be ≥ 1")
+    _hi_raw = getattr(th, 'frenzy_willy_ht_invest_mult', 0.0)   # 💰 (DECISION_LOG 718) HT's own invest mult: 0 / blank = WILLY's × the size fraction
+    hi_ = 0.0 if _hi_raw is None or (isinstance(_hi_raw, str) and not _hi_raw.strip()) else _fin(_hi_raw)
+    _hi_cap = _fin(getattr(th, 'rsi_adx_multiplier_hard_cap', 2.0))   # the engine's cap on every sleeve invest mult (cell_mult = min(v, this))
+    _hi_cap = _hi_cap if (_hi_cap is not None and _hi_cap > 0) else 2.0
+    if hi_ is None or hi_ < 0 or hi_ > _hi_cap + 1e-12:
+        errs.append(f"frenzy_willy_ht_invest_mult must be 0 (HT = WILLY's margin × frenzy_willy_ht_size_frac) or > 0 and ≤ {_hi_cap:g} "
+                    f"(rsi_adx_multiplier_hard_cap — the engine's cap on every sleeve invest mult)")
     _hl_raw = getattr(th, 'frenzy_willy_ht_lev_mult', 0.0)   # 🎚 (DECISION_LOG 717) HT's own leverage: 0 / blank = WILLY's, else (0, 0.7] = ≤ 14×
     hl_ = 0.0 if _hl_raw is None or (isinstance(_hl_raw, str) and not _hl_raw.strip()) else _fin(_hl_raw)
     if hl_ is None or hl_ < 0 or hl_ > WILLY_HT_LEV_MAX + 1e-12:

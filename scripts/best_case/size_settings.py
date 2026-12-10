@@ -14,7 +14,8 @@ ONE RULE for every sleeve (the WILLY call agreed 11-09: "1× investment at 5×";
      [0.1, rsi_adx_multiplier_hard_cap] (a clamp that moves the size is flagged ⚠).
 WILLY_HT is sized off WILLY (frenzy_willy_ht_size_frac × WILLY's investment) at WILLY's leverage — or at HT's OWN leverage when
 frenzy_willy_ht_lev_mult is in (0, 0.7] (DECISION_LOG 717; the engine's frenzy_willy_ht_lev — 0 / blank / out of range = WILLY's): its
-fraction is solved against WILLY's NEW investment (and HT's leverage) when WILLY moves in the same row (0.05 … 1.0; the engine reads ≤ 0 as
+fraction is solved against WILLY's NEW investment (and HT's leverage) when WILLY moves in the same row — unless HT has its OWN invest mult
+(frenzy_willy_ht_invest_mult > 0, DECISION_LOG 718): then HT is re-sized like any sleeve on that field and the fraction is not used (0.05 … 1.0; the engine reads ≤ 0 as
 0.5, > 1 is refused). The re-size keeps HT's leverage setting as it is.
 Momentum Long: the engine rounds investment × leverage jointly (momentum_long_resize) and a pattern cell's multipliers apply on top.
 PURE — no I/O except load_cfg.
@@ -32,6 +33,7 @@ FIELDS = {   # sleeve → (investment setting, leverage setting)
 }
 HT = "FRENZY_WILLY_HT"
 HT_FIELD = "frenzy_willy_ht_size_frac"
+HT_INV_FIELD = "frenzy_willy_ht_invest_mult"   # 💰 (DECISION_LOG 718) HT's own invest mult, 0 = WILLY's × the fraction
 HT_LEV_FIELD = "frenzy_willy_ht_lev_mult"   # 🎚 (DECISION_LOG 717) HT's own leverage, 0 = WILLY's
 HT_LEV_MAX = 0.7                            # services.frenzy.WILLY_HT_LEV_MAX
 ROUND_TOL = 1.05
@@ -93,6 +95,16 @@ def ht_lev_mult(cfg) -> float:
         return 0.0
 
 
+def ht_invest_mult(cfg) -> float:
+    """💰 (DECISION_LOG 718) HT's own invest mult as the engine reads it (services.frenzy.frenzy_willy_ht_invest): > 0 → it, else 0."""
+    try:
+        v = cfg.get(HT_INV_FIELD, 0.0)
+        v = 0.0 if v is None or (isinstance(v, str) and not v.strip()) else float(v)
+        return v if (math.isfinite(v) and v > 0) else 0.0
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def _ht_lev(cfg, w):
     """→ (leverage, lev setting, lev key) HT opens at: its own (DL 717) or WILLY's settings w."""
     hl = ht_lev_mult(cfg)
@@ -103,12 +115,42 @@ def today(cfg, sleeve, willy=None):
     """→ dict(inv, lev, inv_set, lev_set, inv_key, lev_key) of today's settings. inv = share of one slot."""
     if sleeve == HT:
         w = willy or today(cfg, "FRENZY_WILLY")
-        frac = float(cfg.get(HT_FIELD, 0.25))
         lev, lset, lkey = _ht_lev(cfg, w)
+        hi = ht_invest_mult(cfg)
+        if hi > 0:   # 💰 (718) HT's own margin — WILLY's investment and the fraction are not used; the engine clamps it to [0.1, hard cap]
+            hi = min(max(hi, INV_MIN), _hard(cfg))
+            return dict(inv=hi, lev=lev, inv_set=hi, lev_set=lset, inv_key=HT_INV_FIELD, lev_key=lkey)
+        frac = float(cfg.get(HT_FIELD, 0.25))
         return dict(inv=frac * w["inv"], lev=lev, inv_set=frac, lev_set=lset, inv_key=HT_FIELD, lev_key=lkey)
     ik, lk = FIELDS[sleeve]
     inv, lm = float(cfg[ik]), float(cfg[lk])
     return dict(inv=inv, lev=_lev(cfg, lm), inv_set=inv, lev_set=lm, inv_key=ik, lev_key=lk)
+
+
+def _hard(cfg) -> float:
+    return float(cfg.get("rsi_adx_multiplier_hard_cap", 2.0) or 2.0)
+
+
+def _one_rule(cfg, inv0, lev0, target, max_lev, step=STEP):
+    """the ONE RULE (module doc) on a size target → (investment, leverage, flag): keep lev0 and scale the investment up to one slot; above one
+    slot raise the leverage (≤ max_lev, never below lev0) to the smallest whole number keeping it ≤ 1 slot; round DOWN to the step; clamp to
+    the engine's [0.1, rsi_adx_multiplier_hard_cap] (flagged)."""
+    flag = ""
+    lev = lev0
+    inv = target / lev
+    if 1.0 < inv <= ROUND_TOL:
+        inv = 1.0
+    elif inv > ROUND_TOL:
+        lev = max(lev0, min(int(max_lev), math.ceil(target - 1e-9)))
+        inv = target / lev
+        if inv > 1.0 + 1e-9:
+            flag = f"at {int(lev)}× the investment stays above one slot"
+    inv = _floor(inv, step)
+    hard = _hard(cfg)
+    if inv < INV_MIN or inv > hard:
+        inv = min(max(inv, INV_MIN), hard)
+        flag = f"engine clamps the investment to {INV_MIN:g}…{hard:g}"
+    return inv, lev, flag
 
 
 def recommend(cfg, sleeve, factor, willy_new=None, step=STEP):
@@ -120,6 +162,12 @@ def recommend(cfg, sleeve, factor, willy_new=None, step=STEP):
     if sleeve == HT:
         w = willy_new or today(cfg, "FRENZY_WILLY")
         lev, lset, lkey = _ht_lev(cfg, w)   # 🎚 (717) HT's own leverage stays; else it follows WILLY's new leverage
+        if ht_invest_mult(cfg) > 0:   # 💰 (718) HT's own invest mult: the ONE RULE like any sleeve — the leverage may rise only on HT's OWN
+            # lev field (≤ its 0.7 cap); while HT follows WILLY's leverage it is held (raising it would move WILLY) and the investment stays > 1 slot
+            movable = lkey == HT_LEV_FIELD
+            inv, lev, flag = _one_rule(cfg, t["inv"], lev, target, max_lev=min(int(base), int(round(base * HT_LEV_MAX))) if movable else lev, step=step)
+            new = dict(inv=inv, lev=lev, inv_set=inv, lev_set=(round(lev / base, 4) if movable else lset), inv_key=HT_INV_FIELD, lev_key=lkey)
+            return dict(today=t, new=new, size_x=(inv * lev) / (t["inv"] * t["lev"]), flag=flag)
         raw = target / (w["inv"] * lev)
         frac = max(step, min(_floor(min(raw, 1.0), step), 1.0))
         flag = "HT capped at WILLY's size (1.0)" if raw > ROUND_TOL else ("above target (min step)" if frac > raw + 1e-9 else "")
@@ -132,21 +180,7 @@ def recommend(cfg, sleeve, factor, willy_new=None, step=STEP):
             flag = f"capped at {int(base)}×; " + flag
         new = dict(inv=1.0, lev=lev, inv_set=1.0, lev_set=round(lev / base, 4), inv_key=t["inv_key"], lev_key=t["lev_key"])
         return dict(today=t, new=new, size_x=lev / (t["inv"] * t["lev"]), flag=flag)
-    flag = ""
-    lev = t["lev"]
-    inv = target / lev
-    if 1.0 < inv <= ROUND_TOL:
-        inv = 1.0
-    elif inv > ROUND_TOL:
-        lev = min(int(base), math.ceil(target - 1e-9))
-        inv = target / lev
-        if inv > 1.0 + 1e-9:
-            flag = f"at {int(base)}× the investment stays above one slot"
-    inv = _floor(inv, step)
-    hard = float(cfg.get("rsi_adx_multiplier_hard_cap", 2.0) or 2.0)
-    if inv < INV_MIN or inv > hard:
-        inv = min(max(inv, INV_MIN), hard)
-        flag = f"engine clamps the investment to {INV_MIN:g}…{hard:g}"
+    inv, lev, flag = _one_rule(cfg, t["inv"], t["lev"], target, max_lev=int(base), step=step)
     new = dict(inv=inv, lev=lev, inv_set=inv, lev_set=round(lev / base, 4), inv_key=t["inv_key"], lev_key=t["lev_key"])
     return dict(today=t, new=new, size_x=(inv * lev) / (t["inv"] * t["lev"]), flag=flag)
 

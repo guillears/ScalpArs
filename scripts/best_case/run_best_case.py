@@ -432,8 +432,8 @@ def _settings_block(rf, rf2, rf3):
             f"leverage ÷ {base} (the leverage a signal opens at before the sleeve setting){ceil_txt}. Size = investment × leverage. "
             "ONE RULE for every sleeve: keep today's leverage and scale the investment, up to one slot; above one slot, raise the leverage to the "
             "smallest whole number that keeps the investment ≤ 1 slot and trim the investment to land on the size; the investment rounds DOWN "
-            "to 0.05 (never over the 5 % cap). WILLY_HT = `frenzy_willy_ht_size_frac` × WILLY's investment (max 1.0 = WILLY's margin) at WILLY's leverage, or at "
-            "HT's own `frenzy_willy_ht_lev_mult` when > 0 (DECISION_LOG 717). Momentum Long: the engine rounds investment × leverage together, so its investment stays 1 and only the leverage moves; "
+            "to 0.05 (never over the 5 % cap). WILLY_HT = its own `frenzy_willy_ht_invest_mult` when > 0 (DECISION_LOG 718), else `frenzy_willy_ht_size_frac` × WILLY's "
+            "investment (max 1.0 = WILLY's margin); at WILLY's leverage, or at HT's own `frenzy_willy_ht_lev_mult` when > 0 (DECISION_LOG 717). Momentum Long: the engine rounds investment × leverage together, so its investment stays 1 and only the leverage moves; "
             "its pattern cells multiply the margin on top (UNMATCHED long ×1.5 → 1.5 slots). The re-size is the factor BEFORE coin caps (the "
             "engine's caps cut big coins' size afterwards — ② shows the after-cap factor). One stop = the price stop at the new size (real stops "
             "book a little worse). ⚠ = read the note beside the size (a rule it cannot meet, or the margin it really opens).", ""] + tab

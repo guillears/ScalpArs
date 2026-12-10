@@ -2,8 +2,8 @@
 """🎚🔒 Scout — WILLY_HT at 8× revert gate (DECISION_LOG 717, operator 2026-12-10 "set HT to 8x, keep the rest at 5x", DECLARED OVERRIDE,
 PAPER; ALERT-only — never changes config; no network).
 
-CHANGE     frenzy_willy_ht_lev_mult 0 (HT followed WILLY's 5×) → 0.4 = HT at its OWN 8×; HT's margin unchanged (WILLY's 0.75 × the size fraction
-           1.0). One HT stop ≈ 3.8 % → 6.1 % of the account. WILLY / EXH / ENCORE / DIST / Flatbase unchanged (5×).
+CHANGE     frenzy_willy_ht_lev_mult 0 (HT followed WILLY's 5×) → 0.4 = HT at its OWN 8×; HT's margin unchanged by DL 717 (WILLY's 0.75 × the
+           size fraction 1.0; since DL 718 HT's own invest mult, 0.75 at deploy — any margin is fine here, the gate reads net %). One HT stop ≈ 3.8 % → 6.1 % of the account. WILLY / EXH / ENCORE / DIST / Flatbase unchanged (5×).
            Evidence (B28): HT 19 kept fills · 74 % WR · PF 4.03 · +3.32 %/fill; book +5.70 → +7.11 %/day, worst day −11.1 % unchanged;
            liquidation limit ≈ 14× (reports/SIZING_THREE_LIMITS_2026-12-10). Caveat: the 2-year backtest is −0.12 %/trade.
 COHORT     CLOSED FRENZY_WILLY_HT fills OPENED ≥ DEPLOY_UTC (below; until it is set: the DL 717 commit + 10 min from git, else NOT EVALUABLE),

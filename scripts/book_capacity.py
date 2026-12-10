@@ -14,6 +14,7 @@ rows, the 25× gross-notional cap, the min_investment_size clamp ($100 floor —
 in $ is known), open P&L moving the free balance, MANUAL positions' margin.
 PURE — no I/O except limits(), which reads trading_config.json when no dict is passed."""
 import json
+import math
 import os
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -79,6 +80,9 @@ def ticket(sleeve, th=None, direction=None) -> float:
     if s in SLEEVE_KEY:
         v = sleeve_mult(SLEEVE_KEY[s])
         if s == "FRENZY_WILLY_HT":
+            hi = _f(raw("frenzy_willy_ht_invest_mult"), 0.0)   # 💰 (DECISION_LOG 718) HT's own invest mult (> 0) replaces WILLY's × the fraction
+            if math.isfinite(hi) and hi > 0:                    # non-finite → 0 (services.frenzy.frenzy_willy_ht_invest)
+                return sleeve_mult("frenzy_willy_ht_invest_mult")
             f = _f(raw("frenzy_willy_ht_size_frac"), HT_FRAC_DEF)
             v *= f if 0 < f <= 1.0 else HT_FRAC_DEF
         return v

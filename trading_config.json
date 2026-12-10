@@ -834,6 +834,7 @@
     "frenzy_willy_plain_entries_enabled": true,
     "frenzy_willy_ht_size_frac": 1.0,
     "frenzy_willy_ht_lev_mult": 0.4,
+    "frenzy_willy_ht_invest_mult": 0.75,
     "frenzy_willy_ht_tp_pct": 6.0,
     "frenzy_willy_ht_late_tp_enabled": false,
     "frenzy_willy_ht_high_target_enabled": false,

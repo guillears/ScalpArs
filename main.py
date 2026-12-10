@@ -5269,6 +5269,7 @@ def _frenzy_monitor_payload():
         from services.frenzy import frenzy_lite_retry_wait_ms as _fz_lr_wait, frenzy_stop_for as _fz_stop_for   # 🔁 (316) · 🛑 (317)
         from services.frenzy import frenzy_willy_ht_frac as _fz_ht_frac   # 🎲¼ (341)
         from services.frenzy import frenzy_willy_ht_lev as _fz_ht_lev   # 🎚 (717) HT's own leverage (0 = WILLY's)
+        from services.frenzy import frenzy_willy_ht_invest as _fz_ht_inv   # 💰 (718) HT's own invest mult (0 = WILLY's × the size fraction)
         from services.flatbase import flatbase_params as _fb_params   # 🩳 (348)
         from datetime import datetime as _dt
         _th = config.trading_config.thresholds
@@ -5307,6 +5308,7 @@ def _frenzy_monitor_payload():
                 "willy_ht_enabled": bool(getattr(_th, 'frenzy_willy_ht_enabled', True)),
                 "willy_plain_enabled": getattr(_th, 'frenzy_willy_plain_entries_enabled', True) is not False,   # 🎲 (587) plain WILLY entries
                 "willy_ht_size_frac": _fz_ht_frac(_th), "willy_ht_max_slots": max(1, int(getattr(_th, 'frenzy_willy_ht_max_slots', 10) or 10)),
+                "willy_ht_invest_mult": _fz_ht_inv(_th),   # 💰 (718) the HT invest mult the engine USES — 0 = WILLY's × willy_ht_size_frac
                 "willy_ht_lev_mult": _fz_ht_lev(_th),   # 🎚 (717) the HT lev mult the engine USES — 0 = WILLY's (willy_lev_mult)
                 "willy_red_wait": int(_fz_willy_wait(_th) // 60_000),   # 🟥 the red-candle wait the engine USES (minutes)
                 # 🩳 (348) FLATBASE_SHORT: switch, the values the engine USES, the episodes it is tracking now

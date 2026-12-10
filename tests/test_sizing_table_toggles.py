@@ -17,7 +17,7 @@ HTML = open(os.path.join(ROOT, "templates", "index.html"), encoding="utf-8").rea
 
 # row → (switch column, toggle source, parent, inv source, lev source)   None = stays a gray computed mirror
 ROWS = {
-    "fzyht": ("long", "config-fz-willy-ht-enabled", "config-fz-willy-enabled", None, "config-fz-willy-ht-lev-mult"),   # 🎚 (717) HT: Inv gray (× WILLY), Lev its own
+    "fzyht": ("long", "config-fz-willy-ht-enabled", "config-fz-willy-enabled", "config-fz-willy-ht-invest-mult", "config-fz-willy-ht-lev-mult"),   # 🎚 (717) Lev · 💰 (718) Inv: HT's own
     "exh": ("short", "config-exh-enabled", None, "config-exh-invest-mult", "config-exh-lev-mult"),
     "exhw": ("short", "config-exh-wide-enabled", "config-exh-enabled", None, None),
     "dist": ("short", "config-dist-enabled", None, "config-dist-invest-mult", "config-dist-lev-mult"),
@@ -86,12 +86,12 @@ def test_inv_lev_editable_or_gray_mirror(key):
             assert m and m.group(1) == src and cls not in cell
             assert HTML.count(f'id="{src}"') == 1 and _saved(src), src
     if key == "fzyht":
-        assert "roInvTxt: `×${_htf} of WILLY` };" in HTML and "S.fzyht = { ..._hw, postScale: _htf," in HTML   # 🎚 (717) priced row; Lev = a proxy input on HT's own Lev mult
+        assert "roInv: _hw.inv };" in HTML and "S.fzyht = { ..._hw, postScale: (_hi > 0 ? 1 : _htf)," in HTML   # 🎚 (717) / 💰 (718) priced row; Inv + Lev = proxy inputs on HT's own mults
 
 
 def test_proxies_add_no_id_and_no_config_key():
     proxies = re.findall(r"<input[^>]*\bss-proxy\b[^>]*>", HTML)
-    assert len(proxies) == 15                                                         # 5 toggles + 3 × (inv, lev) + HT's own Lev (DL 717)
+    assert len(proxies) == 16                                                         # 5 toggles + 3 × (inv, lev) + HT's own Lev (DL 717) + Inv (DL 718)
     assert all(" id=" not in p for p in proxies)                                      # invisible to load / save (they walk ids)
     for tok in ("ss-proxy", "ss-hide-inactive", "ss_hide_inactive", "data-src"):
         assert tok not in SAVE and tok not in LOAD

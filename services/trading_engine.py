@@ -46,7 +46,7 @@ from services.watch_filters import ht_burst_on as watch_ht_burst_on, ht_burst_st
 from services.frenzy import pre_vol15_vs60 as _fz_pre_vol15_vs60, cloc15 as _fz_cloc15, burst_buf_merge as _fz_burst_buf_merge, burst_buf_rows as _fz_burst_buf_rows   # 💥 (619)
 from services.watch_filters import frenzy_blocks as watch_frenzy_blocks, ml_blocks as watch_ml_blocks, fade_blocks as watch_fade_blocks, ms_blocks as watch_ms_blocks, block_code as watch_block_code   # 🧱 (DECISION_LOG 527 · 561 ms) armed watch-line filters
 from services.frenzy import FRENZY_WILLY_HT, WILLY_EXIT_CLASS, frenzy_willy_ht_frac   # 🎲¼ (DECISION_LOG 341) the quarter-size WILLY
-from services.frenzy import frenzy_willy_ht_lev   # 🎚 (DECISION_LOG 717) HT's own leverage (0 = WILLY's)
+from services.frenzy import frenzy_willy_ht_lev, frenzy_willy_ht_invest   # 🎚 (DECISION_LOG 717) HT's own leverage · 💰 (718) own invest (0 = WILLY's)
 from services.funding_accrual import open_funding_usd, OPEN_FUNDING_USD as _FA_OPEN_FUNDING   # 💸 (DECISION_LOG 607) the accrued funding the FLATBASE stop reads
 from services.flatbase import (FLATBASE_SHORT, FLATBASE_CLASS, flatbase_enabled, flatbase_params, flatbase_exit_for, paid_funding_pct,   # 🩳 (DECISION_LOG 348)
                                flat14_from_bars, base_vol14_from_bars, flat_ok, s4_scan, is_boundary_close, turnover_route, base_close_ms, max_hold_minutes as flatbase_max_hold_minutes,
@@ -13408,7 +13408,9 @@ class TradingEngine:
                                           willy_note=f"turnover {ratio:.2f}× mcap → HT size · red candle ({float(ep.get('bar_ret_pct') or 0):+.2f}%) · {_wb} bars after the trigger",
                                           willy_wait_bars=_wb)
             if _ok:
-                logger.info(f"[FRENZY_WILLY_HT] {pair}: WILLY {pd_.get('trig')} turnover-blocked (R={ratio:.2f}) → opened at HT size (frenzy_willy_ht_size_frac × WILLY's ticket)")
+                _ht_sz_txt = ("own frenzy_willy_ht_invest_mult, DL 718" if frenzy_willy_ht_invest(config.trading_config.thresholds) > 0
+                              else "frenzy_willy_ht_size_frac × WILLY's ticket")   # 💰 (718)
+                logger.info(f"[FRENZY_WILLY_HT] {pair}: WILLY {pd_.get('trig')} turnover-blocked (R={ratio:.2f}) → opened at HT size ({_ht_sz_txt})")
                 self._willy_event("FRENZY_WILLY_HT_TAKEN", pair, reason=f"R={ratio:.3f} · {pd_.get('trig')}",
                                   price=(flag.get('live_price') or flag.get('price')))   # the pending entry ends here (not an expiry): journal + monitor tally
                 return "opened"
@@ -14400,7 +14402,8 @@ class TradingEngine:
             _bar_dt = datetime.utcfromtimestamp(bar_open / 1000)
             # 🔒 (251) the WILLY global hold FIRST — FRENZY / WIDE / LITE / WILLY name it (FRENZY_WILLY_HOLD), never a pair / slot refusal
             if await self._willy_hold_block(db, pair, "LONG", _es, price=(flag.get('live_price') or flag.get('price')),
-                                            invest_mult=getattr(th, f'{_es.lower()}_invest_mult', None),
+                                            invest_mult=((frenzy_willy_ht_invest(th) or None) if _es == FRENZY_WILLY_HT   # 💰 (718) HT's own invest (None = WILLY's × frac)
+                                                         else getattr(th, f'{_es.lower()}_invest_mult', None)),
                                             lev_mult=((frenzy_willy_ht_lev(th) or getattr(th, 'frenzy_willy_lev_mult', None)) if _es == FRENZY_WILLY_HT   # 🎚 (717) the lev HT opens at
                                                       else getattr(th, f'{_es.lower()}_lev_mult', None)), signal_ms=bar_open):
                 flag['_willy_hold'] = True
@@ -17127,6 +17130,12 @@ class TradingEngine:
                 if _ht_lev > 0:
                     logger.info(f"[FRENZY_WILLY_HT_LEV] {pair}: HT lev mult {_ht_lev:g} (frenzy_willy_ht_lev_mult, DL 717) instead of WILLY's {_sg_lev}")
                     _sg_lev = _ht_lev
+                # 💰 (DECISION_LOG 718) HT's OWN invest mult when frenzy_willy_ht_invest_mult > 0: absolute-assign and capped like WILLY's
+                # (cell_mult below), frenzy_willy_ht_size_frac NOT applied; 0 = WILLY's invest × the size fraction (as before)
+                _ht_inv = frenzy_willy_ht_invest(_th_sg)
+                if _ht_inv > 0:
+                    logger.info(f"[FRENZY_WILLY_HT_INV] {pair}: HT invest mult {_ht_inv:g} (frenzy_willy_ht_invest_mult, DL 718) instead of WILLY's {_sg_inv} × the size fraction")
+                    _sg_inv = _ht_inv
             if _frenzy and _fz_es == "FRENZY_LONG" and frenzy_strong:   # 💪 Oct-4 (197): strong signal bar → its own leverage multiplier (0 = off)
                 _sg_strong = float(getattr(_th_sg, 'frenzy_long_lev_mult_strong', 0) or 0)
                 if _sg_strong > 0:
@@ -17179,11 +17188,26 @@ class TradingEngine:
             # leverage, liquidation-capped) and the gross / liquidity caps all read HT's own leverage / notional). The min-margin guards below judge
             # it at WILLY's size (_ht_min_scale, the DL 298 idea, but a SEPARATE factor: momentum_long_bracket_keep must never "restore" HT to a
             # full margin): a fractional ticket is never refused for being a fraction. The liquidity / gross caps below then apply to HT's OWN size.
-            _htf = frenzy_willy_ht_frac(config.trading_config.thresholds)
-            investment = investment * _htf
-            _ht_min_scale = _htf
-            _ht_frac_stamp = _htf
-            logger.info(f"[FRENZY_WILLY_HT] {pair}: size × {_htf:g} of WILLY's → margin ${investment:.2f} at {leverage}x (notional ${investment * leverage:.2f})")
+            # 💰 (DECISION_LOG 718) all of the above is the frenzy_willy_ht_invest_mult = 0 path; > 0 = HT's own invest mult (see the branch).
+            # 💰 (DECISION_LOG 718) with frenzy_willy_ht_invest_mult > 0 HT is a sleeve of its OWN size: its margin came from its own invest mult
+            # above (no WILLY margin, no size fraction) → judged at its own size (_ht_min_scale 1, like every other sleeve); the DL 365 stamp
+            # carries the equivalent fraction of WILLY's margin (HT's clamped invest ÷ WILLY's clamped invest) so the margin ladder keeps reading.
+            _th_ht = config.trading_config.thresholds
+            if frenzy_willy_ht_invest(_th_ht) > 0:
+                try:
+                    _w_raw = getattr(_th_ht, 'frenzy_willy_invest_mult', 1.0)   # the same None → 1.0 / explicit 0 → floor rule as cell_mult
+                    _w_inv = max(0.1, min(1.0 if _w_raw is None else float(_w_raw), _inv_cap))
+                    _ht_frac_stamp = round(cell_mult / _w_inv, 4) if _w_inv > 0 else None
+                except (TypeError, ValueError):
+                    _ht_frac_stamp = None
+                logger.info(f"[FRENZY_WILLY_HT] {pair}: own invest {cell_mult:g} (DL 718; ≈ {_ht_frac_stamp} of WILLY's margin) → margin ${investment:.2f} "
+                            f"at {leverage}x (notional ${investment * leverage:.2f})")
+            else:
+                _htf = frenzy_willy_ht_frac(_th_ht)
+                investment = investment * _htf
+                _ht_min_scale = _htf
+                _ht_frac_stamp = _htf
+                logger.info(f"[FRENZY_WILLY_HT] {pair}: size × {_htf:g} of WILLY's → margin ${investment:.2f} at {leverage}x (notional ${investment * leverage:.2f})")
         if cell_capped:
             logger.info(
                 f"[CELL_MULT_CAPPED] {pair} {direction}: target multiplier inv={cell_mult}x lev={cell_lev_mult}x via {cell_src} "

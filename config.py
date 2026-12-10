@@ -1603,6 +1603,13 @@ class SignalThresholds(BaseModel):
     # > 0.7). Caveat: the 2-year backtest is −0.12 %/trade. 🔒 alert-only revert (scripts/scout_ht_lev8_717.py): first 15 HT fills after the
     # deploy avg net % < 0, or a UTC day losing > 20 % of start-of-day equity → back to 0 (WILLY's 5×). WILLY / EXH / ENCORE / DIST / Flatbase unchanged.
     frenzy_willy_ht_lev_mult: float = 0.0
+    # 💰 Dec-10 HT OWN INVEST (DECISION_LOG 718, operator 2026-12-10 "the Inv in HT should also be a different configuration than WILLY, same as
+    # we did with leverage"): same scale / semantics as every sleeve's *_invest_mult (a share of one slot, absolute-assign, clamped to
+    # [0.1, rsi_adx_multiplier_hard_cap], then the min-size clamp). > 0 = HT's OWN margin — WILLY's invest mult and frenzy_willy_ht_size_frac
+    # are then NOT used for HT (the fraction only matters while this is 0); the min-margin guards judge HT at its own size. 0 / blank = HT's
+    # margin = WILLY's margin × frenzy_willy_ht_size_frac (the behaviour before DL 718, this code default). trading_config.json 0.75 = today's
+    # HT margin (WILLY 0.75 × frac 1.0) → NO size change at deploy; the operator sets it from there.
+    frenzy_willy_ht_invest_mult: float = 0.0
     # 🎯 Nov-12 HT OWN TAKE PROFIT (DECISION_LOG 537, operator declared override in PAPER, below the study bar): T_used = max(this, the spike-high
     # target). Study reports/WILLY_HT_EXIT_STUDY_2026-11-12.md: kept master HT 8 fills +3.0 pts (4 better / 0 worse) + B26 3 fills +2.25, but luck
     # p 0.64 and the WILLY backtest −15.7 (19 of 609 reach +1.25 then stop, mostly Jul–Sep 2026). 🔒 revert (scripts/scout_willy_ht_exit_lines.py):

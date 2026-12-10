@@ -11,7 +11,9 @@ GATES           services.frenzy.frenzy_willy_ht_gate (the SAME function the dash
                 avg → recommend turnover ratio 0 + HT off · HT ≤ WILLY − 0.20 → filter confirmed, HT off · else re-read at 60.
 RE-SIZE LADDER  📈 (DECISION_LOG 365, operator 2026-10-24; frozen, operator decides — nothing automatic): frenzy_willy_ht_size_frac
                 0.25 → 0.5 → 1.0 of WILLY's margin (MARGIN units: since DECISION_LOG 717 HT may run at its own leverage —
-                frenzy_willy_ht_lev_mult > 0 — so a rung is no longer the same notional as WILLY's; % results are leverage-free). Judged under TODAY's exit (V2b: fills opened ≥ the DL 358 deploy + 10 min, runners
+                frenzy_willy_ht_lev_mult > 0 — so a rung is no longer the same notional as WILLY's; % results are leverage-free).
+                💰 Since DECISION_LOG 718 HT may also have its OWN invest mult (frenzy_willy_ht_invest_mult > 0): its size then no longer follows
+                WILLY's — the rung read is HT's invest ÷ WILLY's invest (the engine stamps that equivalent), the size fraction is unused. Judged under TODAY's exit (V2b: fills opened ≥ the DL 358 deploy + 10 min, runners
                 included) on the CURRENT run at this size (entry_willy_ht_size_frac; unstamped HT fills opened before the DL 365 deploy = 0.25,
                 the only value since DL 341) vs full-size WILLY fills of the same period, with the SAME frenzy_willy_ht_gate. Frozen sample =
                 30 on ≥ 10 days with ≥ 10 WILLY comparators. Pattern-W (WR ≥ 70 % ∧ avg ≥ +0.10 ∧ Σ > 0) ∧ HT ≥ WILLY − 0.10 → STEP-UP
@@ -34,7 +36,7 @@ _R in sys.path or sys.path.insert(0, _R)
 import scout_gatekit as _GK                                  # noqa: E402
 import scout_willy_hold_off as _HO                           # noqa: E402  (the shared export loader: dedup, CLOSED wins, paper + live)
 import willy_exit_era as WEra                                # noqa: E402  🎲² (DECISION_LOG 356) exit-era split / header
-from services.frenzy import (frenzy_willy_ht_gate, frenzy_willy_ht_frac, WILLY_HT_MAIN_N, WILLY_HT_MAIN_DAYS,   # noqa: E402
+from services.frenzy import (frenzy_willy_ht_gate, frenzy_willy_ht_frac, frenzy_willy_ht_invest, WILLY_HT_MAIN_N, WILLY_HT_MAIN_DAYS,   # noqa: E402
                              WILLY_HT_MIN_WILLY, WILLY_HT_REREAD_N)
 
 DL = 341
@@ -68,6 +70,7 @@ def resize_lines(a, v2b_ms, stamp_ms, frac_now=None, invest_now=None, half_ms=No
             return ["📈 HT re-size ladder: NOT evaluable — the DECISION_LOG 358 deploy is not in git"]
         if a is None or not len(a) or "o" not in a:
             return ["📈 HT re-size ladder: no exports"]
+        _own_inv = False   # 💰 (718) HT sized by its own invest mult (→ the off-ladder advice names that field)
         if frac_now is None or invest_now is None:
             import json as _j
             from types import SimpleNamespace as _NS
@@ -77,6 +80,10 @@ def resize_lines(a, v2b_ms, stamp_ms, frac_now=None, invest_now=None, half_ms=No
                 frac_now = frenzy_willy_ht_frac(_NS(**_th))   # the engine's own reading
                 if invest_now is None:
                     invest_now = float(_th.get("frenzy_willy_invest_mult", 1.0) or 1.0)
+                _hi = frenzy_willy_ht_invest(_NS(**_th))   # 💰 (DECISION_LOG 718) HT's OWN invest mult → the equivalent fraction of WILLY's margin
+                if _hi > 0 and invest_now > 0:              # (the engine stamps the same equivalent on each fill)
+                    frac_now = _hi / invest_now
+                    _own_inv = True
         invest_now = 1.0 if invest_now is None else float(invest_now)
         frac_now = float(frac_now) * invest_now                                              # (487) full-WILLY units
         lvl = min(range(len(LADDER)), key=lambda i: abs(LADDER[i] - frac_now))
@@ -118,7 +125,9 @@ def resize_lines(a, v2b_ms, stamp_ms, frac_now=None, invest_now=None, half_ms=No
         if abs(LADDER[lvl] - frac_now) > LADDER_TOL:
             L.append(f"  {frac_now:g} = the DECISION_LOG 669 step, between the 0.5 and 1 rungs — no ladder verdict; its revert: scout_willy_size_669.py"
                      if abs(frac_now - STEP669_TO) <= LADDER_TOL else
-                     f"  ⚠ {frac_now:g} is OFF the ladder — no step verdict (set frenzy_willy_ht_size_frac to a rung)")
+                     (f"  ⚠ {frac_now:g} is OFF the ladder — no step verdict (HT has its own invest mult, DL 718: set frenzy_willy_ht_invest_mult to "
+                      f"a rung × WILLY's invest {invest_now:g} — {', '.join(f'{x * invest_now:g}' for x in LADDER)})" if _own_inv else
+                      f"  ⚠ {frac_now:g} is OFF the ladder — no step verdict (set frenzy_willy_ht_size_frac to a rung)"))
             return L
         wl = [(r.o.to_pydatetime(), r.pct) for r in w.itertuples()]
         v, txt = frenzy_willy_ht_gate([(r.o.to_pydatetime(), r.pct) for r in at.itertuples()], wl)

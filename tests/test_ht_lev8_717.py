@@ -68,7 +68,7 @@ def test_engine_ht_gets_its_own_leverage_willy_unchanged(monkeypatch):
 
 def test_engine_zero_follows_willy(monkeypatch):
     from tests.test_frenzy_willy_ht import _open
-    _set(monkeypatch, frenzy_willy_lev_mult=0.25, frenzy_willy_ht_size_frac=0.5, frenzy_willy_ht_lev_mult=0.0)
+    _set(monkeypatch, frenzy_willy_lev_mult=0.25, frenzy_willy_ht_size_frac=0.5, frenzy_willy_ht_lev_mult=0.0, frenzy_willy_ht_invest_mult=0.0)
     _, _, w = _open(monkeypatch, "FOOUSDT", frenzy_willy=True)
     _, _, h = _open(monkeypatch, "FOOUSDT", frenzy_willy=True, frenzy_willy_ht=True)
     assert h[0][3] == w[0][3] == 5 and abs(h[0][2] / w[0][2] - 0.5) < 1e-6
@@ -142,8 +142,8 @@ def test_sleeve_sizing_ht_row_is_priced_at_ht_leverage():
     assert "function _ssSize(B, cellInv, cellLev, target, baseLev, baseInv, postScale)" in HTML
     assert "if (postScale && postScale > 0 && postScale !== 1) { inv = inv * postScale; minScale = postScale; }" in HTML
     assert "_ssSize(B, sp.inv, sp.lev, sp.target, sp.baseLev, sp.baseInv, sp.postScale)" in HTML
-    assert "const _hw = absCap(_ssNum('config-fz-willy-invest-mult', 0.5), _hl > 0 ? _hl : _ssNum('config-fz-willy-lev-mult', 0.25));" in HTML
-    assert "S.fzyht = { ..._hw, postScale: _htf," in HTML and "S.fzyht = { info:" not in HTML
+    assert "const _hw = absCap(_hi > 0 ? _hi : _ssNum('config-fz-willy-invest-mult', 0.5), _hl > 0 ? _hl : _ssNum('config-fz-willy-lev-mult', 0.25));" in HTML
+    assert "S.fzyht = { ..._hw, postScale: (_hi > 0 ? 1 : _htf)," in HTML and "S.fzyht = { info:" not in HTML
 
 
 def test_best_case_settings_read_ht_leverage():

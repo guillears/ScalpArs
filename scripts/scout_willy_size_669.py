@@ -6,12 +6,16 @@ CHANGE     frenzy_willy_invest_mult 0.5 → 0.75 (HT = frenzy_willy_ht_size_frac
            2.5 % → 3.7 % of the account. Size only: the % results do not change, so the gates read booked % (size-free).
            🎚 Since DECISION_LOG 717 (2026-12-10) HT runs at its OWN 8× (frenzy_willy_ht_lev_mult 0.4; HT stop ≈ 6.1 % of the account): these
            gates still read booked % and their reverts move MARGIN only (HT's leverage has its own gate, scripts/scout_ht_lev8_717.py).
+           💰 Since DECISION_LOG 718 HT may have its OWN invest mult (frenzy_willy_ht_invest_mult > 0; 0.75 at deploy = the same margin): then
+           HT's size no longer follows WILLY's and the frac revert below becomes frenzy_willy_ht_invest_mult 0.75 → 0.5.
 COHORT     per sleeve, CLOSED fills opened ≥ the DECISION_LOG 669 commit + 10 min (orders exports, dedup, CLOSED wins, operator-closed out).
 🔒 GATES   each sleeve's FIRST 8 fills in open-time order, frozen ONCE (reports/SCOUT_WILLY_SIZE_669.json, gitignored):
              HT     Σ ≤ 0  or  WR ≤ 40 % (breakeven of +6 / −4.1)  → REVERT (frenzy_willy_ht_size_frac 1.0 → 0.67 ≈ 0.5 of a slot, WILLY untouched —
                     only while WILLY is at 0.75; after a WILLY revert HT is already at 0.5)
              WILLY  Σ ≤ 0  or  WR < 66 % (breakeven 65.8 % on 27 real fills) → REVERT (frenzy_willy_invest_mult 0.75 → 0.5 AND
-                    frenzy_willy_ht_size_frac 1.0, so HT = 0.5; an HT kept at 0.75 would need a fraction > 1, which the engine refuses)
+                    frenzy_willy_ht_size_frac 1.0, so HT = 0.5; an HT kept at 0.75 would need a fraction > 1, which the engine refuses) —
+                    💰 while frenzy_willy_ht_invest_mult > 0 (DL 718) HT is INDEPENDENT: a WILLY revert does not move HT; HT follows only with its
+                    own change (frenzy_willy_ht_invest_mult 0.75 → 0.5)
            else KEEP. P(REVERT) on 8 fills (binomial, the sleeve's own win / loss sizes) — HT true WR 67 % ≈ 9 % · 50 % ≈ 36 % · 40 % ≈ 59 %;
            WILLY true WR 93 % ≈ 1 % · 80 % ≈ 20 % · 66 % ≈ 55 %. Weak by nature.
            Fills count by deploy time (commit + 10 min), not by the size they opened at; paper and live fills pool (the rule is on %). With +6 / −4.1
@@ -38,8 +42,11 @@ WAIT_H = 24
 STATE = os.path.join(_R, "reports", "SCOUT_WILLY_SIZE_669.json")
 # sleeve → (WR bar, the bar is inclusive, the revert text)
 GATES = {"FRENZY_WILLY_HT": (0.40, True, "frenzy_willy_ht_size_frac 1.0 → 0.67 (HT ≈ 0.5 of a slot, WILLY untouched) — ONLY while WILLY is at 0.75; with WILLY back at 0.5 HT is already at 0.5, change nothing "
-                             "(margin only — HT's own 8× leverage, DL 717, is judged by scout_ht_lev8_717.py)"),
-         "FRENZY_WILLY": (0.66, False, "frenzy_willy_invest_mult 0.75 → 0.5 AND frenzy_willy_ht_size_frac = 1.0 (HT = 0.5), plus a new boundary in scout_willy_ht (STEP669)")}
+                             "(margin only — HT's own 8× leverage, DL 717, is judged by scout_ht_lev8_717.py; with HT's own invest mult > 0 (DL 718) "
+                             "the size fraction is unused → set frenzy_willy_ht_invest_mult 0.75 → 0.5 instead)"),
+         "FRENZY_WILLY": (0.66, False, "frenzy_willy_invest_mult 0.75 → 0.5 AND frenzy_willy_ht_size_frac = 1.0 (HT = 0.5), plus a new boundary in scout_willy_ht (STEP669) — "
+                          "💰 while frenzy_willy_ht_invest_mult > 0 (DL 718) HT is independent of WILLY and stays where it is: to follow, set "
+                          "frenzy_willy_ht_invest_mult 0.75 → 0.5 too")}
 
 
 def verdict(pcts, wr_bar, inclusive):

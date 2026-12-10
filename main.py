@@ -1205,6 +1205,19 @@ async def terminal_history(hours: float = 24.0, db: AsyncSession = Depends(get_d
         return []
 
 
+@app.get("/api/terminal/encore")
+async def terminal_encore(db: AsyncSession = Depends(get_db)):
+    """🔁💰 (DECISION_LOG 708) WATCHING NOW's ENCORE chips: ENCORE_LONG setups that can buy now (WAIT_UP: HT's +6 proven, waiting for a 5m
+    close ≥ +10 % over HT's entry) with their level and deadline. Read-only, current mode; the Live Terminal reads it every 30 s while open."""
+    import time as _t
+    from live_terminal.watching import encore_armed
+    try:
+        return await encore_armed(db, bool(trading_engine.is_paper_mode), config.trading_config.thresholds, int(_t.time() * 1000))
+    except Exception as e:
+        logger.warning(f"[TERMINAL_ENCORE] read failed (display only): {str(e)[:120]}")
+        return []
+
+
 # ----- Bot Status -----
 
 @app.get("/api/status")

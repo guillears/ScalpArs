@@ -5,12 +5,14 @@ Read-only, from the engine's own in-memory state (no DB, no network): the FRENZY
 (_fz_willy_pending), the EXHAUSTION / DISTRIBUTION 72 h episodes (_exh_eps, DIST reads the same episodes), the Flatbase episodes
 (_fbs_eps: FLAT base waiting for its S4 4-hour close, or in its FB_CONFIRM wait). Only switched-on sleeves are listed; each window is the
 sleeve's OWN configured length (exhaustion / distribution / flatbase params max_h); DIST reads FRENZY-universe episodes only; WIDE episodes
-only while exhaustion_wide_enabled. Not shown: ENCORE_LONG setups (kept in the database only). Pure: never raises.
+only while exhaustion_wide_enabled. ENCORE_LONG armed setups (database only) come from encore_armed() via /api/terminal/encore (DL 708).
+watching() is pure (in-memory reads); encore_armed() reads the database; neither ever raises.
 
 Row = {pair, spike_ms, run_pct, off_peak_pct, vs_vwap_pct, chips: [{sleeve, state, until_ms, text}]}, sorted: an armed entry first,
 then the newest spike. ≤ MAX_ROWS rows."""
 from __future__ import annotations
 
+import calendar
 from typing import Any, Dict, List, Optional
 
 MAX_ROWS = 40
@@ -110,6 +112,37 @@ def watching(th: Any, flags: Optional[dict], willy_pending: Optional[dict], exh_
         out = list(rows.values())
         out.sort(key=lambda r: (0 if any(c["state"] == "armed" for c in r["chips"]) else 1 if r["chips"] else 2,
                                 -(r["spike_ms"] or 0)))
+        return out[:MAX_ROWS]
+    except Exception:
+        return []
+
+
+async def encore_armed(db, is_paper: bool, th: Any, now_ms: int) -> List[Dict]:
+    """🔁💰 (DECISION_LOG 708) ENCORE_LONG setups that can BUY now: status WAIT_UP (HT's +6 proven) — ENCORE opens on the first 5m close
+    ≥ +up % over HT's entry, until touch + 24 h (services.encore.WAIT_MAX_MS). WAIT_TOUCH is left out on purpose (it repeats the HT row for
+    24 h and cannot fire). These rows live in the database only (encore_setups), so the browser reads this every 30 s while the terminal
+    is on screen. Current paper / live mode; [] when ENCORE is off. Never raises."""
+    try:
+        from sqlalchemy import and_, select
+        from models import EncoreSetup
+        from services import encore as enc
+        if not enc.encore_enabled(th):
+            return []
+        res = await db.execute(select(EncoreSetup.pair, EncoreSetup.kind, EncoreSetup.entry_price, EncoreSetup.touch_at).where(and_(
+            EncoreSetup.is_paper == is_paper, EncoreSetup.status == enc.WAIT_UP)))
+        out = []
+        for pair, kind, entry, touch_at in res.all():
+            if entry is None or touch_at is None:
+                continue
+            t_ms = int(calendar.timegm(touch_at.timetuple()) // 60 * 60 * 1000)   # the engine's t0 = the touch minute (walk_up)
+            until = t_ms + int(enc.WAIT_MAX_MS)
+            if until < now_ms:
+                continue                                           # the engine ends it at its next pass (NO_UP10)
+            level = float(enc.up_pct_level(float(entry), th))
+            out.append({"pair": pair, "until_ms": until, "level": level, "kind": kind,
+                        "text": f"armed — buys on the first 5m close ≥ {level:.6g} (+{enc.encore_params(th)['up']:g} % over HT's entry"
+                                + (", HT itself refused" if kind == "REFUSED" else "") + ")"})
+        out.sort(key=lambda r: r["until_ms"])
         return out[:MAX_ROWS]
     except Exception:
         return []

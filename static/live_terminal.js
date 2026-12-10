@@ -112,6 +112,7 @@
       state.bootShown = true;
     }
     _loadHistory();       // 🧾 (707) once per page: the last 24 h of decisions for the tape
+    _loadEncore();        // 🔁💰 (708) ENCORE armed setups now (then every 30 s while on screen)
     connect();
     syncRealPositions();  // immediate authoritative populate on entering terminal
     updateFooterStats();  // (705) painted only while the terminal is open
@@ -436,7 +437,16 @@
   }
 
   // ─── 👁 WATCHING NOW (DECISION_LOG 707) ── every coin a switched-on sleeve follows, what it waits for and until when (heartbeat data)
-  let _watchSig = '';
+  let _watchSig = '', _watchRows = [], _encoreRows = [];
+  // 🔁💰 (DECISION_LOG 708) ENCORE setups that can buy now (WAIT_UP) live in the database only: read every 30 s while on screen
+  function _loadEncore() {
+    if (!_onScreen()) return;
+    fetch('/api/terminal/encore').then(r => (r.ok ? r.json() : [])).then(a => {
+      _encoreRows = Array.isArray(a) ? a : [];
+      renderWatching(_watchRows);
+    }).catch(() => { /* display only — keep the last chips */ });
+  }
+  setInterval(_loadEncore, 30000);
   function _clock(ms) { const d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
   function _left(ms) {
     const m = Math.round((ms - Date.now()) / 60000);
@@ -450,13 +460,23 @@
   function renderWatching(rows) {
     const body = document.getElementById('lt-watch-body'), head = document.getElementById('lt-watch-head');
     if (!body) return;
-    rows = Array.isArray(rows) ? rows : [];
+    _watchRows = Array.isArray(rows) ? rows : [];
+    // merge the ENCORE chips into the heartbeat rows (a coin HT / FRENZY no longer lists gets its own row)
+    rows = _watchRows.map(r => Object.assign({}, r, { chips: (r.chips || []).slice() }));
+    for (const e of _encoreRows) {
+      if (!e || !e.pair || (e.until_ms && e.until_ms < Date.now())) continue;
+      let r = rows.find(x => x.pair === e.pair);
+      if (!r) { r = { pair: e.pair, spike_ms: null, run_pct: null, off_peak_pct: null, chips: [] }; rows.push(r); }
+      r.chips.push({ sleeve: 'ENCORE' + (e.level != null ? ' ≥ ' + Number(e.level).toPrecision(5) : ''), state: 'armed', until_ms: e.until_ms, text: e.text });
+    }
+    rows.sort((a, b) => ((a.chips || []).some(c => c.state === 'armed') ? 0 : (a.chips || []).length ? 1 : 2)
+                      - ((b.chips || []).some(c => c.state === 'armed') ? 0 : (b.chips || []).length ? 1 : 2));
     const sig = JSON.stringify(rows) + '|' + Math.floor(Date.now() / 30000);     // repaint on new data, and every 30 s for the clocks
     if (sig === _watchSig) return;
     _watchSig = sig;
     const tracked = rows.filter(r => r.chips && r.chips.length), flagged = rows.filter(r => !r.chips || !r.chips.length);
     const nArmed = tracked.filter(r => r.chips.some(c => c.state === 'armed')).length;
-    if (head) head.title = 'ENCORE_LONG setups are not listed (the bot keeps them in its database only)';
+    if (head) head.title = "ENCORE shows only when it can buy (HT's +6 proven, waiting for a 5m close at its level); read every 30 s";
     if (head) head.textContent = `${tracked.length} tracked${nArmed ? ' · ' + nArmed + ' armed' : ''}${flagged.length ? ' · ' + flagged.length + ' more flagged' : ''}`;
     if (!rows.length) { body.innerHTML = '<div class="lt-w-empty">nothing tracked — no FRENZY coin and no open sleeve window right now</div>'; return; }
     const fmtP = v => (v == null ? '' : (v >= 0 ? '+' : '') + Number(v).toFixed(1) + ' %');

@@ -55,24 +55,17 @@ console.log(JSON.stringify(rows));"""
 def test_terminal_plays_only_live_rows_on_screen():
     assert "tapeIngest(evt, isReplay);" in JS
     assert "_tapeApply(evt, false, !isReplay);" in JS
-    assert "if (o.op === 'add' && o.row.sound && live && !bulk) ltSound.play(o.row.sound, evt.ts);" in JS
+    assert "if (o.op === 'add' && o.row.sound && live && !bulk) ltSound.play(o.row.sound, evt.ts, evt.symbol);" in JS
     # the pre-fill / held fold calls _tapeApply(e, true) — bulk, never a sound
     assert "_tapeApply(e, true);" in JS
     body = JS[JS.index("const ltSound = (function () {"):JS.index("// ─── 👁 WATCHING NOW")]
-    assert "!_onScreen()" in body and "MAX_AGE_S = 60" in body and "BURST_MS = 2000" in body
-    assert "const c = _ctx(false);" in body                         # play() never creates the context (gesture rule)
+    assert "!_onScreen()" in body and "MAX_AGE_S = 60" in body
     assert "Date.now() / 1000 - skew - ts > MAX_AGE_S" in body and "ltSound.clock(evt.ts);" in JS
-    assert "Date.now() - now < BURST_MS) go();" in body             # no notes scheduled on a frozen (suspended) clock
-    assert "IDLE_MS = 3000" in body and "ltSound.wake();" in JS[JS.index("function show() {"):JS.index("function hide() {")]
-    assert "view.addEventListener('click', () => ltSound.unlock())" in JS
-    assert "ltSound.sleep();" in JS[JS.index("function hide() {"):JS.index("function toggle() {")]
-    # the exact sounds chosen: option 5 (triangle 659 ↔ 988) and B1 (coin 1568 → 2093 / knock 330 → 220)
-    assert re.search(r"long:\s+c => \{ _tone\(c, 659\.3, 0,.*987\.8, 0\.13", body)
-    assert re.search(r"short:\s+c => \{ _tone\(c, 987\.8, 0,.*659\.3, 0\.13", body)
-    assert "_tone(c, 2093, 0.16, 1.4, 'sine', 0.75)" in body and "_tone(c, 330, 0, 0.7, 'triangle', 0.8, 220)" in body
+    assert "TS.play(kind, symbol);" in body and "ltSound.play(o.row.sound, evt.ts, evt.symbol);" in JS                                  # the shared engine (715) plays it
+    assert "isOpen: () => state.inTerminal" in JS
 
 
 def test_toggle_wired_and_cache_busted():
-    assert HTML.count('id="lt-sound"') == 1 and "getElementById('lt-sound')" in JS
-    assert "localStorage.getItem('ltSound')" in JS
-    assert '/static/live_terminal.css?v=22' in HTML
+    assert HTML.count('id="trade-sound-btn"') == 1 and 'id="lt-sound"' not in HTML   # ONE switch, in the header (715)
+    assert '<script src="/static/trade_sounds.js?v=1"></script>\n    <script src="/static/lt_tape.js?v=20"></script>' in HTML
+    assert '/static/live_terminal.css?v=23' in HTML

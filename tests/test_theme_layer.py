@@ -98,7 +98,8 @@ INTENTIONALLY_REMOVED = {"config-fz-willy-floor", "config-fz-willy-floor-arm",  
                          "portfolio-spark-guide", "psk-up", "psk-dn",   # 🎨 DL 387: sparkline removed
                          "frenzy-breaks-body",   # DL 419: Short Observations table removed (the data is still recorded)
                          "lt-brain-svg",         # 🧱 DL 705: Live Terminal Neural Activity replaced by the gate wall
-                         "lt-fl-fps"}            # 📟 DL 706: the fake FPS number removed (measuring it would cost the CPU we save)
+                         "lt-fl-fps",            # 📟 DL 706: the fake FPS number removed (measuring it would cost the CPU we save)
+                         "lt-sound"}             # 🔔 DL 715: the terminal-only sound switch moved to the header (trade-sound-btn, dashboard + terminal)
 
 
 def test_no_existing_id_removed():

@@ -487,7 +487,7 @@
     </style>
     <!-- Live Terminal — phosphor-green observability view (UI-only, additive) -->
     <!-- Cache-bust query param: bump when CSS changes meaningfully -->
-    <link rel="stylesheet" href="/static/live_terminal.css?v=22">
+    <link rel="stylesheet" href="/static/live_terminal.css?v=23">
 </head>
 <body class="text-gray-100 font-sans">
     <!-- Toast Notification -->
@@ -570,6 +570,9 @@
                         <button id="lt-nav-dashboard" class="active" onclick="if(window.LiveTerminal)window.LiveTerminal.hide()">Dashboard</button>
                         <button id="lt-nav-terminal" onclick="if(window.LiveTerminal)window.LiveTerminal.show()">Live Terminal</button>
                     </div>
+
+                    <!-- 🔔 (DECISION_LOG 714 / 715) trade sounds on / off — dashboard + Live Terminal: opened = 2 notes up (long) / down (short) · closed = coin (win) / knock (loss) -->
+                    <button type="button" id="trade-sound-btn" class="scalpars-theme-btn" title="Trade sounds" aria-label="Trade sounds on or off" aria-pressed="true">🔔</button>
 
                     <!-- 🎨 (DECISION_LOG 345) light / dark -->
                     <button type="button" id="theme-toggle-btn" class="scalpars-theme-btn" onclick="if(window.scalparsToggleTheme)window.scalparsToggleTheme()" title="Switch light / dark" aria-label="Switch to light mode" aria-pressed="false">☀</button>
@@ -8777,8 +8780,6 @@
                         <span class="lt-ft-title">DECISION TAPE</span>
                         <button id="lt-view-tape" type="button" class="active">Tape</button>
                         <button id="lt-view-raw" type="button">Raw log</button>
-                        <!-- 🔔 (DECISION_LOG 714) trade sounds on / off: opened = 2 notes up (long) / down (short) · closed = coin (win) / knock (loss) -->
-                        <button id="lt-sound" type="button" class="lt-sound-btn" aria-label="Trade sounds on or off">🔔</button>
                     </div>
                     <div class="lt-tape" id="lt-tape"></div>
                     <div class="lt-feed" id="lt-feed" style="display:none">
@@ -20680,6 +20681,8 @@
                     const _prev = window._ooPrevIds;
                     window._ooPrevIds = _ids;
                     if (_prev && ([..._prev].some(id => !_ids.has(id)) || [..._ids].some(id => !_prev.has(id))) && window._refreshMoneyNow) window._refreshMoneyNow();   // 📱 Nov-16: an open too (the 4 cards)
+                    // 🔔 (DECISION_LOG 715) a NEW open order since the last poll (not the first load) → the opened sound
+                    if (_prev) _dashTradeSound((data || []).filter(o => o && o.id != null && !_prev.has(o.id)), 'opened_at', o => (o.direction === 'SHORT' ? 'short' : 'long'));
                 }
                 window._openOrdersById = {};   // ➕ (DECISION_LOG 324) the add pop-up reads the row it was opened from
                 (data || []).forEach(o => { if (o && o.id != null) window._openOrdersById[o.id] = o; });
@@ -20996,6 +20999,30 @@
         }
 
         // Load closed orders
+        // 🔔 (DECISION_LOG 715) trade sounds on the DASHBOARD, from the order lists it already polls (no new request): a new open order
+        // → 2 notes (up = long, down = short), a new closed order → coin / knock. Only while the dashboard is the view on screen (the
+        // Live Terminal plays its own from the live log) and only for orders < 2 min old (a page coming back / a reset never replays
+        // old trades). The engine (static/trade_sounds.js) limits it to one sound per kind per 2 s and owns the 🔔 / 🔕 header switch.
+        const _DASH_SOUND_MAX_AGE_MS = 120000;
+        let _dashShownAt = Date.now() - _DASH_SOUND_MAX_AGE_MS;
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) _dashShownAt = Date.now(); });
+        function _dashTradeSound(rows, tsField, kindOf) {
+            try {
+                if (!rows || !rows.length || !window.TradeSounds || document.hidden) return;
+                if (window.LiveTerminal && window.LiveTerminal.isOpen && window.LiveTerminal.isOpen()) return;
+                const _age = o => {
+                    const v = o && o[tsField];
+                    if (!v) return Infinity;
+                    const t = Date.parse(/(Z|[+-]\d{2}:\d{2})$/.test(v) ? v : v + 'Z');   // the API sends naive UTC (same rule as formatTime)
+                    return isFinite(t) ? Date.now() - t : Infinity;
+                };
+                // fresh = < 2 min old AND not from while the tab was hidden (a page coming back is silent about what it missed)
+                const _sinceShown = Date.now() - _dashShownAt + 1000;
+                const fresh = rows.filter(o => _age(o) < Math.min(_DASH_SOUND_MAX_AGE_MS, _sinceShown)).sort((a, b) => _age(a) - _age(b));
+                if (fresh.length) window.TradeSounds.play(kindOf(fresh[0]), fresh[0].pair);   // the newest one; a burst = one sound; same coin heard once
+            } catch (e) { /* a sound bug never breaks the dashboard */ }
+        }
+
         async function loadClosedOrders() {
             try {
                 const res = await fetch(`${API_BASE}/api/orders/closed`);
@@ -21011,6 +21038,15 @@
                     else _afterPnlCal(loadPnlCalendar(), loadPerformance);
                 }
                 
+                {   // 🔔 (DECISION_LOG 715) a NEW closed order since the last load (not the first load; an empty list counts) → coin (win) /
+                    // knock (loss). The API sends 0 for a missing P&L → the coin.
+                    const _rows = Array.isArray(data) ? data.filter(o => o && o.id != null) : [];
+                    const _cPrev = window._coPrevIds;
+                    window._coPrevIds = new Set(_rows.map(o => o.id));
+                    if (_cPrev) _dashTradeSound(_rows.filter(o => !_cPrev.has(o.id) && isFinite(parseFloat(o.pnl))), 'closed_at',
+                                                o => (parseFloat(o.pnl) < 0 ? 'loss' : 'win'));
+                }
+
                 const tbody = document.getElementById('closed-orders-table-body');
                 
                 if (!data || data.length === 0) {
@@ -26436,8 +26472,9 @@
     </script>
 
     <!-- Live Terminal — UI-only observability layer (additive, no trading impact) -->
+    <script src="/static/trade_sounds.js?v=1"></script>
     <script src="/static/lt_tape.js?v=20"></script>
-    <script src="/static/live_terminal.js?v=22"></script>
+    <script src="/static/live_terminal.js?v=23"></script>
     <script src="/static/trade_chart.js?v=3" defer></script><!-- 📈 (536) trade chart -->
 <!-- ============================================================
      JARVIS WELCOME — plays once on dashboard load after login.

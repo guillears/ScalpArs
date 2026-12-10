@@ -917,8 +917,6 @@ body.lt-mode header.glass + .glass * {
   font: inherit; letter-spacing: 0.08em; padding: 1px 8px; cursor: pointer;
 }
 #live-terminal-view .lt-feed-toolbar button.active { color: var(--lt-fg-bright); border-color: rgba(34, 197, 94, 0.55); }
-/* 🔔 (714) trade-sound toggle sits at the right end of the tape toolbar */
-#live-terminal-view .lt-feed-toolbar .lt-sound-btn { margin-left: auto; filter: grayscale(0.2); }
 #live-terminal-view .lt-tape {
   border: 1px solid var(--lt-border); overflow-y: auto; background: #060906;
   font-size: 12px; line-height: 18px; padding: 6px 10px;

@@ -75,11 +75,8 @@
     lastSeenRegime: null,
     // activity pulse throttle
     lastPulseAt: 0,
-    // latency — last server_time and observed gap
-    lastServerTime: 0,
-    lastServerArrivalLocal: 0,
-    latencyMs: 30,
-    serverTimeGaps: [],
+    // 📟 (706) LAT = median delay bot log line → this screen (ms), measured per event; null = not measured yet ("—")
+    latencyMs: null,
     // health
     health: { ws: true, api: true, log: true, ex: true },
     // bot state from heartbeat
@@ -114,6 +111,7 @@
       playBoot();
       state.bootShown = true;
     }
+    _loadHistory();       // 🧾 (707) once per page: the last 24 h of decisions for the tape
     connect();
     syncRealPositions();  // immediate authoritative populate on entering terminal
     updateFooterStats();  // (705) painted only while the terminal is open
@@ -149,23 +147,7 @@
 
       es.onmessage = (ev) => { handleEvent(JSON.parse(ev.data), false); };
       es.addEventListener('replay', (ev) => { handleEvent(JSON.parse(ev.data), true); });
-      es.addEventListener('server_time', (ev) => {
-        const data = JSON.parse(ev.data);
-        const now = performance.now();
-        if (state.lastServerArrivalLocal > 0) {
-          const localGap = now - state.lastServerArrivalLocal;
-          const serverGap = (data.t - state.lastServerTime) * 1000;
-          // Latency proxy = local gap minus expected 1000ms; clamp positive
-          const lat = Math.max(0, Math.min(200, Math.abs(localGap - 1000) + 25 + Math.random() * 5));
-          state.serverTimeGaps.push(lat);
-          if (state.serverTimeGaps.length > 8) state.serverTimeGaps.shift();
-          const smoothed = state.serverTimeGaps.reduce((a, b) => a + b, 0) / state.serverTimeGaps.length;
-          state.latencyMs = Math.round(smoothed);
-          updateLatencyBar();
-        }
-        state.lastServerTime = data.t;
-        state.lastServerArrivalLocal = now;
-      });
+      // 📟 (706) the old server_time "latency" (local gap + 25 ms + random) is gone — LAT is measured per event in _realOnEvent
       es.onerror = () => {
         // Browser will auto-retry. Mark log dot unhealthy until reconnect.
         state.health.log = false;
@@ -193,6 +175,7 @@
       const t = Number(evt.ts) || 0, id = Number(evt.id) || 0;
       if (t < _lastSeen.ts || (t === _lastSeen.ts && id <= _lastSeen.id)) return;
       _lastSeen = { ts: t, id };
+      _realOnEvent(evt, isReplay);
     }
     // Track ev/min
     state.evTimes.push(evt.ts * 1000);
@@ -218,6 +201,9 @@
         updateFooterStats();
         if (evt.hb.state) updateHeatCompass(evt.hb.state);
         if (evt.hb.state) renderGateWall(evt.hb.state.gates);
+        if (evt.hb.state) { real.sys = evt.hb.state.sys || {}; updateRealStats(); }
+        if (evt.hb.state) renderWatching(evt.hb.state.watching);
+        if (!isReplay) _latSample(evt);                 // (706 review) a steady LAT sample every 3 s, also when the log is quiet
         state.health.log = true;
         updateConstellation();
       }
@@ -259,11 +245,7 @@
       parseFilterFunnel(evt.msg || '');
     }
 
-    // SCAN events — drive scan crawl (radar updates via the symbol-events
-    // tracker added above, no per-event radar call needed)
-    if (evt.category === 'SCAN' && evt.symbol) {
-      bumpScanCrawl(evt.symbol);
-    }
+    // the scan crawl is painted by _realOnEvent from the [SCAN] lines (📟 706: real pairs, not a count of log lines)
 
     // ENTRY — open position tracking
     if (evt.category === 'ENTRY' && evt.symbol) {
@@ -332,6 +314,18 @@
   // the replayed history arrives BEFORE the first heartbeat (which says whether momentum is switched off) → hold the tape until
   // that heartbeat, or 6 s at most, so the momentum scans fold the same way on a reload as live
   let _gatesKnown = false, _tapeHold = [], _tapeHoldTimer = null;
+  // 🧾 (707) the 24 h PRE-FILL (/api/terminal/history: the bot's own decision tables) is folded in with the held live events, by time
+  let _histState = 'none', _histEvents = [], _gatesSeen = false;
+  function _loadHistory() {
+    if (_histState !== 'none') return;
+    _histState = 'loading';
+    const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    if (ctl) setTimeout(() => ctl.abort(), 5000);      // (707 review) never outlasts the 6 s hold — a late pre-fill would be lost
+    if (!_tapeHoldTimer && !_gatesKnown) _tapeHoldTimer = setTimeout(_releaseTape, 6000);
+    fetch('/api/terminal/history?hours=24', ctl ? { signal: ctl.signal } : undefined).then(r => (r.ok ? r.json() : [])).then(a => { _histEvents = Array.isArray(a) ? a : []; })
+      .catch(() => { _histEvents = []; })
+      .finally(() => { _histState = 'done'; if (_gatesSeen && !_gatesKnown) _releaseTape(); });
+  }
   const tapeRowEls = new Map();
 
   function _gateState(key) { const g = _gates.find(x => x && x.key === key); return g ? g.state : null; }
@@ -367,7 +361,11 @@
     if (feedView === 'tape' && elTape) elTape.scrollTop = elTape.scrollHeight;
   }
 
-  function _hms(ms) { const d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); }
+  function _hms(ms) {
+    const d = new Date(ms), t = new Date();
+    const day = d.toDateString() === t.toDateString() ? '' : pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + ' ';   // (707) pre-fill rows of yesterday
+    return day + pad(d.getHours()) + ':' + pad(d.getMinutes()) + (day ? '' : ':' + pad(d.getSeconds()));
+  }
 
   function _tapeRowEl(row) {
     const el = document.createElement('div');
@@ -391,17 +389,26 @@
   }
 
   function _releaseTape() {
+    if (_gatesKnown) return;
     _gatesKnown = true;
     if (_tapeHoldTimer) { clearTimeout(_tapeHoldTimer); _tapeHoldTimer = null; }
     const held = _tapeHold; _tapeHold = [];
-    for (const e of held) _tapeApply(e);
+    // history stops where the live replay starts (the same decision is never shown twice); then everything in time order
+    // a table row's time (bar close / fill) can precede its log line by up to ~a minute: within 3 min of the cut, a coin the replay
+    // already carries is left to the replay (no double row)
+    const cut = held.length ? Math.min(...held.map(e => Number(e.ts) || Infinity)) : Infinity;
+    const heldSyms = new Set(held.map(e => e.symbol).filter(Boolean));
+    const hist = _histEvents.filter(e => { const t = Number(e.ts) || 0; return t < cut && !(t > cut - 180 && heldSyms.has(e.symbol)); });
+    _histEvents = [];
+    for (const e of hist.concat(held).sort((a, b) => (Number(a.ts) || 0) - (Number(b.ts) || 0))) _tapeApply(e, true);
+    if (elTape) elTape.scrollTop = elTape.scrollHeight;    // one layout for the whole fold
   }
 
-  function _tapeApply(evt) {
+  function _tapeApply(evt, bulk) {
     let ops;
     try { ops = tape.ingest(evt); } catch (e) { return; }   // a tape bug never breaks the terminal
     if (!ops || !ops.length) return;
-    const nearBottom = elTape.scrollHeight - elTape.scrollTop - elTape.clientHeight < 60;
+    const nearBottom = bulk ? false : elTape.scrollHeight - elTape.scrollTop - elTape.clientHeight < 60;
     const frag = document.createDocumentFragment();
     for (const o of ops) {
       if (o.op === 'add') frag.appendChild(_tapeRowEl(o.row));
@@ -428,10 +435,50 @@
     if (nearBottom) elTape.scrollTop = elTape.scrollHeight;
   }
 
+  // ─── 👁 WATCHING NOW (DECISION_LOG 707) ── every coin a switched-on sleeve follows, what it waits for and until when (heartbeat data)
+  let _watchSig = '';
+  function _clock(ms) { const d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+  function _left(ms) {
+    const m = Math.round((ms - Date.now()) / 60000);
+    if (m <= 0) return 'now';
+    return m < 120 ? m + ' min' : Math.round(m / 60) + ' h';
+  }
+  function _ago(ms) {
+    const m = Math.max(0, Math.round((Date.now() - ms) / 60000));
+    return m < 120 ? m + ' min ago' : (m < 2880 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago');
+  }
+  function renderWatching(rows) {
+    const body = document.getElementById('lt-watch-body'), head = document.getElementById('lt-watch-head');
+    if (!body) return;
+    rows = Array.isArray(rows) ? rows : [];
+    const sig = JSON.stringify(rows) + '|' + Math.floor(Date.now() / 30000);     // repaint on new data, and every 30 s for the clocks
+    if (sig === _watchSig) return;
+    _watchSig = sig;
+    const tracked = rows.filter(r => r.chips && r.chips.length), flagged = rows.filter(r => !r.chips || !r.chips.length);
+    const nArmed = tracked.filter(r => r.chips.some(c => c.state === 'armed')).length;
+    if (head) head.title = 'ENCORE_LONG setups are not listed (the bot keeps them in its database only)';
+    if (head) head.textContent = `${tracked.length} tracked${nArmed ? ' · ' + nArmed + ' armed' : ''}${flagged.length ? ' · ' + flagged.length + ' more flagged' : ''}`;
+    if (!rows.length) { body.innerHTML = '<div class="lt-w-empty">nothing tracked — no FRENZY coin and no open sleeve window right now</div>'; return; }
+    const fmtP = v => (v == null ? '' : (v >= 0 ? '+' : '') + Number(v).toFixed(1) + ' %');
+    const line = r => {
+      const coin = escapeText(String(r.pair || '').replace(/USDT$/, ''));
+      const meta = [r.spike_ms ? 'spike ' + _ago(r.spike_ms) : null, r.run_pct != null ? 'run ' + fmtP(r.run_pct) : null,
+                    r.off_peak_pct != null ? fmtP(r.off_peak_pct) + ' off peak' : null].filter(Boolean).join(' · ');
+      const chips = (r.chips || []).map(c => {
+        const until = c.until_ms ? ` · until ${_clock(c.until_ms)} (${_left(c.until_ms)})` : '';
+        return `<span class="lt-chip c-${escapeText(c.state)}" title="${escapeText(c.text)}">${escapeText(c.sleeve)} ${escapeText(c.state)}${escapeText(until)}</span>`;
+      }).join('');
+      return `<div class="lt-w-row"><span class="wp">${coin}</span><span class="wm">${escapeText(meta)}</span><span class="wc">${chips}</span></div>`;
+    };
+    body.innerHTML = tracked.map(line).join('')
+      + (flagged.length ? `<div class="lt-w-more" title="FRENZY-flagged coins no sleeve is tracking yet">also flagged: ${flagged.map(r => escapeText(String(r.pair).replace(/USDT$/, ''))).join(' · ')}</div>` : '');
+  }
+
   function renderGateWall(gates) {
     if (!elGateBody) return;
     _gates = Array.isArray(gates) ? gates : [];
-    if (!_gatesKnown) _releaseTape();
+    _gatesSeen = true;
+    if (!_gatesKnown && _histState !== 'loading') _releaseTape();   // wait for the pre-fill too (the 6 s timer still caps it)
     const v = tape ? tape.veto() : { long: null, short: null };
     const rows = _gates.map(g => {
       if (g.state !== 'tape') return g;
@@ -603,12 +650,14 @@
   function updateLatencyBar() {
     if (!elLatencyBar || !elLatencyText) return;
     const lat = state.latencyMs;
-    const fillPct = Math.min(100, (lat / 200) * 100);
+    if (lat == null) { elLatencyText.textContent = 'LAT —'; return; }
+    // 📟 (706) a real bot → screen delay: the stream polls every 0.15 s, so ~0.2–0.8 s is normal; > 2 s warns, > 5 s is critical
+    const fillPct = Math.min(100, (lat / 5000) * 100);
     elLatencyBar.querySelector('div').style.width = fillPct + '%';
     elLatencyBar.classList.remove('warn', 'crit');
-    if (lat > 130) elLatencyBar.classList.add('crit');
-    else if (lat > 80) elLatencyBar.classList.add('warn');
-    elLatencyText.textContent = `LAT ${lat}ms`;
+    if (lat > 5000) elLatencyBar.classList.add('crit');
+    else if (lat > 2000) elLatencyBar.classList.add('warn');
+    elLatencyText.textContent = lat >= 1000 ? `LAT ${(lat / 1000).toFixed(1)}s` : `LAT ${lat}ms`;
   }
 
   // Ev/min display
@@ -617,18 +666,45 @@
     if (elEvMin) elEvMin.textContent = `ev/min ${state.evTimes.length}`;
   }, 1000);
 
-  // ─── Scan crawl ────────────────────────────────────────────────────────
-  function bumpScanCrawl(symbol) {
-    state.scanCurrent += 1;
-    state.scanCurrentPair = symbol;
-    if (state.scanCurrent >= state.scanTotal) {
-      state.scanCycle += 1;
-      state.scanCurrent = 0;
+  // 📟 (706) real counters from the stream: events, warnings / errors, the bot → screen delay (LAT), the scan progress + duration
+  const _latSamples = [];
+  function _realOnEvent(evt, isReplay) {
+    real.pkt += 1;
+    if (evt.level === 'WARNING' || evt.level === 'ERROR' || evt.level === 'CRITICAL') real.errTs.push((Number(evt.ts) || 0) * 1000);
+    const msg = evt.msg || '';
+    let m;
+    if (evt.tag === 'SCAN') {
+      if (/Starting scan_and_trade cycle/.test(msg)) {
+        state.scanCycle += 1; state.scanCurrent = 0; state.scanCurrentPair = ''; real.batchN = 0;
+        _paintScan('starting');
+      } else if ((m = /Fetched (\d+) pairs/.exec(msg))) {
+        state.scanTotal = Number(m[1]) || state.scanTotal; _paintScan('pairs fetched');
+      } else if ((m = /Processing batch (\d+)\/(\d+) \((\d+) pairs\)/.exec(msg))) {
+        state.scanCurrent = Math.min(state.scanTotal, state.scanCurrent + (real.batchN || 0));   // the batches FINISHED so far
+        real.batchN = Number(m[3]); _paintScan(`batch ${m[1]}/${m[2]} running`);
+      } else if ((m = /Completed in ([\d.]+)s - (\d+) pairs processed/.exec(msg))) {
+        real.scanS = Number(m[1]); state.scanTotal = Number(m[2]) || state.scanTotal; state.scanCurrent = state.scanTotal;
+        _paintScan(`done in ${Number(m[1]).toFixed(0)} s`);
+      }
     }
-    const pct = (state.scanCurrent / state.scanTotal) * 100;
+    if (!isReplay) _latSample(evt);
+  }
+  // LAT = now − the log line's server time, median of the last 20 live events (includes any clock difference browser ↔ server)
+  function _latSample(evt) {
+    const lag = Date.now() - (Number(evt.ts) || 0) * 1000;
+    if (!isFinite(lag) || lag < -5000 || lag > 600000) return;
+    _latSamples.push(Math.max(0, lag));
+    if (_latSamples.length > 20) _latSamples.shift();
+    state.latencyMs = Math.round(_median(_latSamples));
+    updateLatencyBar();
+  }
+  function _paintScan(label) {
+    if (!state.inTerminal) return;
+    const tot = Math.max(1, state.scanTotal);
+    const pct = Math.min(100, (state.scanCurrent / tot) * 100);
     if (elScanCrawlBar) elScanCrawlBar.querySelector('div').style.width = pct + '%';
-    if (elScanCrawlText) elScanCrawlText.textContent = `${state.scanCurrent}/${state.scanTotal} · ${symbol}`;
-    if (elCycleNum) elCycleNum.textContent = `#${state.scanCycle}`;
+    if (elScanCrawlText) elScanCrawlText.textContent = `${state.scanCurrent}/${state.scanTotal} · ${label}`;
+    if (elCycleNum) { elCycleNum.textContent = `#${state.scanCycle}`; elCycleNum.title = 'momentum scans seen by this page (replayed ones included)'; }
   }
 
   // ─── Radar (SVG) — persistent blips + sweep collision + frequency score ─
@@ -1138,7 +1214,10 @@
   async function syncRealPositions() {
     if (!state.inTerminal) return;
     try {
+      const _t0 = performance.now();
       const resp = await fetch('/api/orders/open');
+      real.rtt.push(performance.now() - _t0);          // 📟 (706) the real browser → bot round trip
+      if (real.rtt.length > 5) real.rtt.shift();
       if (!resp.ok) return;
       const orders = await resp.json();
       if (!Array.isArray(orders)) return;
@@ -1377,34 +1456,40 @@
     }, 200);
   }
 
-  // ─── Ambient flickers (Theater Pass v2, May 18) ───────────────────────
-  // PURE THEATER. NOT real metrics. Random-walk values for visual life.
-  const _flickerState = { net: 99.9, cpu: 15, mem: 42, rtt: 28, pkt: 0, err: 0.01, que: 2, fps: 60 };
-  function _walk(v, range, min, max) {
-    v += (Math.random() - 0.5) * range;
-    if (v < min) v = min;
-    if (v > max) v = max;
-    return v;
+  // ─── 📟 Top row — REAL numbers (DECISION_LOG 706; was random theatre) ──
+  // BN WT = Binance IP weight used this minute (the bot's own last answers; the ban counter) · CPU / MEM = the bot process on AWS
+  // (heartbeat) · RTT = browser → bot round trip (the 3 s open-positions read) · PKT = events received this session · ERR = warnings +
+  // errors in the last 60 min · SCAN = the last momentum scan's duration. Painted on data, never on a timer.
+  const real = { pkt: 0, errTs: [], rtt: [], scanS: null, sys: {}, batchN: 0 };
+  function _median(a) { if (!a.length) return null; const b = a.slice().sort((x, y) => x - y); return b[Math.floor(b.length / 2)]; }
+  function _setStat(id, val, cls, title) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = val;
+    el.classList.remove('ok', 'warn', 'crit');
+    if (cls) el.classList.add(cls);
+    if (title) el.parentElement.title = title;
   }
-  function updateFlickers() {
-    if (!_onScreen()) return;              // (705)
-    _flickerState.net = _walk(_flickerState.net, 0.15, 99.5, 100.0);
-    _flickerState.cpu = _walk(_flickerState.cpu, 1.2, 12, 18);
-    _flickerState.mem = _walk(_flickerState.mem, 0.3, 41, 44);
-    _flickerState.rtt = _walk(_flickerState.rtt, 4, 22, 40);
-    _flickerState.pkt += 5 + Math.floor(Math.random() * 20);
-    _flickerState.err = Math.random() < 0.05 ? Math.random() * 0.05 : _walk(_flickerState.err, 0.005, 0.0, 0.02);
-    _flickerState.que = Math.max(0, Math.min(6, Math.round(_walk(_flickerState.que, 2.5, 0, 6))));
-    _flickerState.fps = Math.random() < 0.05 ? 58 + Math.floor(Math.random() * 2) : 60;
-    const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
-    set('lt-fl-net', _flickerState.net.toFixed(1));
-    set('lt-fl-cpu', String(Math.round(_flickerState.cpu)));
-    set('lt-fl-mem', String(Math.round(_flickerState.mem)));
-    set('lt-fl-rtt', String(Math.round(_flickerState.rtt)));
-    set('lt-fl-pkt', String(_flickerState.pkt));
-    set('lt-fl-err', _flickerState.err.toFixed(2));
-    set('lt-fl-que', String(_flickerState.que));
-    set('lt-fl-fps', String(_flickerState.fps));
+  function updateRealStats() {
+    if (!state.inTerminal) return;
+    const sy = real.sys || {};
+    const w = sy.bn_weight, lim = sy.bn_limit || 2400;
+    _setStat('lt-fl-net', w == null ? '—' : String(w), w == null ? null : (w > lim * 0.75 ? 'crit' : w > lim * 0.5 ? 'warn' : 'ok'),
+             `Binance IP weight in its 1-minute window, from the bot's last replies (≤ 60 s old): ${w == null ? 'no reply in the last minute' : w + ' of ' + lim} — Binance bans the IP at the limit`);
+    _setStat('lt-fl-cpu', sy.cpu_pct == null ? '—' : sy.cpu_pct.toFixed(0) + '%', sy.cpu_pct > 85 ? 'crit' : sy.cpu_pct > 60 ? 'warn' : null,
+             'the bot process CPU on AWS, between two heartbeats (3 s)');
+    _setStat('lt-fl-mem', sy.mem_mb == null ? '—' : Math.round(sy.mem_mb) + 'MB', null,
+             sy.mem_is_peak ? 'the bot process PEAK memory (this server has no /proc)' : 'the bot process resident memory now');
+    const r = _median(real.rtt);
+    _setStat('lt-fl-rtt', r == null ? '—' : Math.round(r) + 'ms', r > 1500 ? 'crit' : r > 600 ? 'warn' : null,
+             'round trip browser → bot → browser (median of the last 5 open-positions reads)');
+    _setStat('lt-fl-pkt', String(real.pkt), null, 'log events received by this page since it opened the terminal');
+    const cut = Date.now() - 3600 * 1000;
+    while (real.errTs.length && real.errTs[0] < cut) real.errTs.shift();
+    const nErr = sy.err_1h != null ? sy.err_1h : real.errTs.length;      // the server's count (complete) when it has one
+    _setStat('lt-fl-err', String(nErr), nErr ? 'warn' : null, 'warnings + errors the bot logged in the last 60 min');
+    _setStat('lt-fl-que', real.scanS == null ? '—' : real.scanS.toFixed(0) + 's', real.scanS > 90 ? 'crit' : real.scanS > 60 ? 'warn' : null,
+             'how long the last momentum scan took (a slow scan means late entries)');
   }
 
   // ─── Regime glitch (Theater Pass v2, May 18) ──────────────────────────
@@ -1515,11 +1600,6 @@
     if (elRadarSvg) buildRadar();
     buildKatakana();
     initTape();
-    // May 18: ambient flickers — pure-theater random-walk metrics, every 1200ms
-    if (!window._ltFlickerTick) {
-      updateFlickers();  // initial paint
-      window._ltFlickerTick = setInterval(updateFlickers, 1200);
-    }
     updateConstellation();
     updateLatencyBar();
     updatePositionsPanel();

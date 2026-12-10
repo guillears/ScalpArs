@@ -107,6 +107,35 @@ def _gather_bot_state() -> dict:
         # Don't penalise — assume green if we can't introspect
         pass
 
+    # 📟 (DECISION_LOG 706) real process numbers for the top row (CPU / MEM of this bot process, Binance IP weight) — stdlib, no network
+    try:
+        from live_terminal.sysmetrics import snapshot as _sys_snapshot
+        _bw = None
+        try:
+            from services.binance_service import binance_service as _bs
+            _bw = _bs.ip_used_weight_1m()
+        except Exception:
+            _bw = None
+        state["sys"] = _sys_snapshot(_bw)
+        from live_terminal.handler import warnings_last_hour as _w1h
+        state["sys"]["err_1h"] = _w1h()                      # (706 review) counted on the server: right from the first heartbeat
+    except Exception as exc:
+        logger.debug(f"[HEARTBEAT_STATE] sys metrics failed (non-fatal): {exc}")
+        state["sys"] = {}
+
+    # 👁 (DECISION_LOG 707) WATCHING NOW — every coin a switched-on sleeve follows, what it waits for and until when (in-memory reads only)
+    try:
+        import config as _cfg3
+        import services.trading_engine as _te3
+        from live_terminal.watching import watching as _watching
+        _eng = getattr(_te3, "trading_engine", None)
+        state["watching"] = _watching(_cfg3.trading_config.thresholds, getattr(_te3, "_frenzy_flags", None),
+                                      getattr(_eng, "_fz_willy_pending", None), getattr(_eng, "_exh_eps", None),
+                                      getattr(_eng, "_fbs_eps", None), int(time.time() * 1000))
+    except Exception as exc:
+        logger.debug(f"[HEARTBEAT_STATE] watching failed (non-fatal): {exc}")
+        state["watching"] = []
+
     # 🧱 (DECISION_LOG 705) gate wall — every live entry guard's verdict NOW, from the engine's own judges (read-only, no network)
     try:
         import config as _cfg

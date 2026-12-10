@@ -22,7 +22,7 @@
   const SLEEVE_RE = /^(FRENZY|EXHAUSTION|DISTRIBUTION|FLATBASE|ENCORE|SURGE|BULLRUN|BEARRUN|WILLY)/;
   // "— skipped" = every WILLY / HT / ENCORE gate refusal (MARKET_CRASH, armed filters, day cap, pair held …) and every sleeve
   // execution refusal (slots full, depth, late order) — (705 deep review: they were missed)
-  const BLOCK_RE = /\b(blocked|refused|rejected|declined|BLOCKED|REFUSED|SKIPPED|re-blocked|NOT_FLAT|NEAR_BASE|no entry A)\b|— skipped\b/;
+  const BLOCK_RE = /\b(blocked|refused|rejected|declined|BLOCKED|REFUSED|SKIPPED|MISSED|UNREADABLE|re-blocked|NOT_FLAT|NEAR_BASE|no entry A)\b|— skipped\b/;
   const QUIET_TAG_RE = /_PROBE$|^(PORTFOLIO_OPEN|TRADE|MAKER_ENTRY|MAKER_FILL|CELL_MULT|OPEN_POSITION|CLOSE_RACE_PREVENTED|EXIT_SLIPPAGE)$/;
   const WATCH_RE = /FLAT base .*waiting|\barmed\b|\bARMED\b/;
   const SLEEVE_NAME = [
@@ -51,7 +51,7 @@
   // the decisive reason of a refusal line: an explicit code beats the log tag
   function reasonOf(evt) {
     const m = evt.msg || '';
-    let r = m.match(/last block: ([A-Z0-9_]+)/) || m.match(/BLOCKED \(([A-Z0-9_]+)\)/) || m.match(/re-blocked as ([A-Z0-9_]+)/)
+    let r = m.match(/last block: ([A-Z0-9_]+)/) || m.match(/\b(?:BLOCKED|REFUSED|SKIPPED|MISSED|UNREADABLE|NOT_FLAT) \(([A-Z0-9_]+)\)/) || m.match(/re-blocked as ([A-Z0-9_]+)/)
       || m.match(/SKIPPED[ :(]+"?([A-Z0-9_]+)/) || m.match(/but (MARKET_CRASH) — skipped/) || m.match(/— skipped \(([A-Z][A-Z0-9_]{2,})[;)]/);
     if (r) return r[1];
     if (/— skipped\b/.test(m)) return 'skipped';

@@ -487,7 +487,7 @@
     </style>
     <!-- Live Terminal — phosphor-green observability view (UI-only, additive) -->
     <!-- Cache-bust query param: bump when CSS changes meaningfully -->
-    <link rel="stylesheet" href="/static/live_terminal.css?v=14">
+    <link rel="stylesheet" href="/static/live_terminal.css?v=17">
 </head>
 <body class="text-gray-100 font-sans">
     <!-- Toast Notification -->
@@ -8734,7 +8734,7 @@
         <div class="lt-shell">
             <!-- Status bar -->
             <div class="lt-statusbar">
-                <span id="lt-latency-text" class="lt-glow">LAT 30ms</span>
+                <span id="lt-latency-text" class="lt-glow" title="delay from the bot writing a log line to this screen (median of the last 20 events)">LAT —</span>
                 <span class="lt-lat-bar" id="lt-latency-bar"><div></div></span>
                 <span class="lt-constellation" id="lt-constellation">
                     <span class="lt-dot dot-ws">ws</span>
@@ -8752,22 +8752,27 @@
                 </span>
             </div>
 
-            <!-- Ambient flickers — pure theater (May 18, Theater Pass v2) -->
+            <!-- 📟 (DECISION_LOG 706) system row — real numbers (was random "theater" until 706) -->
             <div class="lt-flickers" id="lt-flickers">
-                <span class="lt-fl-cell"><span class="lt-fl-lbl">NET</span> <span class="lt-fl-val" id="lt-fl-net">100.0</span></span>
-                <span class="lt-fl-cell"><span class="lt-fl-lbl">CPU</span> <span class="lt-fl-val" id="lt-fl-cpu">15</span></span>
-                <span class="lt-fl-cell"><span class="lt-fl-lbl">MEM</span> <span class="lt-fl-val" id="lt-fl-mem">42</span></span>
-                <span class="lt-fl-cell"><span class="lt-fl-lbl">RTT</span> <span class="lt-fl-val" id="lt-fl-rtt">28</span></span>
+                <!-- 📟 (DECISION_LOG 706) REAL numbers (were random): Binance IP weight · bot CPU / memory · round trip · events · warnings 1 h · last scan -->
+                <span class="lt-fl-cell"><span class="lt-fl-lbl">BN WT</span> <span class="lt-fl-val" id="lt-fl-net">—</span></span>
+                <span class="lt-fl-cell"><span class="lt-fl-lbl">CPU</span> <span class="lt-fl-val" id="lt-fl-cpu">—</span></span>
+                <span class="lt-fl-cell"><span class="lt-fl-lbl">MEM</span> <span class="lt-fl-val" id="lt-fl-mem">—</span></span>
+                <span class="lt-fl-cell"><span class="lt-fl-lbl">RTT</span> <span class="lt-fl-val" id="lt-fl-rtt">—</span></span>
                 <span class="lt-fl-cell"><span class="lt-fl-lbl">PKT</span> <span class="lt-fl-val" id="lt-fl-pkt">0</span></span>
-                <span class="lt-fl-cell"><span class="lt-fl-lbl">ERR</span> <span class="lt-fl-val" id="lt-fl-err">0.00</span></span>
-                <span class="lt-fl-cell"><span class="lt-fl-lbl">QUE</span> <span class="lt-fl-val" id="lt-fl-que">0</span></span>
-                <span class="lt-fl-cell"><span class="lt-fl-lbl">FPS</span> <span class="lt-fl-val" id="lt-fl-fps">60</span></span>
+                <span class="lt-fl-cell"><span class="lt-fl-lbl">ERR 1h</span> <span class="lt-fl-val" id="lt-fl-err">0</span></span>
+                <span class="lt-fl-cell"><span class="lt-fl-lbl">SCAN</span> <span class="lt-fl-val" id="lt-fl-que">—</span></span>
             </div>
 
             <!-- Main grid -->
             <div class="lt-main">
                 <!-- 🧾 (DECISION_LOG 705) decision tape — one row per decision; the raw log stays one click away -->
                 <div class="lt-feedcol">
+                    <!-- 👁 (DECISION_LOG 707) WATCHING NOW — what the bot is waiting for: every tracked coin, per sleeve, with its deadline -->
+                    <div class="lt-watch">
+                        <div class="lt-feed-toolbar"><span class="lt-ft-title">WATCHING NOW</span><span class="lt-watch-head" id="lt-watch-head"></span></div>
+                        <div class="lt-watch-body" id="lt-watch-body"><div class="lt-w-empty">waiting for the first heartbeat…</div></div>
+                    </div>
                     <div class="lt-feed-toolbar">
                         <span class="lt-ft-title">DECISION TAPE</span>
                         <button id="lt-view-tape" type="button" class="active">Tape</button>
@@ -26429,8 +26434,8 @@
     </script>
 
     <!-- Live Terminal — UI-only observability layer (additive, no trading impact) -->
-    <script src="/static/lt_tape.js?v=14"></script>
-    <script src="/static/live_terminal.js?v=14"></script>
+    <script src="/static/lt_tape.js?v=17"></script>
+    <script src="/static/live_terminal.js?v=17"></script>
     <script src="/static/trade_chart.js?v=3" defer></script><!-- 📈 (536) trade chart -->
 <!-- ============================================================
      JARVIS WELCOME — plays once on dashboard load after login.

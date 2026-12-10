@@ -116,6 +116,21 @@ def current_event_id() -> int:
         return _EVENT_ID
 
 
+# 📟 (DECISION_LOG 706 review) WARNING+ records of the last hour, counted here (the browser only sees what reaches it after it connects)
+_WARN_TS: deque = deque(maxlen=5000)
+
+
+def warnings_last_hour(now: float | None = None) -> int:
+    """WARNING / ERROR / CRITICAL log records in the last 60 min. Never raises."""
+    try:
+        cut = (now or time.time()) - 3600
+        while _WARN_TS and _WARN_TS[0] < cut:
+            _WARN_TS.popleft()
+        return len(_WARN_TS)
+    except Exception:
+        return 0
+
+
 class LiveTerminalHandler(logging.Handler):
     """Captures every LogRecord, parses it, pushes to the ring buffer.
 
@@ -130,6 +145,8 @@ class LiveTerminalHandler(logging.Handler):
             actual_msg = record.getMessage()
             parsed = _parse_message(actual_msg)
             push_event(record.levelname, parsed, actual_msg)
+            if record.levelno >= logging.WARNING:
+                _WARN_TS.append(record.created)
         except Exception:
             # Swallow everything. Trading must continue regardless.
             pass

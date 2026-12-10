@@ -1,0 +1,131 @@
+"""👁🧾 DECISION_LOG 707 — Live Terminal WATCHING NOW (live_terminal/watching.py: what each switched-on sleeve is waiting for, from the
+engine's in-memory state) + the decision tape's 24 h PRE-FILL (live_terminal/history.py: the bot's own decision tables as tape events)."""
+import datetime as dt
+import json
+import os
+import shutil
+import subprocess
+from types import SimpleNamespace
+
+import pytest
+
+import models
+from live_terminal.history import history_events
+from live_terminal.watching import watching
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+NOW = 1_796_950_000_000
+H = 3_600_000
+
+
+def _th(**kw):
+    base = dict(frenzy_willy_enabled=True, exhaustion_short_enabled=True, distribution_short_enabled=True, flatbase_short_enabled=True,
+                exhaustion_wide_enabled=False)
+    base.update(kw)
+    return SimpleNamespace(**base)
+
+
+def _state():
+    flags = {"SKYAIUSDT": dict(spike_ts=NOW - 1 * H, run_pct=23.4, off_peak_pct=-2.1, vs_vwap_pct=5.7),
+             "BANUSDT": dict(spike_ts=NOW - 9 * H, run_pct=12.0)}
+    willy = {"SKYAIUSDT": dict(trig="A", armed=NOW - 60_000, exp=NOW + 14 * 60_000),
+             "OLDUSDT": dict(trig="A", armed=NOW - 2 * H, exp=NOW - 60_000)}                                # expired → not shown
+    exh = {("SKYAIUSDT", NOW - H): dict(status="TRACKING", universe="FRENZY"),
+           ("NMRUSDT", NOW - 52 * H): dict(status="TRACKING"),
+           ("GONEUSDT", NOW - 80 * H): dict(status="TRACKING"),                                             # past its 72 h window
+           ("DONEUSDT", NOW - 5 * H): dict(status="OPENED"),
+           ("WIDEUSDT", NOW - 2 * H): dict(status="TRACKING", universe="WIDE")}                              # WIDE off → not read → not shown
+    fbs = {("API3USDT", NOW - 3 * H): dict(status="TRACKING", flat=0.432),
+           ("UMAUSDT", NOW - 6 * H): dict(status="TRACKING", flat=0.30, confirm=dict(px=0.2913, close_ms=NOW - 4 * H, hours=24.0)),
+           ("SAPIENUSDT", NOW - 2 * H): dict(status="NOT_FLAT")}
+    return flags, willy, exh, fbs
+
+
+def test_watching_lists_every_tracked_coin_with_its_deadline_armed_first():
+    rows = watching(_th(), *_state(), NOW)
+    by = {r["pair"]: r for r in rows}
+    assert rows[0]["pair"] == "SKYAIUSDT"                                                    # an armed entry first
+    assert [c["sleeve"] for c in by["SKYAIUSDT"]["chips"]] == ["WILLY/HT", "EXH + DIST"]
+    assert by["SKYAIUSDT"]["chips"][0] == {"sleeve": "WILLY/HT", "state": "armed", "until_ms": NOW + 14 * 60_000,
+                                           "text": "armed — waiting for the first red 5m candle"}
+    assert by["SKYAIUSDT"]["chips"][1]["until_ms"] == NOW - H + 72 * H and by["SKYAIUSDT"]["run_pct"] == 23.4
+    assert by["UMAUSDT"]["chips"][0]["state"] == "confirm" and by["UMAUSDT"]["chips"][0]["until_ms"] == NOW + 20 * H
+    assert by["API3USDT"]["chips"][0]["state"] == "waiting" and "base range 43 %" in by["API3USDT"]["chips"][0]["text"]
+    assert by["API3USDT"]["chips"][0]["until_ms"] == NOW - 3 * H + 96 * H                    # Flatbase's own max_h (96 h)
+    assert by["NMRUSDT"]["chips"][0]["until_ms"] == NOW + 20 * H
+    assert by["BANUSDT"]["chips"] == []                                                      # flagged, nothing tracking it yet
+    assert "WIDEUSDT" not in by
+    rows = watching(_th(exhaustion_wide_enabled=True), *_state(), NOW)
+    wide = [r for r in rows if r["pair"] == "WIDEUSDT"][0]["chips"][0]
+    assert wide["sleeve"] == "EXH" and wide["text"].endswith("(WIDE)")                       # DIST never reads WIDE episodes
+    for gone in ("OLDUSDT", "GONEUSDT", "DONEUSDT", "SAPIENUSDT"):
+        assert gone not in by, gone
+
+
+def test_watching_shows_only_switched_on_sleeves_and_never_raises():
+    rows = watching(_th(frenzy_willy_enabled=False, distribution_short_enabled=False, flatbase_short_enabled=False), *_state(), NOW)
+    chips = [c for r in rows for c in r["chips"]]
+    assert {c["sleeve"] for c in chips} == {"EXH"}
+    assert watching(_th(), {"X": "bad"}, {"Y": None}, {("Z",): {}}, {"bad-key": {}}, NOW) == []
+    assert watching(object(), None, None, None, None, NOW) == []
+
+
+@pytest.mark.asyncio
+async def test_history_turns_the_decision_tables_into_tape_events(db):
+    now = dt.datetime.utcnow()
+    old = now - dt.timedelta(hours=30)
+    db.add_all([
+        models.ExhaustionSignal(pair="UMAUSDT", signal_at=now - dt.timedelta(hours=2), is_paper=True, status="BLOCKED", block="EXH_VOL_DECAY",
+                                reason="vol_decay 0.499 < 0.6366"),
+        models.ExhaustionSignal(pair="NMRUSDT", signal_at=now - dt.timedelta(hours=3), is_paper=True, status="OPENED", order_id=1),
+        models.ExhaustionSignal(pair="OLDUSDT", signal_at=old, is_paper=True, status="BLOCKED", block="EXH_VOL24_LOW"),
+        models.ExhaustionSignal(pair="LIVEUSDT", signal_at=now - dt.timedelta(hours=1), is_paper=False, status="BLOCKED", block="X"),
+        models.DistributionSignal(pair="BSBUSDT", signal_at=now - dt.timedelta(hours=1), is_paper=True, status="BLOCKED", block="DIST_NOT_VSW",
+                                  reason="volume 3.27×"),
+        models.FlatbaseEpisode(pair="SAPIENUSDT", spike_at=now - dt.timedelta(hours=5), is_paper=True, first_seen_at=now - dt.timedelta(hours=5),
+                               status="NOT_FLAT", reason="14-day range 65.9 % > 44.4 %", decided_at=now - dt.timedelta(hours=4)),
+        models.FlatbaseEpisode(pair="API3USDT", spike_at=now - dt.timedelta(hours=3), is_paper=True, first_seen_at=now - dt.timedelta(hours=3),
+                               status="TRACKING"),
+        models.BlockedSignal(pair="SKYAIUSDT", sleeve="FRENZY_WILLY_HT", direction="LONG", at=now - dt.timedelta(minutes=50),
+                             bar_at=now - dt.timedelta(minutes=55), lines="MARKET_CRASH", is_paper=True),
+        models.Order(pair="SKYAIUSDT", direction="LONG", status="CLOSED", entry_price=0.0454, exit_price=0.0436, investment=1000.0, leverage=5.0,
+                     notional_value=5000.0, quantity=1.0, confidence="STRONG_BUY", entry_strategy="FRENZY_WILLY_HT", is_paper=True, pnl=-201.9,
+                     pnl_percentage=-4.03, close_reason="STOP_LOSS", opened_at=now - dt.timedelta(hours=6), closed_at=now - dt.timedelta(hours=5)),
+        models.Order(pair="MANUSDT", direction="LONG", status="CLOSED", entry_price=1.0, exit_price=1.1, investment=100.0, leverage=5.0,
+                     notional_value=500.0, quantity=1.0, confidence="MANUAL", entry_strategy="MANUAL", is_paper=True, pnl=50.0,
+                     pnl_percentage=10.0, opened_at=now - dt.timedelta(hours=2), closed_at=now - dt.timedelta(hours=1)),
+    ])
+    await db.commit()
+    ev = await history_events(db, True, 24)
+    msgs = [e["msg"] for e in ev]
+    assert [e["ts"] for e in ev] == sorted(e["ts"] for e in ev) and all(e["hist"] for e in ev)
+    assert len(ev) == 6, msgs                                     # NMR OPENED, OLD (30 h), LIVE (live mode), API3 TRACKING, MANUAL → out
+    assert any(m.startswith("[EXHAUSTION_SHORT] UMAUSDT signal") and "BLOCKED (EXH_VOL_DECAY) — vol_decay" in m for m in msgs)
+    assert any(m.startswith("[DISTRIBUTION_SHORT] BSBUSDT") and "BLOCKED (DIST_NOT_VSW)" in m for m in msgs)
+    assert "[FLATBASE_SHORT] SAPIENUSDT episode: NOT_FLAT (NOT_FLAT) — 14-day range 65.9 % > 44.4 %" in msgs
+    assert "[FRENZY_WILLY_HT] SKYAIUSDT signal: BLOCKED (MARKET_CRASH) — refused by MARKET_CRASH" in msgs
+    assert "[ENTRY_EXEC] SKYAIUSDT LONG (FRENZY_WILLY_HT): filled at 0.0454" in msgs
+    assert "[PORTFOLIO_CLOSE] SKYAIUSDT LONG | PnL=-201.9000 | reason=STOP_LOSS (FRENZY_WILLY_HT)" in msgs
+    if shutil.which("node"):                                      # the tape folds the history with its live parser
+        script = f"""
+const T = require({json.dumps(os.path.join(ROOT, 'static', 'lt_tape.js'))}); const t = T.create();
+const rows = []; for (const e of {json.dumps(ev)}) for (const o of t.ingest(e)) if (o.op === 'add') rows.push(o.row.title);
+console.log(JSON.stringify(rows));"""
+        out = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30)
+        titles = json.loads(out.stdout)
+        assert "SKYAI · HT long · OPENED" in titles and "SKYAI long · CLOSED · −$201.90" in titles
+        assert "UMA · EXH short · EXH_VOL_DECAY" in titles and "SAPIEN · Flatbase short · NOT_FLAT" in titles
+        assert "SKYAI · HT long · MARKET_CRASH" in titles
+
+
+def test_wiring_endpoint_heartbeat_and_panel():
+    main = open(os.path.join(ROOT, "main.py")).read()
+    stream = open(os.path.join(ROOT, "live_terminal", "stream.py")).read()
+    js = open(os.path.join(ROOT, "static", "live_terminal.js")).read()
+    html = open(os.path.join(ROOT, "templates", "index.html")).read()
+    assert '@app.get("/api/terminal/history")' in main and "history_events(db, bool(trading_engine.is_paper_mode), hours)" in main
+    assert 'state["watching"] = _watching(' in stream
+    assert "renderWatching(evt.hb.state.watching)" in js and "fetch('/api/terminal/history?hours=24', ctl ? { signal: ctl.signal } : undefined)" in js
+    assert "return t < cut && !(t > cut - 180 && heldSyms.has(e.symbol));" in js            # no decision shown twice (3-min margin)
+    assert "if (ctl) setTimeout(() => ctl.abort(), 5000);" in js                              # the pre-fill can never arrive after the hold
+    assert html.count('id="lt-watch-body"') == 1 and html.count('id="lt-watch-head"') == 1

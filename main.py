@@ -1192,6 +1192,19 @@ async def terminal_event_stream(request: Request):
     )
 
 
+@app.get("/api/terminal/history")
+async def terminal_history(hours: float = 24.0, db: AsyncSession = Depends(get_db)):
+    """🧾 (DECISION_LOG 707) the decision tape's PRE-FILL: the last `hours` (1–72) of decisions from the bot's own decision tables
+    (EXH / DIST signals, Flatbase episodes, guard refusals, bot fills and closes) as Live Terminal events — so the tape never opens empty
+    after a restart. Read-only; current paper / live mode. See live_terminal/history.py."""
+    from live_terminal.history import history_events
+    try:
+        return await history_events(db, bool(trading_engine.is_paper_mode), hours)
+    except Exception as e:
+        logger.warning(f"[TERMINAL_HISTORY] read failed (display only): {str(e)[:120]}")
+        return []
+
+
 # ----- Bot Status -----
 
 @app.get("/api/status")

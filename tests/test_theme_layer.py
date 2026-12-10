@@ -97,7 +97,8 @@ INTENTIONALLY_REMOVED = {"config-fz-willy-floor", "config-fz-willy-floor-arm",  
                          "portfolio-spark-tip", "portfolio-spark-empty", "portfolio-spark-periods", "portfolio-spark-meta",
                          "portfolio-spark-guide", "psk-up", "psk-dn",   # 🎨 DL 387: sparkline removed
                          "frenzy-breaks-body",   # DL 419: Short Observations table removed (the data is still recorded)
-                         "lt-brain-svg"}         # 🧱 DL 705: Live Terminal Neural Activity replaced by the gate wall
+                         "lt-brain-svg",         # 🧱 DL 705: Live Terminal Neural Activity replaced by the gate wall
+                         "lt-fl-fps"}            # 📟 DL 706: the fake FPS number removed (measuring it would cost the CPU we save)
 
 
 def test_no_existing_id_removed():

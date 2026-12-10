@@ -221,7 +221,7 @@ def test_symbol_parser_reads_digits_inside_a_coin():
 
 
 def test_terminal_wiring_tape_gate_wall_and_no_brain_loop():
-    assert '<script src="/static/lt_tape.js?v=14"></script>\n    <script src="/static/live_terminal.js?v=14"></script>' in HTML
+    assert '<script src="/static/lt_tape.js?v=17"></script>\n    <script src="/static/live_terminal.js?v=17"></script>' in HTML
     for el in ('id="lt-tape"', 'id="lt-view-tape"', 'id="lt-view-raw"', 'id="lt-gate-body"', 'id="lt-refusal-body"'):
         assert HTML.count(el) == 1, el
     assert "lt-brain" not in HTML and "fireBrain" not in JS and "_ltBrainTick" not in JS     # the 700 ms reflow loop is gone
@@ -236,8 +236,7 @@ def test_decorative_timers_only_run_while_the_terminal_is_on_screen():
     assert "function _onScreen() { return state.inTerminal && !document.hidden; }" in JS2
     rain = JS2[JS2.index("window._ltRainTick = setInterval"):][:200]
     assert "if (!_onScreen()) return;" in rain
-    flick = JS2[JS2.index("function updateFlickers() {"):][:120]
-    assert "if (!_onScreen()) return;" in flick
+    assert "function updateRealStats() {\n    if (!state.inTerminal) return;" in JS2     # (706) the old random flickers are gone
     assert "if (!elFooterStats || !state.inTerminal) return;" in JS2
     sync = JS2[JS2.index("async function syncRealPositions() {"):][:80]
     assert "if (!state.inTerminal) return;" in sync          # the 3 s bot-API poll never runs behind the dashboard

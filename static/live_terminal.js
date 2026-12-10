@@ -491,16 +491,16 @@
                     r.off_peak_pct != null ? fmtP(r.off_peak_pct) + ' off peak' : null].filter(Boolean).join(' · ');
       const chips = (r.chips || []).map(c => {
         const until = c.until_ms ? ` · until ${_clock(c.until_ms)} (${_left(c.until_ms)})` : '';
-        return `<span class="lt-chip c-${escapeText(c.state)}" title="${escapeText(c.text)}">${escapeText(c.sleeve)} ${escapeText(c.state)}${escapeText(until)}</span>`;
+        return `<span class="lt-chip c-${escapeText(c.state)}" title="${escapeText(c.text)}">${escapeText(c.label || (c.sleeve + ' ' + c.state))}${escapeText(until)}</span>`;
       }).join('');
       return `<div class="lt-w-row"><span class="wp">${coin}</span><span class="wm">${escapeText(meta)}</span><span class="wc">${chips}</span></div>`;
     };
     const foldTxt = folded.map(r => {
       const c = r.chips[0] || {};
-      return `<span title="${escapeText(c.text || '')}">${escapeText(String(r.pair).replace(/USDT$/, ''))}${c.rsi_unread ? '?' : ''}${c.until_ms ? ' ' + escapeText(_left(c.until_ms)) : ''}</span>`;
+      return `<span title="${escapeText(c.text || '')}">${escapeText(String(r.pair).replace(/USDT$/, ''))}${c.rsi_unread ? '?' : ''}${c.state === 'hot_blocked' ? ' hot✗' : ''}${c.until_ms ? ' ' + escapeText(_left(c.until_ms)) : ''}</span>`;
     }).join(' · ');
     body.innerHTML = (tracked.length ? tracked.map(line).join('') : '<div class="lt-w-empty">no coin close to acting right now</div>')
-      + (folded.length ? `<div class="lt-w-more lt-w-fold" title="? = 15m RSI not read yet (after a restart or a new episode): it could still fire on the next 15m close">EXH / DIST short window open, waiting for the signal (${folded.length}): ${foldTxt}</div>` : '')
+      + (folded.length ? `<div class="lt-w-more lt-w-fold" title="? = 15m RSI not read yet (after a restart or a new episode): it could still fire on the next 15m close · hot✗ = RSI above the EXH level but EXH would refuse it (24 h volume / no spot market / position open / too soon after the spike) — hover the coin">EXH / DIST short window open, waiting for the signal (${folded.length}): ${foldTxt}</div>` : '')
       + (flagged.length ? `<div class="lt-w-more" title="FRENZY-flagged coins no sleeve is tracking yet">also flagged: ${flagged.map(r => escapeText(String(r.pair).replace(/USDT$/, ''))).join(' · ')}</div>` : '');
   }
 

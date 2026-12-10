@@ -1044,3 +1044,4 @@ body.lt-mode header.glass + .glass * {
 #live-terminal-view .lt-chip.c-hot { border-color: #f97316; color: #fb923c; font-weight: 600; }
 #live-terminal-view .lt-w-fold { color: #7c8a99; line-height: 17px; }
 #live-terminal-view .lt-w-fold span { white-space: nowrap; }
+#live-terminal-view .lt-chip.c-hot_blocked { border-color: #475569; color: #64748b; text-decoration: line-through; }   /* (710) hot but EXH would refuse it */

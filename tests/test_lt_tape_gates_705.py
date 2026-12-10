@@ -221,7 +221,7 @@ def test_symbol_parser_reads_digits_inside_a_coin():
 
 
 def test_terminal_wiring_tape_gate_wall_and_no_brain_loop():
-    assert '<script src="/static/lt_tape.js?v=17"></script>\n    <script src="/static/live_terminal.js?v=19"></script>' in HTML
+    assert '<script src="/static/lt_tape.js?v=17"></script>\n    <script src="/static/live_terminal.js?v=20"></script>' in HTML
     for el in ('id="lt-tape"', 'id="lt-view-tape"', 'id="lt-view-raw"', 'id="lt-gate-body"', 'id="lt-refusal-body"'):
         assert HTML.count(el) == 1, el
     assert "lt-brain" not in HTML and "fireBrain" not in JS and "_ltBrainTick" not in JS     # the 700 ms reflow loop is gone

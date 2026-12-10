@@ -156,3 +156,45 @@ def test_709_one_chip_per_coin_hot_rsi_and_passive_windows_folded():
     assert "rows.filter(r => r.chips && r.chips.length && r.folded)" in js and "EXH / DIST short window open, waiting for the signal" in js
     stream = open(os.path.join(ROOT, "live_terminal", "stream.py")).read()
     assert 'exh_rsi=getattr(_eng, "_exh_rsi_last", None)' in stream
+
+
+def test_710_hot_needs_exh_standing_checks():
+    flags, willy, exh, fbs = _state()
+    for p in ("OKUSDT", "THINUSDT", "NOSPOTUSDT", "HELDUSDT"):
+        exh[(p, NOW - 2 * H)] = dict(status="TRACKING")
+    rsi = {p: (NOW - 5 * 60_000, 75.0) for p in ("OKUSDT", "THINUSDT", "NOSPOTUSDT", "HELDUSDT")}
+    vol = {"OKUSDT": (NOW - 60_000, 50e6), "THINUSDT": (NOW - 60_000, 5.7e6), "NOSPOTUSDT": (NOW - 60_000, 90e6),
+           "HELDUSDT": (NOW - 60_000, 60e6)}
+    spot = {"OKUSDT", "THINUSDT", "HELDUSDT"}
+    rows = watching(_th(), flags, willy, exh, fbs, NOW, exh_rsi=rsi, exh_vol24=vol, spot_syms=spot, open_pairs={"HELDUSDT"})
+    c = {r["pair"]: r["chips"][0] for r in rows if r["pair"] in rsi}
+    f = {r["pair"]: r["folded"] for r in rows}
+    assert c["OKUSDT"]["state"] == "hot" and c["OKUSDT"]["label"] == "EXH hot · DIST window" and f["OKUSDT"] is False
+    assert c["THINUSDT"]["state"] == "hot_blocked" and "24 h volume $5.7M < $20M" in c["THINUSDT"]["label"] and f["THINUSDT"] is True
+    assert c["NOSPOTUSDT"]["state"] == "hot_blocked" and "no Binance spot market" in c["NOSPOTUSDT"]["text"]
+    assert c["HELDUSDT"]["state"] == "hot_blocked" and "already open" in c["HELDUSDT"]["text"]
+    # a 0 volume (the ticker's missing-value placeholder) is unknown, not a block; within 5 % of the floor is not a block
+    v2 = dict(vol, OKUSDT=(NOW - 60_000, 0.0), THINUSDT=(NOW - 60_000, 19.5e6))
+    rows = watching(_th(), flags, willy, exh, fbs, NOW, exh_rsi=rsi, exh_vol24=v2, spot_syms=spot, open_pairs=set())
+    st = {r["pair"]: r["chips"][0]["state"] for r in rows if r["pair"] in rsi}
+    assert st["OKUSDT"] == "hot" and st["THINUSDT"] == "hot"
+    # a WIDE-only coin is judged on the WIDE floor ($5M by default)
+    exh2 = dict(exh); exh2[("WIDEHOTUSDT", NOW - 2 * H)] = dict(status="TRACKING", universe="WIDE")
+    rows = watching(_th(exhaustion_wide_enabled=True), flags, willy, exh2, fbs, NOW, exh_rsi={"WIDEHOTUSDT": (NOW - 60_000, 75.0)},
+                    exh_vol24={"WIDEHOTUSDT": (NOW - 60_000, 7e6)}, spot_syms={"WIDEHOTUSDT"}, open_pairs=set())
+    assert [r for r in rows if r["pair"] == "WIDEHOTUSDT"][0]["chips"][0]["state"] == "hot"
+    # EXH_EARLY_SPIKE (armed): a FRENZY spike 10 min ago → hot ✗ until 30 min after the spike
+    exh3 = dict(exh); exh3[("FRESHUSDT", NOW - 10 * 60_000)] = dict(status="TRACKING")
+    rows = watching(_th(exhaustion_early_spike_block_enabled=True), flags, willy, exh3, fbs, NOW,
+                    exh_rsi={"FRESHUSDT": (NOW - 60_000, 80.0)}, exh_vol24={"FRESHUSDT": (NOW - 60_000, 60e6)},
+                    spot_syms={"FRESHUSDT"}, open_pairs=set())
+    fr = [r for r in rows if r["pair"] == "FRESHUSDT"][0]["chips"][0]
+    if (NOW // 900_000 + 1) * 900_000 < NOW - 10 * 60_000 + 30 * 60_000:
+        assert fr["state"] == "hot_blocked" and "EXH_EARLY_SPIKE" in fr["text"]
+    # unknown inputs never block: no volume read / no spot list → judged on the RSI alone
+    rows = watching(_th(), flags, willy, exh, fbs, NOW, exh_rsi=rsi, exh_vol24=None, spot_syms=None, open_pairs=None)
+    assert all(r["chips"][0]["state"] == "hot" for r in rows if r["pair"] in rsi)
+    eng = open(os.path.join(ROOT, "services", "trading_engine.py")).read()
+    assert "_vl = self.__dict__.setdefault('_exh_vol24_last', {})" in eng                 # display-only stash, no read
+    stream = open(os.path.join(ROOT, "live_terminal", "stream.py")).read()
+    assert 'exh_vol24=getattr(_eng, "_exh_vol24_last", None)' in stream and "spot_syms=_spot_list(" in stream

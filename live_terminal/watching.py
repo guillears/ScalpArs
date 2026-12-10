@@ -13,6 +13,7 @@ confirm · other chips · folded passive EXH / DIST windows · flagged-only (new
 from __future__ import annotations
 
 import calendar
+import time
 from typing import Any, Dict, List, Optional
 
 MAX_ROWS = 40
@@ -28,11 +29,16 @@ def _f(v) -> Optional[float]:
 
 
 def watching(th: Any, flags: Optional[dict], willy_pending: Optional[dict], exh_eps: Optional[dict], fbs_eps: Optional[dict],
-             now_ms: int, exh_rsi: Optional[dict] = None) -> List[Dict]:
+             now_ms: int, exh_rsi: Optional[dict] = None, exh_vol24: Optional[dict] = None, spot_syms=None,
+             open_pairs=None) -> List[Dict]:
     """exh_rsi = the engine's _exh_rsi_last {pair: (15m close ms, RSI)} — the last 15m RSI EXHAUSTION read per tracked coin (memory only).
     (DL 709) ONE EXH / DIST chip per coin (its episodes merged, the latest deadline, "n episodes"); a coin whose last 15m RSI is ABOVE the
     level (read ≤ 20 min ago — the close right before the next one) is HOT — a close back below it fires EXH; a row whose only chips are passive EXH / DIST windows is marked
-    folded=True (the browser lists those on one line)."""
+    folded=True (the browser lists those on one line).
+    (DL 710) HOT also needs EXH's STANDING checks, read from memory: 24 h volume ≥ the universe floor (exh_vol24 = the engine's
+    _exh_vol24_last {pair: (ms, the pass's 24 h ticker quote volume)}, ≤ 2 h old), a Binance spot market (spot_syms = the engine's cached
+    spot list, None = unknown → not judged), no position already open on the coin (open_pairs). A coin whose RSI is hot but fails one is
+    "hot_blocked": it stays folded, marked ✗ with the reason (it cannot trade on that close)."""
     try:
         on = lambda name: getattr(th, name, False) is True
         rows: Dict[str, Dict] = {}
@@ -81,10 +87,13 @@ def watching(th: Any, flags: Optional[dict], willy_pending: Optional[dict], exh_
                 univ = str(rec.get("universe") or "FRENZY").upper()
                 if univ != "FRENZY" and not wide_on:
                     continue                                       # the engine does not read WIDE episodes while WIDE is off
-                m = per.setdefault(pair, {"spike": 0, "n": 0, "exh": None, "dist": None, "wide": False})   # spikes from LIVE episodes only
+                m = per.setdefault(pair, {"spike": 0, "n": 0, "exh": None, "dist": None, "wide": False, "frenzy": False, "fspike": 0})
                 live = False
                 if exh_on and spike + exh_h * H_MS >= now_ms:
                     m["exh"] = max(m["exh"] or 0, int(spike + exh_h * H_MS)); live = True
+                    if univ == "FRENZY":                           # EXH judges a FRENZY episode first (pick_episode) — its floor, its age
+                        m["frenzy"] = True
+                        m["fspike"] = max(m["fspike"], spike)
                 if dist_on and univ == "FRENZY" and spike + dist_h * H_MS >= now_ms:     # DIST follows FRENZY-universe episodes only
                     m["dist"] = max(m["dist"] or 0, int(spike + dist_h * H_MS)); live = True
                 if live:
@@ -101,6 +110,26 @@ def watching(th: Any, flags: Optional[dict], willy_pending: Optional[dict], exh_
                 if isinstance(rr, (tuple, list)) and len(rr) >= 2 and now_ms - int(rr[0]) <= 20 * 60_000:
                     rsi = _f(rr[1])
                 hot = bool(m["exh"]) and rsi is not None and rsi > rsi_lvl
+                why_not = []                                       # (710) EXH's standing checks — a hot coin that fails one cannot trade
+                if hot:
+                    from services import exhaustion as _ex
+                    vv = (exh_vol24 or {}).get(pair)
+                    v = _f(vv[1]) if isinstance(vv, (tuple, list)) and len(vv) >= 2 and now_ms - int(vv[0]) <= 2 * H_MS else None
+                    if v is not None and v > 0:                    # 0 = the ticker's missing-value placeholder → unknown, never a block
+                        floor = float(_ex.universe_min_vol(_ex.UNIV_FRENZY if m["frenzy"] else _ex.UNIV_WIDE, th))
+                        # the ticker's rolling 24 h vs the engine's 288 closed 5m bars can differ by a few % → a 5 % band
+                        if v < 0.95 * floor:
+                            why_not.append(f"24 h volume ${v / 1e6:.1f}M < ${floor / 1e6:.0f}M")
+                    if m["frenzy"] and _ex.early_spike_enabled(th):   # EXH_EARLY_SPIKE (armed): no FRENZY signal < min_h_spike after the spike
+                        nxt = (now_ms // (15 * 60_000) + 1) * 15 * 60_000
+                        ok_at = m["fspike"] + float(_ex.exhaustion_params(th)["min_h_spike"]) * H_MS
+                        if nxt < ok_at:
+                            why_not.append("too soon after the spike (EXH_EARLY_SPIKE) — judged from the close after "
+                                           + time.strftime("%H:%M UTC", time.gmtime(ok_at / 1000)))
+                    if spot_syms is not None and _ex.spot_symbol_for(pair, spot_syms)[0] is None:
+                        why_not.append("no Binance spot market")
+                    if open_pairs and pair in open_pairs:
+                        why_not.append("a position is already open on the coin")
                 txt = ("short window open" + (f" ({m['n']} episodes)" if m["n"] > 1 else "") + " — "
                        + " · ".join(t for t in (("EXH: a 15m close with RSI back below " + f"{rsi_lvl:g}") if m["exh"] else None,
                                                 "DIST: a red 15m candle on ≥ 5× volume" if m["dist"] else None) if t)
@@ -108,8 +137,14 @@ def watching(th: Any, flags: Optional[dict], willy_pending: Optional[dict], exh_
                           else (" · 15m RSI not read yet (after a restart / a new episode) — it could still fire on the next close"
                                 if m["exh"] else "")) + (" (WIDE)" if m["wide"] else ""))
                 r = row(pair, m["spike"])
-                r["chips"].append({"sleeve": " + ".join(legs) + (f" ×{m['n']}" if m["n"] > 1 else ""),
-                                   "state": "hot" if hot else "window", "until_ms": int(end), "text": txt,
+                n_tag = f" ×{m['n']}" if m["n"] > 1 else ""
+                st = ("hot_blocked" if why_not else "hot") if hot else "window"
+                label = ((("EXH hot ✗ " + "; ".join(why_not)) if why_not else "EXH hot") + (" · DIST window" if m["dist"] else "") + n_tag
+                         if hot else " + ".join(legs) + " window" + n_tag)
+                if why_not:
+                    txt += " · would be refused: " + "; ".join(why_not)
+                r["chips"].append({"sleeve": " + ".join(legs) + n_tag, "label": label,
+                                   "state": st, "until_ms": int(end), "text": txt,
                                    **({"rsi": round(rsi, 1)} if rsi is not None else ({"rsi_unread": True} if m["exh"] else {}))})
 
         # 🩳 Flatbase: FLAT base waiting for the S4 4-hour close (or its FB_CONFIRM wait)
@@ -135,7 +170,7 @@ def watching(th: Any, flags: Optional[dict], willy_pending: Optional[dict], exh_
 
         out = list(rows.values())
         for r in out:   # (709) only passive EXH / DIST windows → folded onto one line by the browser
-            r["folded"] = bool(r["chips"]) and all(c["state"] == "window" for c in r["chips"])
+            r["folded"] = bool(r["chips"]) and all(c["state"] in ("window", "hot_blocked") for c in r["chips"])
         rank = {"armed": 0, "hot": 1, "confirm": 2}
         out.sort(key=lambda r: ((min(rank.get(c["state"], 3) for c in r["chips"]) if not r["folded"] else 4) if r["chips"] else 5,
                                 -(r["spike_ms"] or 0)))   # a cut drops flagged-only coins before open windows

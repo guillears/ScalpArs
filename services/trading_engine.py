@@ -11374,6 +11374,16 @@ class TradingEngine:
             if len(_rl) > 2000:
                 for _k in sorted(_rl, key=lambda k: _rl[k][0])[:500]:
                     _rl.pop(_k, None)
+            try:   # 👁 (DECISION_LOG 710) the pass's own 24 h ticker volume for this pair — display only (WATCHING NOW's "hot" pre-check), no read
+                _v24 = (info or {}).get('volume_24h') if isinstance(info, dict) else None
+                if _v24 is not None:
+                    _vl = self.__dict__.setdefault('_exh_vol24_last', {})
+                    _vl[pair] = (int(T), float(_v24))
+                    if len(_vl) > 2000:
+                        for _k in sorted(_vl, key=lambda k: _vl[k][0])[:500]:
+                            _vl.pop(_k, None)
+            except Exception:
+                pass
         if not sig.get('cross'):
             return
         _done.add((pair, T))

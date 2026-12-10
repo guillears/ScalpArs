@@ -132,7 +132,10 @@ def _gather_bot_state() -> dict:
         state["watching"] = _watching(_cfg3.trading_config.thresholds, getattr(_te3, "_frenzy_flags", None),
                                       getattr(_eng, "_fz_willy_pending", None), getattr(_eng, "_exh_eps", None),
                                       getattr(_eng, "_fbs_eps", None), int(time.time() * 1000),
-                                      exh_rsi=getattr(_eng, "_exh_rsi_last", None))   # (709) the last 15m RSI EXH read per coin
+                                      exh_rsi=getattr(_eng, "_exh_rsi_last", None),   # (709) the last 15m RSI EXH read per coin
+                                      exh_vol24=getattr(_eng, "_exh_vol24_last", None),   # (710) EXH's standing checks for "hot"
+                                      spot_syms=_spot_list(getattr(_eng, "_exh_spot_cache", None)),
+                                      open_pairs={k for k, v in list((getattr(_te3, "_open_orders_cache", None) or {}).items()) if v})
     except Exception as exc:
         logger.debug(f"[HEARTBEAT_STATE] watching failed (non-fatal): {exc}")
         state["watching"] = []
@@ -152,6 +155,16 @@ def _gather_bot_state() -> dict:
         state["gates"] = []
 
     return {"state": state, "health": health}
+
+
+def _spot_list(cache):
+    """(710) the engine's cached Binance spot list (at_s, set) while ≤ 24 h old (its own fallback age), else None = unknown."""
+    try:
+        if cache and time.time() - float(cache[0]) < 24 * 3600:
+            return cache[1]
+    except Exception:
+        pass
+    return None
 
 
 async def _heartbeat_loop() -> None:

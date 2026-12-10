@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """📈 Scout — B26 LEVERAGE STEP revert gates (DECISION_LOG 533, operator-directed declared override in PAPER; reads the orders exports, no fetches).
 
-STEP       Momentum Long 10× → 15× · LITE RETRY 7× → 10× · WILLY 5× → 8× · WILLY HT 5× → 8× (follows WILLY) · Flatbase 5× → 8× (money in per trade
+STEP       Momentum Long 10× → 15× · LITE RETRY 7× → 10× · WILLY 5× → 8× · WILLY HT 5× → 8× (followed WILLY then) · Flatbase 5× → 8× (money in per trade
            unchanged) + the ML risk cap (ml_risk_cap_pct 10: Σ open momentum-long risk + the new trade ≤ 10 % of the account → shrink / skip).
 COHORT     per sleeve, CLOSED full-size fills (*_PROBE out, operator closes out) opened ≥ the DL 533 commit + 10 min AT the new leverage (a fill the
            exchange brackets lowered is not counted — DL 535 kept positions too: the 11-11 cohort is pre-committed, they are read by
            scripts/scout_bracket_keep.py), dedup (opened_at[:19], pair, entry_strategy), newest export wins. P&L = booked pnl_percentage.
 🔒 GATE    (pre-committed 2026-11-11, never re-fit) per sleeve, decided once on its first 15 counted fills: WR < its breakeven (frozen: Momentum
            Long 61.1 % · LITE RETRY 50.0 % · WILLY 69.0 % · WILLY HT 69.0 % · Flatbase 66.7 %) OR avg % < 0 → REVERT to the old leverage (operator
-           applies: ML 0.5 · RETRY 0.35 · WILLY 0.25 (HT follows WILLY's leverage → back to 5× too) · HT alone: HT frac 0.625 · Flatbase 0.25) · else KEEP.
+           applies: ML 0.5 · RETRY 0.35 · WILLY 0.25 (HT follows WILLY's leverage only while frenzy_willy_ht_lev_mult = 0 · since DL 717 HT has its
+           own 8×, gated by scripts/scout_ht_lev8_717.py) · HT alone: HT frac 0.625 · Flatbase 0.25) · else KEEP.
            Frozen once decided (reports/SCOUT_LEV_STEP.json, gitignored) — a reset / missing export never flips a verdict.
 OPERATOR   a sleeve the operator reverted BEFORE its gate decided (OPERATOR_DECIDED) shows that decision and is no longer gated — its later fills
            run at the old leverage, so the 8× cohort cannot grow. Flatbase: DL 544 (2026-11-13), 8× → 5× at 3 of 15.
@@ -32,14 +33,15 @@ N_GATE = 15
 # sleeve label: (entry_strategy, direction, new leverage, frozen breakeven WR, revert instruction)
 SLEEVES = {"Momentum Long": ("MOMENTUM", "LONG", 15, 0.611, "momentum_long_lev_mult 0.75 → 0.5"),
            "LITE RETRY": ("FRENZY_LITE_RETRY", "LONG", 10, 0.500, "frenzy_lite_retry_lev_mult 0.5 → 0.35"),
-           "WILLY": ("FRENZY_WILLY", "LONG", 8, 0.690, "frenzy_willy_lev_mult 0.4 → 0.25 — HT runs at WILLY's leverage, so HT goes back to 5× with it "
-                     "(an HT that passed its own gate can only be kept bigger via frenzy_willy_ht_size_frac ≤ 1)"),
+           "WILLY": ("FRENZY_WILLY", "LONG", 8, 0.690, "frenzy_willy_lev_mult 0.4 → 0.25 — HT follows WILLY's leverage only while frenzy_willy_ht_lev_mult = 0 "
+                     "(since DL 717 HT has its own 8×, gated by scout_ht_lev8_717.py — a WILLY revert leaves it)"),
            "WILLY HT": ("FRENZY_WILLY_HT", "LONG", 8, 0.690, "frenzy_willy_ht_size_frac 1.0 → 0.625 (HT back to the 5× notional)"),
            "Flatbase": ("FLATBASE_SHORT", "SHORT", 8, 0.667, "flatbase_lev_mult 0.4 → 0.25")}
 # sleeve label → (verdict, detail): reverted by the operator before the frozen gate decided (shown, never gated, never written to STATE)
 # ⚠ remove the entry if that sleeve is ever stepped up again, or the scout keeps printing REVERTED
 OPERATOR_DECIDED = {"WILLY": ("RE-SIZED (operator)", "DECISION_LOG 578 → 581, 2026-11-18: WILLY at 0.5 × 5× — the 8× step is moot"),
-                    "WILLY HT": ("RE-SIZED (operator)", "DECISION_LOG 578 → 581, 2026-11-18: HT = WILLY's size, 0.5 × 5× — the 8× step is moot"),
+                    "WILLY HT": ("RE-SIZED (operator)", "DECISION_LOG 578 → 581, 2026-11-18: HT = WILLY's size, 0.5 × 5× — the 8× step is moot "
+                                 "(HT's own 8× since DL 717 is a new change, gated by scout_ht_lev8_717.py, not this 533 cohort)"),
                     "Flatbase": ("REVERTED (operator)", "DECISION_LOG 544, 2026-11-13: back to 5× early at 3 of 15 fills (1 W · 2 −10 stops) — "
                                  "one −10 stop at 8× ≈ 7.8 % of the account > the 5 %-per-trade limit")}
 EXPORT_GLOB = os.path.expanduser("~/Downloads/scalpars_orders_paper_*.csv")

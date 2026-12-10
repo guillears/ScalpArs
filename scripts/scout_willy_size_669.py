@@ -4,6 +4,8 @@ DECLARED OVERRIDE, PAPER; ALERT-only, never changes config, no network).
 
 CHANGE     frenzy_willy_invest_mult 0.5 → 0.75 (HT = frenzy_willy_ht_size_frac 1.0 × WILLY's margin → HT 0.75 too), 5× unchanged: a −4 stop ≈
            2.5 % → 3.7 % of the account. Size only: the % results do not change, so the gates read booked % (size-free).
+           🎚 Since DECISION_LOG 717 (2026-12-10) HT runs at its OWN 8× (frenzy_willy_ht_lev_mult 0.4; HT stop ≈ 6.1 % of the account): these
+           gates still read booked % and their reverts move MARGIN only (HT's leverage has its own gate, scripts/scout_ht_lev8_717.py).
 COHORT     per sleeve, CLOSED fills opened ≥ the DECISION_LOG 669 commit + 10 min (orders exports, dedup, CLOSED wins, operator-closed out).
 🔒 GATES   each sleeve's FIRST 8 fills in open-time order, frozen ONCE (reports/SCOUT_WILLY_SIZE_669.json, gitignored):
              HT     Σ ≤ 0  or  WR ≤ 40 % (breakeven of +6 / −4.1)  → REVERT (frenzy_willy_ht_size_frac 1.0 → 0.67 ≈ 0.5 of a slot, WILLY untouched —
@@ -35,7 +37,8 @@ N = 8
 WAIT_H = 24
 STATE = os.path.join(_R, "reports", "SCOUT_WILLY_SIZE_669.json")
 # sleeve → (WR bar, the bar is inclusive, the revert text)
-GATES = {"FRENZY_WILLY_HT": (0.40, True, "frenzy_willy_ht_size_frac 1.0 → 0.67 (HT ≈ 0.5 of a slot, WILLY untouched) — ONLY while WILLY is at 0.75; with WILLY back at 0.5 HT is already at 0.5, change nothing"),
+GATES = {"FRENZY_WILLY_HT": (0.40, True, "frenzy_willy_ht_size_frac 1.0 → 0.67 (HT ≈ 0.5 of a slot, WILLY untouched) — ONLY while WILLY is at 0.75; with WILLY back at 0.5 HT is already at 0.5, change nothing "
+                             "(margin only — HT's own 8× leverage, DL 717, is judged by scout_ht_lev8_717.py)"),
          "FRENZY_WILLY": (0.66, False, "frenzy_willy_invest_mult 0.75 → 0.5 AND frenzy_willy_ht_size_frac = 1.0 (HT = 0.5), plus a new boundary in scout_willy_ht (STEP669)")}
 
 

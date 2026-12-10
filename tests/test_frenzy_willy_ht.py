@@ -181,6 +181,7 @@ def _pin_quarter(monkeypatch):
     """the mechanics tests read HT at a quarter of WILLY (DL 341 rule); the LIVE fraction moved to 0.5 with WILLY's half margin (DL 487)."""
     import config as C
     monkeypatch.setattr(C.trading_config.thresholds, "frenzy_willy_ht_size_frac", 0.25, raising=False)
+    monkeypatch.setattr(C.trading_config.thresholds, "frenzy_willy_ht_lev_mult", 0.0, raising=False)   # 🎚 (717) HT at WILLY's leverage (the DL 341 rule)
 
 
 def test_ht_is_a_quarter_of_willy_at_the_same_leverage(monkeypatch):
@@ -408,9 +409,9 @@ def test_gate_review_fixes_and_config_validation():
     assert ce(NS(frenzy_willy_ht_enabled=True, frenzy_willy_ht_size_frac=0.25, frenzy_willy_ht_max_slots=0))
     html = open(os.path.join(ROOT, "templates", "index.html"), encoding="utf-8").read()
     assert "if (!(Number.isFinite(_hx) && _hx > 0 && _hx <= 1)) { _hf.value = '0.5'; showToast(" in html
-    assert html.count('data-ss="fzyht"') == 1 and "S.fzyht = { info:" in html
+    assert html.count('data-ss="fzyht"') == 1 and "S.fzyht = { ..._hw, postScale: _htf," in html   # 🎚 (717) a priced row (was info-only)
     main = open(os.path.join(ROOT, "main.py"), encoding="utf-8").read()
-    assert "_cfg_errs.extend(_ht_cfg_errors(new_config.thresholds))" in main
+    assert "_cfg_errs.extend(_ht_cfg_errors(new_config.thresholds, _ht_base_lev))" in main   # 🎚 (717) checked at the STRONG_BUY leverage
     assert "'Frenzy-Willy', 'Frenzy-Willy-HT', 'Flatbase-Short', 'Exhaustion-Short', 'Distribution-Short', 'Encore-Long', 'Manual']" in main   # 🩳 (348)
 
 

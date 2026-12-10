@@ -12,8 +12,10 @@ ONE RULE for every sleeve (the WILLY call agreed 11-09: "1× investment at 5×";
      to the size (never above the base leverage — then the investment stays above one slot, flagged ⚠);
   4. the investment is rounded DOWN to 0.05 (never over the target → never over the 5 % cap) and clamped to the engine's bounds
      [0.1, rsi_adx_multiplier_hard_cap] (a clamp that moves the size is flagged ⚠).
-WILLY_HT is sized off WILLY (frenzy_willy_ht_size_frac × WILLY's investment, WILLY's leverage): its fraction is solved against
-WILLY's NEW settings when WILLY moves in the same row (0.05 … 1.0; the engine reads ≤ 0 as 0.25, > 1 is refused).
+WILLY_HT is sized off WILLY (frenzy_willy_ht_size_frac × WILLY's investment) at WILLY's leverage — or at HT's OWN leverage when
+frenzy_willy_ht_lev_mult is in (0, 0.7] (DECISION_LOG 717; the engine's frenzy_willy_ht_lev — 0 / blank / out of range = WILLY's): its
+fraction is solved against WILLY's NEW investment (and HT's leverage) when WILLY moves in the same row (0.05 … 1.0; the engine reads ≤ 0 as
+0.5, > 1 is refused). The re-size keeps HT's leverage setting as it is.
 Momentum Long: the engine rounds investment × leverage jointly (momentum_long_resize) and a pattern cell's multipliers apply on top.
 PURE — no I/O except load_cfg.
 """
@@ -30,6 +32,8 @@ FIELDS = {   # sleeve → (investment setting, leverage setting)
 }
 HT = "FRENZY_WILLY_HT"
 HT_FIELD = "frenzy_willy_ht_size_frac"
+HT_LEV_FIELD = "frenzy_willy_ht_lev_mult"   # 🎚 (DECISION_LOG 717) HT's own leverage, 0 = WILLY's
+HT_LEV_MAX = 0.7                            # services.frenzy.WILLY_HT_LEV_MAX
 ROUND_TOL = 1.05
 STEP = 0.05          # investment rounding, always DOWN (operator 11-10: "round down to 0.05")
 INV_MIN = 0.1        # trading_engine: cell_mult = max(0.1, min(inv, rsi_adx_multiplier_hard_cap))
@@ -79,12 +83,29 @@ def _floor(v, step):
     return round(math.floor(v / step + 1e-9) * step, 4)
 
 
+def ht_lev_mult(cfg) -> float:
+    """🎚 (DECISION_LOG 717) HT's own lev mult as the engine reads it (services.frenzy.frenzy_willy_ht_lev): (0, 0.7] → it, else 0 = WILLY's."""
+    try:
+        v = cfg.get(HT_LEV_FIELD, 0.0)
+        v = 0.0 if v is None or (isinstance(v, str) and not v.strip()) else float(v)
+        return v if (math.isfinite(v) and 0 < v <= HT_LEV_MAX + 1e-12) else 0.0
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _ht_lev(cfg, w):
+    """→ (leverage, lev setting, lev key) HT opens at: its own (DL 717) or WILLY's settings w."""
+    hl = ht_lev_mult(cfg)
+    return (_lev(cfg, hl), hl, HT_LEV_FIELD) if hl > 0 else (w["lev"], w["lev_set"], w["lev_key"])
+
+
 def today(cfg, sleeve, willy=None):
     """→ dict(inv, lev, inv_set, lev_set, inv_key, lev_key) of today's settings. inv = share of one slot."""
     if sleeve == HT:
         w = willy or today(cfg, "FRENZY_WILLY")
         frac = float(cfg.get(HT_FIELD, 0.25))
-        return dict(inv=frac * w["inv"], lev=w["lev"], inv_set=frac, lev_set=w["lev_set"], inv_key=HT_FIELD, lev_key=w["lev_key"])
+        lev, lset, lkey = _ht_lev(cfg, w)
+        return dict(inv=frac * w["inv"], lev=lev, inv_set=frac, lev_set=lset, inv_key=HT_FIELD, lev_key=lkey)
     ik, lk = FIELDS[sleeve]
     inv, lm = float(cfg[ik]), float(cfg[lk])
     return dict(inv=inv, lev=_lev(cfg, lm), inv_set=inv, lev_set=lm, inv_key=ik, lev_key=lk)
@@ -98,10 +119,11 @@ def recommend(cfg, sleeve, factor, willy_new=None, step=STEP):
     target = t["inv"] * t["lev"] * float(factor)
     if sleeve == HT:
         w = willy_new or today(cfg, "FRENZY_WILLY")
-        raw = target / (w["inv"] * w["lev"])
+        lev, lset, lkey = _ht_lev(cfg, w)   # 🎚 (717) HT's own leverage stays; else it follows WILLY's new leverage
+        raw = target / (w["inv"] * lev)
         frac = max(step, min(_floor(min(raw, 1.0), step), 1.0))
         flag = "HT capped at WILLY's size (1.0)" if raw > ROUND_TOL else ("above target (min step)" if frac > raw + 1e-9 else "")
-        new = dict(inv=frac * w["inv"], lev=w["lev"], inv_set=frac, lev_set=w["lev_set"], inv_key=HT_FIELD, lev_key=w["lev_key"])
+        new = dict(inv=frac * w["inv"], lev=lev, inv_set=frac, lev_set=lset, inv_key=HT_FIELD, lev_key=lkey)
         return dict(today=t, new=new, size_x=(new["inv"] * new["lev"]) / (t["inv"] * t["lev"]), flag=flag)
     if sleeve == "MOMENTUM_LONG":   # engine: notional = slot × cell × round(base × lev_mult × inv_mult) — jointly rounded (deep review 516)
         lev = min(int(base), max(1, int(math.floor(target + 1e-9))))

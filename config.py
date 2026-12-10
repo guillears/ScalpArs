@@ -1595,6 +1595,14 @@ class SignalThresholds(BaseModel):
     # default True (plain WILLY entries as before); trading_config.json False. Alert-only gates in scripts/scout_willy_ht_lines.py (re-based).
     frenzy_willy_plain_entries_enabled: bool = True
     frenzy_willy_ht_size_frac: float = 0.5        # × WILLY's margin at WILLY's leverage (0 < f ≤ 1; else 0.25 used). DL 487: 0.25 → 0.5 with WILLY's margin halved — HT's $ size UNCHANGED (operator: HT left alone); on the DL 365 ladder this reads as rung 0.5 of a half-size WILLY = the same notional as rung 0.25 before
+    # 🎚 Dec-10 HT OWN LEVERAGE (DECISION_LOG 717, operator 2026-12-10 "set HT to 8x, keep the rest at 5x" — DECLARED OVERRIDE, PAPER): same scale
+    # as every *_lev_mult (leverage = round(20 × mult): 0.25 = 5×, 0.4 = 8×); 0 / blank = HT follows WILLY's leverage (frenzy_willy_lev_mult —
+    # the behaviour before DL 717, this code default). HT's margin stays WILLY's margin × frenzy_willy_ht_size_frac → at frac 1.0 HT = 0.75 ×
+    # 8×. Evidence (B28): HT 19 kept fills · 74 % WR · PF 4.03 · +3.32 %/fill; one HT stop ≈ 3.8 % → 6.1 % of the account; whole book
+    # +5.70 → +7.11 %/day, worst day unchanged −11.1 %; reports/SIZING_THREE_LIMITS_2026-12-10: liquidation limit ≈ 14× (validation refuses
+    # > 0.7). Caveat: the 2-year backtest is −0.12 %/trade. 🔒 alert-only revert (scripts/scout_ht_lev8_717.py): first 15 HT fills after the
+    # deploy avg net % < 0, or a UTC day losing > 20 % of start-of-day equity → back to 0 (WILLY's 5×). WILLY / EXH / ENCORE / DIST / Flatbase unchanged.
+    frenzy_willy_ht_lev_mult: float = 0.0
     # 🎯 Nov-12 HT OWN TAKE PROFIT (DECISION_LOG 537, operator declared override in PAPER, below the study bar): T_used = max(this, the spike-high
     # target). Study reports/WILLY_HT_EXIT_STUDY_2026-11-12.md: kept master HT 8 fills +3.0 pts (4 better / 0 worse) + B26 3 fills +2.25, but luck
     # p 0.64 and the WILLY backtest −15.7 (19 of 609 reach +1.25 then stop, mostly Jul–Sep 2026). 🔒 revert (scripts/scout_willy_ht_exit_lines.py):

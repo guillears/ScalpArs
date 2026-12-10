@@ -1638,6 +1638,14 @@ def run():
     except Exception as _wsz_e:
         log(f"DL 669 WILLY size gates failed: {_wsz_e}")
         _rg_sec += ["## 📈🔒 DL 669 WILLY / WILLY_HT at 0.75", "", f"Unavailable this run ({str(_wsz_e)[:120]}).", ""]
+    try:                                               # 🎚🔒 Dec-10 WILLY_HT at 8× revert gate (DECISION_LOG 717; first 15 HT fills avg < 0 or a > 20 % day → back to WILLY's 5×; alert only)
+        if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import scout_ht_lev8_717 as _hl8
+        _rg_sec += _hl8.run(now_ms)
+    except Exception as _hl8_e:
+        log(f"DL 717 HT 8x gate failed: {_hl8_e}")
+        _rg_sec += ["## 🎚🔒 DL 717 WILLY_HT at 8×", "", f"Unavailable this run ({str(_hl8_e)[:120]}).", ""]
     try:                                               # 🧯 Nov-18 EXH_SSC_OIVOL shadow revert gate (DECISION_LOG 582; blocked signals priced with the live exit)
         if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

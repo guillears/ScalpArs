@@ -108,7 +108,7 @@ def test_ui_load_save_preview_export_and_put():
     assert HTML.count('id="config-momentum-long-invest-mult"') == 1
     assert HTML.count("document.getElementById('config-momentum-long-invest-mult')") == 2             # load + save
     assert "_ssNum('config-momentum-long-invest-mult', 1)" in HTML and "S[k].baseLev = ml; S[k].baseInv = mi;" in HTML
-    assert HTML.count("sp.baseInv)") >= 1   # (703) the TOTAL line now sums the rows themselves (each sized with sp.baseInv), no momentum-only re-size
+    assert HTML.count("sp.baseInv, sp.postScale)") >= 1   # (703) · 🎚 (717) + HT's postScale the TOTAL line now sums the rows themselves (each sized with sp.baseInv), no momentum-only re-size
     row = HTML[HTML.index('<tr data-ss="mom_long"'):HTML.index("</tr>", HTML.index('<tr data-ss="mom_long"'))]
     assert "ss-ro-inv" not in row and "config-momentum-long-invest-mult" in row
     b = HTML.index("function _buildConfigLines("); e = HTML.index("\n        function ", b + 10)

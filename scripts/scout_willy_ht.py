@@ -10,7 +10,8 @@ GATES           services.frenzy.frenzy_willy_ht_gate (the SAME function the dash
                 → ALERT review · MAIN READ at the frozen first 30 fills on ≥ 10 UTC days vs WILLY fills opened in the same period: HT avg ≥ WILLY
                 avg → recommend turnover ratio 0 + HT off · HT ≤ WILLY − 0.20 → filter confirmed, HT off · else re-read at 60.
 RE-SIZE LADDER  📈 (DECISION_LOG 365, operator 2026-10-24; frozen, operator decides — nothing automatic): frenzy_willy_ht_size_frac
-                0.25 → 0.5 → 1.0 of WILLY's margin. Judged under TODAY's exit (V2b: fills opened ≥ the DL 358 deploy + 10 min, runners
+                0.25 → 0.5 → 1.0 of WILLY's margin (MARGIN units: since DECISION_LOG 717 HT may run at its own leverage —
+                frenzy_willy_ht_lev_mult > 0 — so a rung is no longer the same notional as WILLY's; % results are leverage-free). Judged under TODAY's exit (V2b: fills opened ≥ the DL 358 deploy + 10 min, runners
                 included) on the CURRENT run at this size (entry_willy_ht_size_frac; unstamped HT fills opened before the DL 365 deploy = 0.25,
                 the only value since DL 341) vs full-size WILLY fills of the same period, with the SAME frenzy_willy_ht_gate. Frozen sample =
                 30 on ≥ 10 days with ≥ 10 WILLY comparators. Pattern-W (WR ≥ 70 % ∧ avg ≥ +0.10 ∧ Σ > 0) ∧ HT ≥ WILLY − 0.10 → STEP-UP
@@ -208,7 +209,23 @@ def run(now_ms=None, paths=None, since_ms=None):
     L += resize_lines(a, _GK.dl_deploy_ms(DL_V2B, lag_min=10, label="WILLY_HT ladder"), _GK.dl_deploy_ms(DL_STAMP, lag_min=0, label="WILLY_HT size stamp"),
                       half_ms=_GK.dl_deploy_ms(DL_HALF, lag_min=0, label="WILLY half margin"),
                       step_ms=_GK.dl_deploy_ms(DL_STEP669, lag_min=0, label="WILLY 0.75 step"))
+    L.append(_lev_note())
     return L + [""]
+
+
+def _lev_note():
+    """🎚 (DECISION_LOG 717) the leverage HT runs at today — the ladder above is in margin units only. Never raises."""
+    try:
+        import json
+        with open(os.path.join(_R, "trading_config.json"), encoding="utf-8") as fh:
+            th = json.load(fh).get("thresholds", {})
+        from services.frenzy import frenzy_willy_ht_lev
+        hl = frenzy_willy_ht_lev(type("T", (), th)())
+        return (f"🎚 HT leverage: own {int(round(20 * hl))}× (frenzy_willy_ht_lev_mult {hl:g}, DECISION_LOG 717; revert gate scout_ht_lev8_717.py) — "
+                f"the ladder reads MARGIN rungs; a rung's notional is {hl / float(th.get('frenzy_willy_lev_mult') or hl):.1f}× the same rung at WILLY's leverage"
+                if hl > 0 else "🎚 HT leverage: = WILLY's (frenzy_willy_ht_lev_mult 0)")
+    except Exception as e:
+        return f"🎚 HT leverage: unreadable ({str(e)[:60]})"
 
 
 def main():

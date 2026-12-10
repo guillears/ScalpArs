@@ -49,6 +49,8 @@ def test_ht_size_is_three_quarters_margin_at_5x(monkeypatch):
     import config as C
     th = C.trading_config.thresholds
     assert (th.frenzy_willy_invest_mult, th.frenzy_willy_lev_mult, th.frenzy_willy_ht_size_frac) == (0.75, 0.25, 1.0)  # the live JSON (DL 669)
+    assert th.frenzy_willy_ht_lev_mult == 0.4                                                # 🎚 (DL 717) HT's own 8× — read in tests/test_ht_lev8_717.py
+    monkeypatch.setattr(th, "frenzy_willy_ht_lev_mult", 0.0, raising=False)                  # this test reads the DL 669 margin rule at WILLY's 5×
     r1, _, w = _open(monkeypatch, "FOOUSDT", frenzy_willy=True)
     r2, _, h = _open(monkeypatch, "FOOUSDT", frenzy_willy=True, frenzy_willy_ht=True)
     (_, wes, winv, wlev, wnot, _, _), (_, hes, hinv, hlev, hnot, _, hfr) = w[0], h[0]

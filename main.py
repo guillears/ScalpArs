@@ -5268,6 +5268,7 @@ def _frenzy_monitor_payload():
         from services.frenzy import frenzy_lite_need as _fz_lite_need, frenzy_lite_hmax as _fz_lite_hmax, frenzy_willy_levels as _fz_willy_levels, frenzy_willy_wait_ms as _fz_willy_wait
         from services.frenzy import frenzy_lite_retry_wait_ms as _fz_lr_wait, frenzy_stop_for as _fz_stop_for   # 🔁 (316) · 🛑 (317)
         from services.frenzy import frenzy_willy_ht_frac as _fz_ht_frac   # 🎲¼ (341)
+        from services.frenzy import frenzy_willy_ht_lev as _fz_ht_lev   # 🎚 (717) HT's own leverage (0 = WILLY's)
         from services.flatbase import flatbase_params as _fb_params   # 🩳 (348)
         from datetime import datetime as _dt
         _th = config.trading_config.thresholds
@@ -5306,6 +5307,7 @@ def _frenzy_monitor_payload():
                 "willy_ht_enabled": bool(getattr(_th, 'frenzy_willy_ht_enabled', True)),
                 "willy_plain_enabled": getattr(_th, 'frenzy_willy_plain_entries_enabled', True) is not False,   # 🎲 (587) plain WILLY entries
                 "willy_ht_size_frac": _fz_ht_frac(_th), "willy_ht_max_slots": max(1, int(getattr(_th, 'frenzy_willy_ht_max_slots', 10) or 10)),
+                "willy_ht_lev_mult": _fz_ht_lev(_th),   # 🎚 (717) the HT lev mult the engine USES — 0 = WILLY's (willy_lev_mult)
                 "willy_red_wait": int(_fz_willy_wait(_th) // 60_000),   # 🟥 the red-candle wait the engine USES (minutes)
                 # 🩳 (348) FLATBASE_SHORT: switch, the values the engine USES, the episodes it is tracking now
                 "flatbase_enabled": getattr(_th, 'flatbase_short_enabled', False) is True,
@@ -16075,7 +16077,11 @@ async def update_config(config_update: ConfigUpdate):
     from services.frenzy import frenzy_lite_retry_config_errors as _lr_cfg_errors   # 🔁 (DECISION_LOG 316) FRENZY_LITE_RETRY
     _cfg_errs.extend(_lr_cfg_errors(new_config.thresholds))
     from services.frenzy import frenzy_willy_ht_config_errors as _ht_cfg_errors   # 🎲¼ (DECISION_LOG 341) FRENZY_WILLY_HT
-    _cfg_errs.extend(_ht_cfg_errors(new_config.thresholds))
+    try:   # 🎚 (DECISION_LOG 717) HT's own leverage is checked at the STRONG_BUY level's leverage (the sleeves open at it)
+        _ht_base_lev = float(new_config.confidence_levels["STRONG_BUY"].leverage)
+    except Exception:
+        _ht_base_lev = 20.0
+    _cfg_errs.extend(_ht_cfg_errors(new_config.thresholds, _ht_base_lev))
     from services.frenzy import frenzy_willy_v2_config_errors as _wv2_cfg_errors   # 🎲² (DECISION_LOG 356) WILLY exit V2
     _cfg_errs.extend(_wv2_cfg_errors(new_config.thresholds))
     from services.frenzy import frenzy_willy_runner_config_errors as _wrun_cfg_errors   # 🏃 (DECISION_LOG 541) WILLY runner

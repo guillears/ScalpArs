@@ -974,7 +974,8 @@ FRENZY_WILLY = "FRENZY_WILLY"
 # 🎲¼ 2026-10-21 FRENZY_WILLY_HT (operator option B, DECISION_LOG 341): a QUARTER-size sleeve for the WILLY setups the turnover filter alone
 # refuses (24 h volume / mcap ≥ frenzy_willy_max_vol_mcap_ratio, a MEASURED ratio — never "unreadable"). Same entry and guards as WILLY, the
 # SAME exit (WILLY_EXIT_CLASS: TP / resting maker TP / stop / time cap / late TP / backstop), its OWN slot (frenzy_willy_ht_max_slots) and
-# size (frenzy_willy_ht_size_frac × the margin WILLY would have opened, same leverage → exactly ¼ of the notional). NOT a WILLY for the
+# size (frenzy_willy_ht_size_frac × the margin WILLY would have opened, at WILLY's leverage — or, since DECISION_LOG 717, at HT's OWN
+# leverage frenzy_willy_ht_lev_mult when > 0 (frenzy_willy_ht_lev; 0 = WILLY's)). NOT a WILLY for the
 # WILLY slot count, the hard single-WILLY guard or the global hold (HT is never a hold trigger; as a blocked sleeve it follows the generic
 # rule). Purpose: real-fill evidence on the turnover filter instead of shadow-only.
 FRENZY_WILLY_HT = "FRENZY_WILLY_HT"
@@ -999,6 +1000,22 @@ def frenzy_willy_ht_frac(th) -> float:
         return v if (math.isfinite(v) and 0 < v <= 1.0) else WILLY_HT_FRAC_DEF
     except Exception:
         return WILLY_HT_FRAC_DEF
+
+
+WILLY_HT_LEV_MAX = 0.7   # 🎚 (DECISION_LOG 717) 14× at the 20× base: HT's −4 % stop + the 0.5 backstop margin + ≥ 0.3 gap must stay inside the
+                         # liquidation-capped backstop (0.92 × (100 / lev − 0.5)) — reports/SIZING_THREE_LIMITS_2026-12-10: liquidation limit ≈ 14×
+
+
+def frenzy_willy_ht_lev(th) -> float:
+    """🎚 (DECISION_LOG 717) the HT leverage multiplier the engine USES (same scale as every *_lev_mult: leverage = round(base × mult); 0.25 =
+    5×, 0.4 = 8×): frenzy_willy_ht_lev_mult in (0, WILLY_HT_LEV_MAX] → that; blank / 0 / ≤ 0 / above the max / unreadable → 0 = HT follows
+    WILLY's leverage (frenzy_willy_lev_mult, the behaviour before DL 717). Never raises."""
+    try:
+        v = getattr(th, 'frenzy_willy_ht_lev_mult', 0.0)
+        v = 0.0 if v is None or (isinstance(v, str) and not v.strip()) else float(v)
+        return v if (math.isfinite(v) and 0 < v <= WILLY_HT_LEV_MAX + 1e-12) else 0.0
+    except Exception:
+        return 0.0
 
 
 def frenzy_willy_plain_on(th) -> bool:
@@ -1027,9 +1044,10 @@ def frenzy_willy_ht_target(t_used, ht_tp) -> Optional[float]:
     return float(ht_tp) if (t is None or t < ht_tp) else t
 
 
-def frenzy_willy_ht_config_errors(th) -> list:
+def frenzy_willy_ht_config_errors(th, base_leverage=20.0) -> list:
     """🎲¼ PUT /api/config refusals for the FRENZY_WILLY_HT fields (DECISION_LOG 341). The UI clamps the size fraction to the default
-    0.25 (with a note) before it sends; anything else that reaches the server out of range is refused."""
+    0.25 (with a note) before it sends; anything else that reaches the server out of range is refused. base_leverage = the STRONG_BUY level's
+    leverage (the sleeves open at it) — 🎚 (DL 717) frenzy_willy_ht_lev_mult is checked at round(base × mult)."""
     errs = []
     if not isinstance(getattr(th, 'frenzy_willy_ht_enabled', True), bool):
         errs.append("frenzy_willy_ht_enabled must be true or false")
@@ -1048,6 +1066,21 @@ def frenzy_willy_ht_config_errors(th) -> list:
     s_ = _fin(getattr(th, 'frenzy_willy_ht_max_slots', 10))
     if s_ is None or s_ < 1:
         errs.append("frenzy_willy_ht_max_slots must be ≥ 1")
+    _hl_raw = getattr(th, 'frenzy_willy_ht_lev_mult', 0.0)   # 🎚 (DECISION_LOG 717) HT's own leverage: 0 / blank = WILLY's, else (0, 0.7] = ≤ 14×
+    hl_ = 0.0 if _hl_raw is None or (isinstance(_hl_raw, str) and not _hl_raw.strip()) else _fin(_hl_raw)
+    if hl_ is None or hl_ < 0 or hl_ > WILLY_HT_LEV_MAX + 1e-12:
+        errs.append(f"frenzy_willy_ht_lev_mult must be 0 (HT follows WILLY's leverage) or > 0 and ≤ {WILLY_HT_LEV_MAX:g} "
+                    f"({int(round(20 * WILLY_HT_LEV_MAX))}× at the 20× base — HT's stop + backstop must stay inside liquidation)")
+    elif hl_ > 0:
+        try:   # the exchange backstop at HT's own leverage must still sit ≥ MANUAL_BACKSTOP_MIN_GAP_PCT beyond HT's (= WILLY's) stop
+            from services.trading_engine import order_backstop_pct, MANUAL_BACKSTOP_MIN_GAP_PCT
+            _hlev = max(1, int(round(float(base_leverage or 20.0) * hl_)))
+            _hstop = abs(float(getattr(th, 'frenzy_willy_stop_pct', 4.0) or 0.0))
+            if _hstop > 0 and order_backstop_pct(th, FRENZY_WILLY_HT, leverage=_hlev) - _hstop < MANUAL_BACKSTOP_MIN_GAP_PCT - 1e-9:
+                errs.append(f"frenzy_willy_ht_lev_mult {hl_:g} ({_hlev}×) is too high for HT's −{_hstop:g} % stop: its exchange backstop "
+                            f"({order_backstop_pct(th, FRENZY_WILLY_HT, leverage=_hlev):g} %, capped by liquidation) must sit ≥ {MANUAL_BACKSTOP_MIN_GAP_PCT:g} % beyond it")
+        except Exception:
+            errs.append("frenzy_willy_ht_lev_mult: the backstop distance could not be checked")
     tp_ = _fin(getattr(th, 'frenzy_willy_ht_tp_pct', 0.0) or 0.0)   # 🎯 (537 review) 0 = off, else above WILLY's TP and ≤ 50
     if tp_ is None or tp_ < 0 or tp_ > 50 or (0 < tp_ <= frenzy_willy_levels(th)[0]):
         errs.append(f"frenzy_willy_ht_tp_pct must be 0 (HT follows WILLY's TP) or above WILLY's take profit (+{frenzy_willy_levels(th)[0]}) and ≤ 50")

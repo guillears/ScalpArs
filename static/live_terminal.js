@@ -468,16 +468,21 @@
       let r = rows.find(x => x.pair === e.pair);
       if (!r) { r = { pair: e.pair, spike_ms: null, run_pct: null, off_peak_pct: null, chips: [] }; rows.push(r); }
       r.chips.push({ sleeve: 'ENCORE' + (e.level != null ? ' ≥ ' + Number(e.level).toPrecision(5) : ''), state: 'armed', until_ms: e.until_ms, text: e.text });
+      r.folded = false;                                   // (709) an armed ENCORE always gets a full row
     }
-    rows.sort((a, b) => ((a.chips || []).some(c => c.state === 'armed') ? 0 : (a.chips || []).length ? 1 : 2)
-                      - ((b.chips || []).some(c => c.state === 'armed') ? 0 : (b.chips || []).length ? 1 : 2));
+    const _rk = r => ((r.chips || []).some(c => c.state === 'armed') ? 0 : r.folded ? 2 : (r.chips || []).length ? 1 : 3);
+    rows.sort((a, b) => _rk(a) - _rk(b));                // stable: the server's armed · hot · confirm order holds inside each group
     const sig = JSON.stringify(rows) + '|' + Math.floor(Date.now() / 30000);     // repaint on new data, and every 30 s for the clocks
     if (sig === _watchSig) return;
     _watchSig = sig;
-    const tracked = rows.filter(r => r.chips && r.chips.length), flagged = rows.filter(r => !r.chips || !r.chips.length);
+    // (709) full rows = coins that can act soon (armed · hot RSI · confirm · Flatbase); passive EXH / DIST windows fold onto one line
+    const tracked = rows.filter(r => r.chips && r.chips.length && !r.folded), folded = rows.filter(r => r.chips && r.chips.length && r.folded),
+          flagged = rows.filter(r => !r.chips || !r.chips.length);
     const nArmed = tracked.filter(r => r.chips.some(c => c.state === 'armed')).length;
-    if (head) head.title = "ENCORE shows only when it can buy (HT's +6 proven, waiting for a 5m close at its level); read every 30 s";
-    if (head) head.textContent = `${tracked.length} tracked${nArmed ? ' · ' + nArmed + ' armed' : ''}${flagged.length ? ' · ' + flagged.length + ' more flagged' : ''}`;
+    const nHot = tracked.filter(r => r.chips.some(c => c.state === 'hot')).length;
+    if (head) head.title = "full rows = coins that can act soon (armed · EXH RSI above 70 · Flatbase); ENCORE shows only when it can buy (read every 30 s)";
+    if (head) head.textContent = `${tracked.length} close to acting${nArmed ? ' · ' + nArmed + ' armed' : ''}${nHot ? ' · ' + nHot + ' hot' : ''}`
+      + `${folded.length ? ' · ' + folded.length + ' in a short window' : ''}${flagged.length ? ' · ' + flagged.length + ' flagged only' : ''}`;
     if (!rows.length) { body.innerHTML = '<div class="lt-w-empty">nothing tracked — no FRENZY coin and no open sleeve window right now</div>'; return; }
     const fmtP = v => (v == null ? '' : (v >= 0 ? '+' : '') + Number(v).toFixed(1) + ' %');
     const line = r => {
@@ -490,7 +495,12 @@
       }).join('');
       return `<div class="lt-w-row"><span class="wp">${coin}</span><span class="wm">${escapeText(meta)}</span><span class="wc">${chips}</span></div>`;
     };
-    body.innerHTML = tracked.map(line).join('')
+    const foldTxt = folded.map(r => {
+      const c = r.chips[0] || {};
+      return `<span title="${escapeText(c.text || '')}">${escapeText(String(r.pair).replace(/USDT$/, ''))}${c.rsi_unread ? '?' : ''}${c.until_ms ? ' ' + escapeText(_left(c.until_ms)) : ''}</span>`;
+    }).join(' · ');
+    body.innerHTML = (tracked.length ? tracked.map(line).join('') : '<div class="lt-w-empty">no coin close to acting right now</div>')
+      + (folded.length ? `<div class="lt-w-more lt-w-fold" title="? = 15m RSI not read yet (after a restart or a new episode): it could still fire on the next 15m close">EXH / DIST short window open, waiting for the signal (${folded.length}): ${foldTxt}</div>` : '')
       + (flagged.length ? `<div class="lt-w-more" title="FRENZY-flagged coins no sleeve is tracking yet">also flagged: ${flagged.map(r => escapeText(String(r.pair).replace(/USDT$/, ''))).join(' · ')}</div>` : '');
   }
 

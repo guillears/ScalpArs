@@ -8,8 +8,8 @@ sleeve's OWN configured length (exhaustion / distribution / flatbase params max_
 only while exhaustion_wide_enabled. ENCORE_LONG armed setups (database only) come from encore_armed() via /api/terminal/encore (DL 708).
 watching() is pure (in-memory reads); encore_armed() reads the database; neither ever raises.
 
-Row = {pair, spike_ms, run_pct, off_peak_pct, vs_vwap_pct, chips: [{sleeve, state, until_ms, text}]}, sorted: an armed entry first,
-then the newest spike. ≤ MAX_ROWS rows."""
+Row = {pair, spike_ms, run_pct, off_peak_pct, vs_vwap_pct, folded, chips: [{sleeve, state, until_ms, text[, rsi]}]}, sorted armed · hot ·
+confirm · other chips · folded passive EXH / DIST windows · flagged-only (newest spike first inside each group). ≤ 2 × MAX_ROWS rows."""
 from __future__ import annotations
 
 import calendar
@@ -28,7 +28,11 @@ def _f(v) -> Optional[float]:
 
 
 def watching(th: Any, flags: Optional[dict], willy_pending: Optional[dict], exh_eps: Optional[dict], fbs_eps: Optional[dict],
-             now_ms: int) -> List[Dict]:
+             now_ms: int, exh_rsi: Optional[dict] = None) -> List[Dict]:
+    """exh_rsi = the engine's _exh_rsi_last {pair: (15m close ms, RSI)} — the last 15m RSI EXHAUSTION read per tracked coin (memory only).
+    (DL 709) ONE EXH / DIST chip per coin (its episodes merged, the latest deadline, "n episodes"); a coin whose last 15m RSI is ABOVE the
+    level (read ≤ 20 min ago — the close right before the next one) is HOT — a close back below it fires EXH; a row whose only chips are passive EXH / DIST windows is marked
+    folded=True (the browser lists those on one line)."""
     try:
         on = lambda name: getattr(th, name, False) is True
         rows: Dict[str, Dict] = {}
@@ -68,6 +72,8 @@ def watching(th: Any, flags: Optional[dict], willy_pending: Optional[dict], exh_
             from services.exhaustion import exhaustion_params
             from services.distribution import distribution_params
             exh_h, dist_h = float(exhaustion_params(th)["max_h"]), float(distribution_params(th)["max_h"])
+            rsi_lvl = float(exhaustion_params(th).get("rsi_level", 70.0))
+            per: Dict[str, Dict] = {}                              # pair → merged EXH / DIST legs over all its live episodes
             for key, rec in list((exh_eps or {}).items()):
                 if not isinstance(rec, dict) or rec.get("status") != "TRACKING" or not isinstance(key, tuple) or len(key) < 2:
                     continue
@@ -75,18 +81,36 @@ def watching(th: Any, flags: Optional[dict], willy_pending: Optional[dict], exh_
                 univ = str(rec.get("universe") or "FRENZY").upper()
                 if univ != "FRENZY" and not wide_on:
                     continue                                       # the engine does not read WIDE episodes while WIDE is off
-                legs = []                                          # DIST follows FRENZY-universe episodes only
+                m = per.setdefault(pair, {"spike": 0, "n": 0, "exh": None, "dist": None, "wide": False})   # spikes from LIVE episodes only
+                live = False
                 if exh_on and spike + exh_h * H_MS >= now_ms:
-                    legs.append(("EXH", spike + exh_h * H_MS, "15m RSI cross below 70"))
-                if dist_on and univ == "FRENZY" and spike + dist_h * H_MS >= now_ms:
-                    legs.append(("DIST", spike + dist_h * H_MS, "red 15m candle on ≥ 5× volume"))
-                if not legs:
+                    m["exh"] = max(m["exh"] or 0, int(spike + exh_h * H_MS)); live = True
+                if dist_on and univ == "FRENZY" and spike + dist_h * H_MS >= now_ms:     # DIST follows FRENZY-universe episodes only
+                    m["dist"] = max(m["dist"] or 0, int(spike + dist_h * H_MS)); live = True
+                if live:
+                    m["n"] += 1
+                    m["spike"] = max(m["spike"], spike)
+                    m["wide"] = m["wide"] or univ != "FRENZY"
+            for pair, m in per.items():
+                if not m["n"]:
                     continue
-                r = row(pair, spike)
-                end = int(max(e for _, e, _ in legs))
-                r["chips"].append({"sleeve": " + ".join(n for n, _, _ in legs), "state": "window", "until_ms": end,
-                                   "text": "short window open — " + " · ".join(f"{n}: {t}" for n, _, t in legs)
-                                           + ("" if univ == "FRENZY" else f" ({univ})")})
+                legs = [n for n, k in (("EXH", "exh"), ("DIST", "dist")) if m[k]]
+                end = max(m[k] for k in ("exh", "dist") if m[k])
+                rr = (exh_rsi or {}).get(pair)
+                rsi = None
+                if isinstance(rr, (tuple, list)) and len(rr) >= 2 and now_ms - int(rr[0]) <= 20 * 60_000:
+                    rsi = _f(rr[1])
+                hot = bool(m["exh"]) and rsi is not None and rsi > rsi_lvl
+                txt = ("short window open" + (f" ({m['n']} episodes)" if m["n"] > 1 else "") + " — "
+                       + " · ".join(t for t in (("EXH: a 15m close with RSI back below " + f"{rsi_lvl:g}") if m["exh"] else None,
+                                                "DIST: a red 15m candle on ≥ 5× volume" if m["dist"] else None) if t)
+                       + (f" · last 15m RSI {rsi:.1f}" if rsi is not None
+                          else (" · 15m RSI not read yet (after a restart / a new episode) — it could still fire on the next close"
+                                if m["exh"] else "")) + (" (WIDE)" if m["wide"] else ""))
+                r = row(pair, m["spike"])
+                r["chips"].append({"sleeve": " + ".join(legs) + (f" ×{m['n']}" if m["n"] > 1 else ""),
+                                   "state": "hot" if hot else "window", "until_ms": int(end), "text": txt,
+                                   **({"rsi": round(rsi, 1)} if rsi is not None else ({"rsi_unread": True} if m["exh"] else {}))})
 
         # 🩳 Flatbase: FLAT base waiting for the S4 4-hour close (or its FB_CONFIRM wait)
         if on("flatbase_short_enabled"):
@@ -110,9 +134,12 @@ def watching(th: Any, flags: Optional[dict], willy_pending: Optional[dict], exh_
                                        "text": rng + "waiting for a 4 h close below the spike VWAP"})
 
         out = list(rows.values())
-        out.sort(key=lambda r: (0 if any(c["state"] == "armed" for c in r["chips"]) else 1 if r["chips"] else 2,
-                                -(r["spike_ms"] or 0)))
-        return out[:MAX_ROWS]
+        for r in out:   # (709) only passive EXH / DIST windows → folded onto one line by the browser
+            r["folded"] = bool(r["chips"]) and all(c["state"] == "window" for c in r["chips"])
+        rank = {"armed": 0, "hot": 1, "confirm": 2}
+        out.sort(key=lambda r: ((min(rank.get(c["state"], 3) for c in r["chips"]) if not r["folded"] else 4) if r["chips"] else 5,
+                                -(r["spike_ms"] or 0)))   # a cut drops flagged-only coins before open windows
+        return out[:MAX_ROWS * 2]
     except Exception:
         return []
 

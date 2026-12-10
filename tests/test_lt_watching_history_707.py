@@ -129,3 +129,30 @@ def test_wiring_endpoint_heartbeat_and_panel():
     assert "return t < cut && !(t > cut - 180 && heldSyms.has(e.symbol));" in js            # no decision shown twice (3-min margin)
     assert "if (ctl) setTimeout(() => ctl.abort(), 5000);" in js                              # the pre-fill can never arrive after the hold
     assert html.count('id="lt-watch-body"') == 1 and html.count('id="lt-watch-head"') == 1
+
+
+def test_709_one_chip_per_coin_hot_rsi_and_passive_windows_folded():
+    flags, willy, exh, fbs = _state()
+    exh[("NMRUSDT", NOW - 30 * H)] = dict(status="TRACKING")                      # a second live episode on NMR
+    exh[("HOTUSDT", NOW - 2 * H)] = dict(status="TRACKING")
+    rsi = {"HOTUSDT": (NOW - 10 * 60_000, 74.2), "NMRUSDT": (NOW - 10 * 60_000, 55.0),
+           "SKYAIUSDT": (NOW - 50 * 60_000, 80.0)}                                   # SKYAI's read is > 30 min old → not hot
+    rows = watching(_th(), flags, willy, exh, fbs, NOW, exh_rsi=rsi)
+    by = {r["pair"]: r for r in rows}
+    nmr = by["NMRUSDT"]["chips"]
+    assert len(nmr) == 1 and nmr[0]["sleeve"] == "EXH + DIST ×2" and nmr[0]["until_ms"] == NOW - 30 * H + 72 * H   # latest deadline
+    assert "(2 episodes)" in nmr[0]["text"] and by["NMRUSDT"]["folded"] is True and nmr[0]["rsi"] == 55.0
+    sky = by["SKYAIUSDT"]["chips"][1]
+    assert sky.get("rsi_unread") is True and "not read yet" in sky["text"]          # its read is 50 min old → unread, never "not hot"
+    hot = by["HOTUSDT"]["chips"][0]
+    assert hot["state"] == "hot" and "last 15m RSI 74.2" in hot["text"] and by["HOTUSDT"]["folded"] is False
+    assert by["SKYAIUSDT"]["folded"] is False                                       # armed → a full row
+    assert [c["state"] for c in by["SKYAIUSDT"]["chips"]] == ["armed", "window"]
+    assert by["API3USDT"]["folded"] is False and by["BANUSDT"]["folded"] is False   # Flatbase / flagged-only rows are not folded
+    order = [r["pair"] for r in rows]
+    assert order.index("SKYAIUSDT") < order.index("HOTUSDT") < order.index("UMAUSDT") < order.index("NMRUSDT") < order.index("BANUSDT")
+    # armed · hot · confirm · … · folded windows · flagged-only last
+    js = open(os.path.join(ROOT, "static", "live_terminal.js")).read()
+    assert "rows.filter(r => r.chips && r.chips.length && r.folded)" in js and "EXH / DIST short window open, waiting for the signal" in js
+    stream = open(os.path.join(ROOT, "live_terminal", "stream.py")).read()
+    assert 'exh_rsi=getattr(_eng, "_exh_rsi_last", None)' in stream

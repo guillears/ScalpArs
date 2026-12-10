@@ -1039,3 +1039,8 @@ body.lt-mode header.glass + .glass * {
 #live-terminal-view .lt-chip.c-blocked { border-color: #475569; color: #64748b; text-decoration: line-through; }
 #live-terminal-view .lt-w-more { color: #64748b; padding-top: 4px; font-size: 11px; }
 #live-terminal-view .lt-w-empty { color: #64748b; padding: 6px 0; }
+
+/* 🔥 (DECISION_LOG 709) an EXH coin whose last 15m RSI is above 70 — a close back below fires EXH */
+#live-terminal-view .lt-chip.c-hot { border-color: #f97316; color: #fb923c; font-weight: 600; }
+#live-terminal-view .lt-w-fold { color: #7c8a99; line-height: 17px; }
+#live-terminal-view .lt-w-fold span { white-space: nowrap; }

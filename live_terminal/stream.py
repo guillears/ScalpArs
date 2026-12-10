@@ -131,7 +131,8 @@ def _gather_bot_state() -> dict:
         _eng = getattr(_te3, "trading_engine", None)
         state["watching"] = _watching(_cfg3.trading_config.thresholds, getattr(_te3, "_frenzy_flags", None),
                                       getattr(_eng, "_fz_willy_pending", None), getattr(_eng, "_exh_eps", None),
-                                      getattr(_eng, "_fbs_eps", None), int(time.time() * 1000))
+                                      getattr(_eng, "_fbs_eps", None), int(time.time() * 1000),
+                                      exh_rsi=getattr(_eng, "_exh_rsi_last", None))   # (709) the last 15m RSI EXH read per coin
     except Exception as exc:
         logger.debug(f"[HEARTBEAT_STATE] watching failed (non-fatal): {exc}")
         state["watching"] = []

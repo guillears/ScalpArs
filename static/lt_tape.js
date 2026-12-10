@@ -23,6 +23,18 @@
   // "— skipped" = every WILLY / HT / ENCORE gate refusal (MARKET_CRASH, armed filters, day cap, pair held …) and every sleeve
   // execution refusal (slots full, depth, late order) — (705 deep review: they were missed)
   const BLOCK_RE = /\b(blocked|refused|rejected|declined|BLOCKED|REFUSED|SKIPPED|MISSED|UNREADABLE|re-blocked|NOT_FLAT|NEAR_BASE|no entry A)\b|— skipped\b/;
+  // (711 deep review) guards EVERY sleeve passes through log under generic tags — never treated as momentum-only
+  const ANY_SLEEVE_GUARD_RE = /^(MANUAL_BLOCK|UNTRACKED_POSITION_BLOCK|PAIR_NO_TRADE|FUNDING_GUARD|DEPTH_GUARD_SKIP|BLOCKED_SIGNAL)$/;
+  const NAMES_SLEEVE_RE = /\b(FRENZY|EXHAUSTION|DISTRIBUTION|FLATBASE|ENCORE|SURGE|BULLRUN|BEARRUN|SPIKE|FLIP|BULL_LONG|BOUNCE|MOMENTUM)(?![A-Z0-9]*USDT)[A-Z_:]*/;
+  const _body = m => String(m || '').replace(/^\s*(?:·\s*)?\[[A-Z0-9_\-]+\]\s*/, '');   // the message without its own [TAG]
+  // a refusal line that can only be momentum's: not sleeve-tagged, not a shared guard, names no sleeve, not CRITICAL; a pre-fill row
+  // only when its recorded sleeve is momentum itself (blocked_signals rows of fades / flips / bull longs keep their own tag)
+  function _isMomentumOnly(evt, tag, msg) {
+    if (evt.level === 'CRITICAL' || evt.level === 'ERROR') return false;
+    if (evt.hist) return /^MOMENTUM(_LONG|_SHORT)?$/.test(tag);
+    const nm = _body(msg).match(NAMES_SLEEVE_RE);
+    return !SLEEVE_RE.test(tag) && !ANY_SLEEVE_GUARD_RE.test(tag) && !(nm && !/^MOMENTUM/.test(nm[0]));
+  }
   const QUIET_TAG_RE = /_PROBE$|^(PORTFOLIO_OPEN|TRADE|MAKER_ENTRY|MAKER_FILL|CELL_MULT|OPEN_POSITION|CLOSE_RACE_PREVENTED|EXIT_SLIPPAGE)$/;
   const WATCH_RE = /FLAT base .*waiting|\barmed\b|\bARMED\b/;
   const SLEEVE_NAME = [
@@ -169,10 +181,14 @@
 
     function sleeveDecision(evt, ts) {
       const sym = evt.symbol, tag = evt.tag || '';
-      const who0 = SLEEVE_RE.test(tag) ? sleeveName(tag) : 'momentum';
-      const r0 = reasonOf(evt);
+      // a guard every sleeve passes through (funding / depth / manual block …): the guard is the reason, the sleeve named in the line is who
+      const shared = ANY_SLEEVE_GUARD_RE.test(tag);
+      const named = _body(evt.msg).match(NAMES_SLEEVE_RE);
+      const who0 = SLEEVE_RE.test(tag) ? sleeveName(tag)
+        : (named ? (/^MOMENTUM/.test(named[0]) ? 'momentum' : sleeveName(named[0].replace(/:.*$/, ''))) : (shared ? 'bot' : 'momentum'));
+      const r0 = shared ? tag : reasonOf(evt);
       const reason = (r0 === 'refused' || r0 === 'skipped') ? who0 + ' ' + r0 : r0;   // a bare "refused" / "skipped" names its sleeve
-      const key = tag + '|' + sym + '|' + reason;
+      const key = tag + '|' + sym + '|' + reason + '|' + who0;   // a WILLY and an HT refusal on one coin stay two rows
       const prev = recent.get(key);
       noteRefusal(ts, reason);
       if (prev && ts - prev.ts < REPEAT_MS) {
@@ -277,6 +293,9 @@
           if (!prev || /last block:/.test(msg)) cycle.blocks.set(key, { reason, detail: /last block:/.test(msg) && prev ? prev.detail : detailOf(evt) });
           return out;
         }
+        // (DL 711) a momentum refusal OUTSIDE a scan = the middle of a scan the page joined late (restart / reconnect): while that
+        // momentum side is switched off it can never trade → not a row, not a refusal count (inside a scan it folds as usual)
+        if (_isMomentumOnly(evt, tag, msg) && evt.side && momentumOff(evt.side === 'SHORT' ? 'SHORT' : 'LONG')) return out;
         return sleeveDecision(evt, ts);   // outside a scan (or a sleeve's own verdict): one row per decision
       }
 

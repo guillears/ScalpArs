@@ -221,7 +221,7 @@ def test_symbol_parser_reads_digits_inside_a_coin():
 
 
 def test_terminal_wiring_tape_gate_wall_and_no_brain_loop():
-    assert '<script src="/static/lt_tape.js?v=17"></script>\n    <script src="/static/live_terminal.js?v=20"></script>' in HTML
+    assert '<script src="/static/lt_tape.js?v=19"></script>\n    <script src="/static/live_terminal.js?v=20"></script>' in HTML
     for el in ('id="lt-tape"', 'id="lt-view-tape"', 'id="lt-view-raw"', 'id="lt-gate-body"', 'id="lt-refusal-body"'):
         assert HTML.count(el) == 1, el
     assert "lt-brain" not in HTML and "fireBrain" not in JS and "_ltBrainTick" not in JS     # the 700 ms reflow loop is gone
@@ -240,3 +240,34 @@ def test_decorative_timers_only_run_while_the_terminal_is_on_screen():
     assert "if (!elFooterStats || !state.inTerminal) return;" in JS2
     sync = JS2[JS2.index("async function syncRealPositions() {"):][:80]
     assert "if (!state.inTerminal) return;" in sync          # the 3 s bot-API poll never runs behind the dashboard
+
+
+@node
+def test_711_momentum_refusals_outside_a_scan_are_dropped_while_momentum_is_off():
+    """a page that joins mid-scan (restart / reconnect) sees momentum block lines before any "[SCAN] Starting": with momentum off they
+    are neither rows nor refusal counts; a sleeve refusal in the same spot still is; with momentum ON they still show."""
+    ev = [_ev(0, "PAIR_ADX_DIR", "[PAIR_ADX_DIR] CKBUSDT: LONG blocked — ADX falling", category="REJECT", symbol="CKBUSDT", side="LONG"),
+          _ev(1, "FAN_RATIO_GATE", "[FAN_RATIO_GATE] ENAUSDT: LONG blocked — fan_ratio 1.64 in [0.85-99.0)", category="REJECT",
+              symbol="ENAUSDT", side="LONG"),
+          _ev(2, "EXHAUSTION_SHORT", "[EXHAUSTION_SHORT] UMAUSDT signal 12-10 12:15 UTC: BLOCKED (EXH_VOL_DECAY) — vol_decay 0.499 < 0.6366",
+              symbol="UMAUSDT")]
+    off = _run(ev, off=True)
+    assert [x["title"] for x in off["rows"]] == ["UMA · EXH · EXH_VOL_DECAY"] and off["refusals"] == [{"reason": "EXH_VOL_DECAY", "n": 1}]
+    on = _run(ev, off=False)
+    assert len(on["rows"]) == 3 and {r["reason"] for r in on["refusals"]} == {"PAIR_ADX_DIR", "FAN_RATIO_GATE", "EXH_VOL_DECAY"}
+    # (711 deep review) guards every sleeve passes through, a line naming a sleeve, a CRITICAL line and a non-momentum pre-fill row are
+    # never dropped — even with momentum off and outside a scan
+    keep = [_ev(10, "FUNDING_GUARD", "[FUNDING_GUARD] SKYAIUSDT LONG FRENZY_WILLY_HT: funding −0.9 % against the long — skipped",
+                symbol="SKYAIUSDT", side="LONG"),
+            _ev(11, "DEPTH_GUARD_SKIP", "[DEPTH_GUARD_SKIP] IOTXUSDT LONG FRENZY_WILLY: book too thin — skipped", symbol="IOTXUSDT", side="LONG"),
+            _ev(12, "MANUAL_BLOCK", "[MANUAL_BLOCK] UMAUSDT SHORT: bot entry refused — ⛔ bot trades blocked by the manual UMAUSDT",
+                symbol="UMAUSDT", side="SHORT"),
+            _ev(13, "UNTRACKED_POSITION_BLOCK", "[UNTRACKED_POSITION_BLOCK] NMRUSDT LONG: entry refused — untracked position on Binance",
+                level="CRITICAL", category="WARN", symbol="NMRUSDT", side="LONG"),
+            dict(_ev(14, "SPIKE_FADE", "[SPIKE_FADE] BSBUSDT signal: BLOCKED (WATCH_FILTER) — refused by WATCH_FILTER", symbol="BSBUSDT",
+                     side="SHORT"), hist=True),
+            dict(_ev(15, "MOMENTUM_LONG", "[MOMENTUM_LONG] SUIUSDT signal: BLOCKED (ML_MKT_HOT) — refused by ML_MKT_HOT", symbol="SUIUSDT",
+                     side="LONG"), hist=True)]                                    # a momentum pre-fill row → dropped while momentum is off
+    kept = _run(keep, off=True)
+    assert [x["title"].split(" · ")[0] for x in kept["rows"]] == ["SKYAI", "IOTX", "UMA", "NMR", "BSB"]
+    assert {r["reason"] for r in kept["refusals"]} >= {"FUNDING_GUARD", "DEPTH_GUARD_SKIP", "MANUAL_BLOCK", "WATCH_FILTER"}

@@ -4,7 +4,7 @@
  *   {op:'add', row}                         a new tape row
  *   {op:'repeat', id, n, ts}                bump the repeat counter on an earlier row (same decision again)
  *   {op:'replace', id, row}                 drop row `id` and append `row` at the bottom (the rolling "momentum off" scan line)
- * Row = {id, ts, kind, icon, title, detail, dim}
+ * Row = {id, ts, kind, icon, title, detail, dim[, sound]}  sound (714): 'long' | 'short' on an entry, 'win' | 'loss' on a close
  *   kind: scan · group (momentum blocks of one scan, grouped by side + reason) · decision (a sleeve verdict) ·
  *         entry · exit · warn · gate (MARKET_CRASH on / off)
  *
@@ -241,13 +241,18 @@
       if (QUIET_TAG_RE.test(tag)) return out;
       let mm;
       if (tag === 'ENTRY_EXEC' && evt.symbol && (mm = /USDT (LONG|SHORT) \(([A-Z_]+)\):\s*(.*)$/.exec(msg))) {
-        out.push({ op: 'add', row: newRow(ts, 'entry', '✓', `${short(evt.symbol)} · ${sleeveName(mm[2])} ${mm[1].toLowerCase()} · OPENED`,
-                                          mm[3].length > 120 ? mm[3].slice(0, 117) + '…' : mm[3]) });
+        const r = newRow(ts, 'entry', '✓', `${short(evt.symbol)} · ${sleeveName(mm[2])} ${mm[1].toLowerCase()} · OPENED`,
+                         mm[3].length > 120 ? mm[3].slice(0, 117) + '…' : mm[3]);
+        r.sound = mm[1] === 'SHORT' ? 'short' : 'long';
+        out.push({ op: 'add', row: r });
         return out;
       }
       if (tag === 'DEBUG_OPENED' && evt.symbol && (mm = /USDT (\w+) (\w+): open_position returned order id=(\d+)/.exec(msg))) {
-        out.push({ op: 'add', row: newRow(ts, 'entry', '✓', `${short(evt.symbol)} · momentum ${/SELL|SHORT/.test(mm[1]) ? 'short' : 'long'} · OPENED`,
-                                          `${mm[1]} ${mm[2]} · order #${mm[3]}`) });
+        const isShort = /SELL|SHORT/.test(mm[1]);
+        const r = newRow(ts, 'entry', '✓', `${short(evt.symbol)} · momentum ${isShort ? 'short' : 'long'} · OPENED`,
+                         `${mm[1]} ${mm[2]} · order #${mm[3]}`);
+        r.sound = isShort ? 'short' : 'long';
+        out.push({ op: 'add', row: r });
         return out;
       }
       // one row per close: [PORTFOLIO_CLOSE] (paper + live) or [CLOSE_COMMITTED] (live), whichever comes first; $ net P&L
@@ -262,8 +267,9 @@
         const p = pm ? parseFloat(pm[1]) : NaN;
         const usd = isFinite(p) ? ` · ${p >= 0 ? '+' : '−'}$${Math.abs(p).toFixed(2)}` : '';
         const side = evt.side ? ' ' + evt.side.toLowerCase() : '';
-        out.push({ op: 'add', row: newRow(ts, isFinite(p) && p < 0 ? 'exit loss' : 'exit', '■',
-                                          `${short(evt.symbol)}${side} · CLOSED${usd}`, rm ? rm[1] : '') });
+        const r = newRow(ts, isFinite(p) && p < 0 ? 'exit loss' : 'exit', '■', `${short(evt.symbol)}${side} · CLOSED${usd}`, rm ? rm[1] : '');
+        if (isFinite(p)) r.sound = p < 0 ? 'loss' : 'win';     // 🔔 (714) unknown P&L = no close sound
+        out.push({ op: 'add', row: r });
         return out;
       }
       if (evt.category === 'ENTRY' || evt.category === 'EXIT') return out;   // the other fill / close steps are progress (raw log)

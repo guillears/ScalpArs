@@ -111,6 +111,7 @@
       playBoot();
       state.bootShown = true;
     }
+    ltSound.wake();       // 🔔 (714) the nav click is a gesture: resume an already-unlocked context
     _loadHistory();       // 🧾 (707) once per page: the last 24 h of decisions for the tape
     _loadEncore();        // 🔁💰 (708) ENCORE armed setups now (then every 30 s while on screen)
     connect();
@@ -126,6 +127,7 @@
     document.getElementById('dashboard-view').style.display = '';
     setNavActive('dashboard');
     disconnect();
+    ltSound.sleep();      // 🔔 (714) no audio thread while the terminal is closed
   }
 
   function toggle() { state.inTerminal ? hide() : show(); }
@@ -204,6 +206,7 @@
         if (evt.hb.state) renderGateWall(evt.hb.state.gates);
         if (evt.hb.state) { real.sys = evt.hb.state.sys || {}; updateRealStats(); }
         if (evt.hb.state) renderWatching(evt.hb.state.watching);
+        if (!isReplay) ltSound.clock(evt.ts);           // 🔔 (714) sound age on the server clock
         if (!isReplay) _latSample(evt);                 // (706 review) a steady LAT sample every 3 s, also when the log is quiet
         state.health.log = true;
         updateConstellation();
@@ -295,7 +298,7 @@
 
     // Render: the decision tape always; the raw log keeps a 200-event buffer and only builds DOM while it is on screen
     if (evt.tag !== 'HEARTBEAT') {
-      tapeIngest(evt);
+      tapeIngest(evt, isReplay);
       rawBuf.push(evt);
       if (rawBuf.length > MAX_FEED_ROWS) rawBuf.shift();
       if (feedView === 'raw') appendFeedRow(evt, isReplay);
@@ -341,6 +344,12 @@
     const bT = document.getElementById('lt-view-tape'), bR = document.getElementById('lt-view-raw');
     if (bT) bT.addEventListener('click', () => setFeedView('tape'));
     if (bR) bR.addEventListener('click', () => setFeedView('raw'));
+    // 🔔 (714) trade sounds: the toggle + the first click anywhere in the terminal unlocks audio (browser rule)
+    const bS = document.getElementById('lt-sound');
+    if (bS) bS.addEventListener('click', () => ltSound.toggle());
+    ltSound.paint();
+    const view = document.getElementById('live-terminal-view');
+    if (view) { view.addEventListener('pointerdown', () => ltSound.unlock()); view.addEventListener('click', () => ltSound.unlock()); }   // click: iOS taps
     let v = 'tape';
     try { v = localStorage.getItem('ltFeedView') === 'raw' ? 'raw' : 'tape'; } catch (e) { /* private mode */ }
     setFeedView(v);
@@ -379,14 +388,14 @@
     return el;
   }
 
-  function tapeIngest(evt) {
+  function tapeIngest(evt, isReplay) {
     if (!tape || !elTape) return;
     if (!_gatesKnown) {
       _tapeHold.push(evt);
       if (!_tapeHoldTimer) _tapeHoldTimer = setTimeout(_releaseTape, 6000);
       return;
     }
-    _tapeApply(evt);
+    _tapeApply(evt, false, !isReplay);
   }
 
   function _releaseTape() {
@@ -405,13 +414,14 @@
     if (elTape) elTape.scrollTop = elTape.scrollHeight;    // one layout for the whole fold
   }
 
-  function _tapeApply(evt, bulk) {
+  function _tapeApply(evt, bulk, live) {
     let ops;
     try { ops = tape.ingest(evt); } catch (e) { return; }   // a tape bug never breaks the terminal
     if (!ops || !ops.length) return;
     const nearBottom = bulk ? false : elTape.scrollHeight - elTape.scrollTop - elTape.clientHeight < 60;
     const frag = document.createDocumentFragment();
     for (const o of ops) {
+      if (o.op === 'add' && o.row.sound && live && !bulk) ltSound.play(o.row.sound, evt.ts);
       if (o.op === 'add') frag.appendChild(_tapeRowEl(o.row));
       else if (o.op === 'replace') {
         const old = tapeRowEls.get(o.id);
@@ -435,6 +445,80 @@
     }
     if (nearBottom) elTape.scrollTop = elTape.scrollHeight;
   }
+
+  // ─── 🔔 Trade sounds (DECISION_LOG 714) ── a new order: two notes, rising = long, falling = short (option 5); a close: one coin = win,
+  // one low knock = loss (B1). Only LIVE tape rows while the terminal is on screen (never the 24 h pre-fill, a reconnect replay or a
+  // hidden tab), only events < 60 s old, one sound per kind per 2 s (a burst of fills / closes = one sound). Web Audio oscillators: no
+  // files, no timers; the AudioContext is created on the first click in the terminal (browsers allow sound only after a gesture) and
+  // suspended while the terminal is hidden and 3 s after the last sound. 🔔 / 🔕 in the tape toolbar, remembered per browser.
+  const ltSound = (function () {
+    const BURST_MS = 2000, MAX_AGE_S = 60;
+    const IDLE_MS = 3000;                      // the audio thread sleeps 3 s after the last sound (nothing runs idle, DL 705)
+    let ctx = null, on = true, last = { open: 0, close: 0 }, skew = 0, idleT = null;
+    try { on = localStorage.getItem('ltSound') !== 'off'; } catch (e) { /* private mode */ }
+    function _ctx(create) {
+      if (!ctx && create) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) { try { ctx = new AC(); } catch (e) { ctx = null; } }
+      }
+      return ctx;
+    }
+    function _tone(c, freq, start, dur, type, peak, endFreq) {
+      const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + start;
+      o.type = type; o.frequency.setValueAtTime(freq, t);
+      if (endFreq) o.frequency.exponentialRampToValueAtTime(endFreq, t + dur);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak * 0.7, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur + 0.05);   // two calls: old WebKit connect() returns nothing
+    }
+    function _quiet(p) { if (p && p.catch) p.catch(() => {}); }   // old WebKit resume() / suspend() return no promise
+    const SOUNDS = {
+      long:  c => { _tone(c, 659.3, 0, 0.25, 'triangle', 0.5); _tone(c, 987.8, 0.13, 0.45, 'triangle', 0.5); },
+      short: c => { _tone(c, 987.8, 0, 0.25, 'triangle', 0.5); _tone(c, 659.3, 0.13, 0.45, 'triangle', 0.5); },
+      win:   c => { _tone(c, 1567.98, 0, 0.18, 'square', 0.16); _tone(c, 2093, 0.16, 1.4, 'sine', 0.75); _tone(c, 4186, 0.16, 0.6, 'sine', 0.14); },
+      loss:  c => { _tone(c, 330, 0, 0.7, 'triangle', 0.8, 220); _tone(c, 165, 0, 0.7, 'sine', 0.6, 120); },
+    };
+    function play(kind, evtTs) {
+      if (!on || !SOUNDS[kind] || !_onScreen()) return;
+      const ts = Number(evtTs);
+      if (!isFinite(ts) || Date.now() / 1000 - skew - ts > MAX_AGE_S) return;   // age on the SERVER clock (heartbeat skew)
+      const group = (kind === 'long' || kind === 'short') ? 'open' : 'close', now = Date.now();
+      if (now - last[group] < BURST_MS) return;
+      const c = _ctx(false);
+      if (!c) return;                          // no click in the terminal yet → the browser would refuse; stay silent
+      last[group] = now;
+      const go = () => {
+        try { SOUNDS[kind](c); } catch (e) { /* a sound bug never breaks the terminal */ }
+        if (idleT) clearTimeout(idleT);
+        idleT = setTimeout(() => { idleT = null; sleep(); }, IDLE_MS);
+      };
+      if (c.state === 'running') { go(); return; }
+      // a suspended context: play only if it resumes within the burst window — never schedule notes on a frozen clock that would
+      // all sound later at the next click (Safari without a fresh gesture)
+      let p;
+      try { p = c.resume(); } catch (e) { return; }
+      if (p && p.then) _quiet(p.then(() => { if (c.state === 'running' && Date.now() - now < BURST_MS) go(); }));
+    }
+    function unlock() { if (!on) return; const c = _ctx(true); if (c && c.state === 'suspended') { try { _quiet(c.resume()); } catch (e) { /* */ } } }
+    function wake() { if (on && ctx && ctx.state === 'suspended') { try { _quiet(ctx.resume()); } catch (e) { /* */ } } }   // never creates one
+    function sleep() { if (ctx && ctx.state === 'running') { try { _quiet(ctx.suspend()); } catch (e) { /* */ } } }
+    function clock(serverTs) { const t = Number(serverTs); if (isFinite(t)) skew = Date.now() / 1000 - t; }
+    function paint() {
+      const b = document.getElementById('lt-sound');
+      if (!b) return;
+      b.textContent = on ? '🔔' : '🔕';
+      b.title = on ? 'Trade sounds ON: 2 notes up = long opened, down = short opened · coin = win closed, knock = loss closed (the browser needs one click in the terminal first). Click to mute.'
+                   : 'Trade sounds OFF. Click to turn on.';
+      b.classList.toggle('active', on);
+    }
+    function toggle() {
+      on = !on;
+      try { localStorage.setItem('ltSound', on ? 'on' : 'off'); } catch (e) { /* private mode */ }
+      paint();
+      if (on) unlock(); else sleep();
+    }
+    return { play, unlock, wake, sleep, paint, toggle, clock };
+  })();
 
   // ─── 👁 WATCHING NOW (DECISION_LOG 707) ── every coin a switched-on sleeve follows, what it waits for and until when (heartbeat data)
   let _watchSig = '', _watchRows = [], _encoreRows = [];

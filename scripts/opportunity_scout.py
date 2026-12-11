@@ -1767,6 +1767,22 @@ def run():
     except Exception as _dsq721_e:
         log(f"DL 721 DIST_QUICK_TP failed: {_dsq721_e}")
         _rg_sec += ["## ⚡👁 DL 721 DIST_QUICK_TP", "", f"Unavailable this run ({str(_dsq721_e)[:120]}).", ""]
+    try:   # 👁🌊 (DECISION_LOG 724) DIST_THIN_CRASH — DIST shorts on thin coins (24 h vol ≤ $48.5M) in the BTC bear crash — observe only
+        _sd = os.path.dirname(os.path.abspath(__file__))
+        _sd in sys.path or sys.path.insert(0, _sd)
+        import scout_dist_thin_crash_724 as _dtc724
+        _rg_sec += _dtc724.run(now_ms=now_ms)
+    except Exception as _dtc724_e:
+        log(f"DL 724 DIST_THIN_CRASH failed: {_dtc724_e}")
+        _rg_sec += ["## 👁🌊 DL 724 DIST_THIN_CRASH", "", f"Unavailable this run ({str(_dtc724_e)[:120]}).", ""]
+    try:   # 👁🌋 (DECISION_LOG 724) FB_BEAR_CRASH — Flatbase shorts entered in the BTC bear crash (tagged fills keep trading) — observe only
+        _sd = os.path.dirname(os.path.abspath(__file__))
+        _sd in sys.path or sys.path.insert(0, _sd)
+        import scout_fb_crash_724 as _fbc724
+        _rg_sec += _fbc724.run(now_ms=now_ms)
+    except Exception as _fbc724_e:
+        log(f"DL 724 FB_BEAR_CRASH failed: {_fbc724_e}")
+        _rg_sec += ["## 👁🌋 DL 724 FB_BEAR_CRASH", "", f"Unavailable this run ({str(_fbc724_e)[:120]}).", ""]
     try:                                               # 👁 Oct-30 FADE_NOSTRETCH — SPIKE_FADE with no overshoot to revert, frozen expectancy bar (DECISION_LOG 413; forward)
         if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

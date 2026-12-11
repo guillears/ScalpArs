@@ -143,6 +143,15 @@ EXIT["scout_fb_quick_tp_721.py"] = dict(dl="721", sleeves="FLATBASE_SHORT (+1.5 
     "flatbase_stop_counts_funding": False})
 EXIT["scout_dist_quick_tp_721.py"] = dict(dl="721", sleeves="DISTRIBUTION_SHORT (+4 % within 5 min)",
                                           walks=dict(EXIT["scout_dist_tp_shadow.py"]["walks"]))
+# 👁🌊 (724) DIST_THIN_CRASH reads BOOKED (re-priced) DIST fills on today's stack under Exit B, tagged thin coin ∧ BTC bear crash → pinned to
+# Exit B AND the filters that define its today's-stack cohort (RSI1h DL 586 · DIST_CRASH_FUNDING DL 651) — a change to either → ⚠ STALE
+EXIT["scout_dist_thin_crash_724.py"] = dict(dl="724", sleeves="DISTRIBUTION_SHORT (thin coin ∧ BTC bear crash)", walks={
+    **EXIT["scout_dist_tp_shadow.py"]["walks"], "distribution_rsi1h_min": 74.07, "distribution_crash_funding_block_enabled": True,
+    "distribution_crash_btc_dd_pct": -20.0, "distribution_crash_funding_min": 0.00005})
+# 👁🌋 (724) FB_BEAR_CRASH reads REAL Flatbase fills on today's stack (re-walked on today's exit / booked) tagged by the BTC bear-crash
+# state → pinned to today's Flatbase exit (net TP +5 / price stop +10 / 72 h) AND the today's-stack filters (_FB_STACK) → a change = ⚠ STALE
+EXIT["scout_fb_crash_724.py"] = dict(dl="724", sleeves="FLATBASE_SHORT (entered in the BTC bear crash)", walks={
+    **EXIT["scout_fb_net_tp_653.py"]["walks"], **_FB_STACK})
 EXIT["scout_ml_second_chance.py"] = dict(dl="532", sleeves="MOMENTUM LONG (ADX falling at entry)", walks={
     **EXIT["scout_ml_fixed_tp_watch.py"]["walks"]})
 # 🧱💲 (DECISION_LOG 529) the blocked-trade pricer reads every sleeve's exit from trading_config.json AT RUN TIME (never a pinned era) → no walks to

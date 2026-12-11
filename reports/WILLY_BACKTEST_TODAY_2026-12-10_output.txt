@@ -1,0 +1,73 @@
+# base: 545 FRENZY_WILLY fills 2025-01-13 00:20:00 → 2026-11-17 11:50:00 · R max 0.995 (< 1 = plain WILLY) · ADX max 55.0 (≤ 55) · gap813 min 0.906 (> 0.90) · vs_vwap min 0.006 (> 0) · runner rows 145 = g1h < 0 rows 145
+
+## Gate removals vs the 11-18 file (each gate alone on the 545 · and sequential)
+| gate | removes | WR of removed | avg % of removed | Σ % removed |
+|---|---|---|---|---|
+| ① MARKET_CRASH (DL 693) | 7 | 43% | -1.56 | -10.9 |
+| ② G1 read list STRICT (cold window) | 29 | 38% | -0.89 | -25.7 |
+| ② G1 read list CARRY (+ flag ≤ 96 h) | 24 | 25% | -1.29 | -30.9 |
+| ② G1 read list LENIENT (list any time 96 h before) | 18 | 17% | -1.81 | -32.6 |
+| ② G1 ONE list cap 50 (CARRY) | 18 | 11% | -1.98 | -35.7 |
+| ③ funding guard (≤ 15 min, ≥ +0.05 %) | 2 | 50% | -0.36 | -0.7 |
+| ④ dislocation 0.95–1.0 band | 0 | — | — | 0 |
+funding-guard read unavailable (no path) on 1 rows · coins not in the kline universe 0 · rows that pass move/volume/age/universe before the cap at the cold window 100%
+
+## Today's stack, sleeve alone, uncapped (DCR %/day at 0.75 × 0.24375 × 5 = notional 0.914 of the account; worst day = the worst UTC close-day; Kelly K = multiple of today's size)
+| set | N | WR | avg % | w/o best 3 | PF | DCR %/d | max DD | worst day | Kelly K | per half (N·avg) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 11-18 file (as the sizing study read it, before crash) | 545 | 60% | -0.08 | -0.24 | 0.94 | -0.129 | -85 % | -42.6 % | 0.00 | 2025-H1 92·-0.08 · 2025-H2 175·-0.69 · 2026-H1 159·-0.23 · 2026-H2 119·+1.02 |
+| + ① MARKET_CRASH (= the sizing study's 538) | 538 | 60% | -0.06 | -0.22 | 0.95 | -0.114 | -84 % | -42.6 % | 0.00 | 2025-H1 92·-0.08 · 2025-H2 174·-0.71 · 2026-H1 153·-0.16 · 2026-H2 119·+1.02 |
+| + ② G1 read list (CARRY — main) | 516 | 61% | -0.01 | -0.17 | 0.99 | -0.053 | -76 % | -11.2 % | 0.00 | 2025-H1 87·-0.19 · 2025-H2 157·-0.53 · 2026-H1 153·-0.16 · 2026-H2 119·+1.02 |
+| + ③ funding guard | 514 | 61% | -0.01 | -0.17 | 1.00 | -0.052 | -75 % | -11.2 % | 0.00 | 2025-H1 87·-0.19 · 2025-H2 157·-0.53 · 2026-H1 151·-0.16 · 2026-H2 119·+1.02 |
+| + ④ dislocation 0.95 = **TODAY'S STACK** | 514 | 61% | -0.01 | -0.17 | 1.00 | -0.052 | -75 % | -11.2 % | 0.00 | 2025-H1 87·-0.19 · 2025-H2 157·-0.53 · 2026-H1 151·-0.16 · 2026-H2 119·+1.02 |
+|   sens: G1 STRICT instead of CARRY | 510 | 61% | -0.01 | -0.18 | 0.99 | -0.057 | -76 % | -11.2 % | 0.00 | 2025-H1 87·-0.19 · 2025-H2 154·-0.56 · 2026-H1 151·-0.16 · 2026-H2 118·+1.01 |
+|   sens: G1 LENIENT instead of CARRY | 518 | 61% | -0.00 | -0.16 | 1.00 | -0.051 | -75 % | -12.7 % | 0.00 | 2025-H1 89·-0.07 · 2025-H2 159·-0.57 · 2026-H1 151·-0.16 · 2026-H2 119·+1.02 |
+|   sens: G1 ONE list cap 50 | 519 | 62% | +0.01 | -0.15 | 1.01 | -0.040 | -73 % | -11.2 % | 0.10 | 2025-H1 91·-0.10 · 2025-H2 158·-0.52 · 2026-H1 151·-0.16 · 2026-H2 119·+1.02 |
+|   today's stack before WILLY went live (≤ 10-07; days to 10-07) | 474 | 60% | -0.25 | -0.36 | 0.81 | -0.203 | -75 % | -11.2 % | 0.00 | 2025-H1 87·-0.19 · 2025-H2 157·-0.53 · 2026-H1 151·-0.16 · 2026-H2 79·+0.05 |
+
+## Through the shared book (≤ 4 open; a fill opened while 4 are open is skipped)
+| set | N | WR | avg % | w/o best 3 | PF | DCR %/d | max DD | worst day | Kelly K | per half (N·avg) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 11-18 file + crash, sleeve alone through 4 (the sizing study's 531) | 530 | 61% | -0.03 | -0.19 | 0.97 | -0.080 | -80 % | -27.7 % | 0.00 | 2025-H1 92·-0.08 · 2025-H2 166·-0.64 · 2026-H1 153·-0.16 · 2026-H2 119·+1.02 |
+| TODAY'S STACK, sleeve alone through 4 | 514 | 61% | -0.01 | -0.17 | 1.00 | -0.052 | -75 % | -11.2 % | 0.00 | 2025-H1 87·-0.19 · 2025-H2 157·-0.53 · 2026-H1 151·-0.16 · 2026-H2 119·+1.02 |
+| TODAY'S STACK, WILLY's fills inside a WILLY + HT book of 4 | 514 | 61% | -0.01 | -0.17 | 1.00 | -0.052 | -75 % | -11.2 % | 0.00 | 2025-H1 87·-0.19 · 2025-H2 157·-0.53 · 2026-H1 151·-0.16 · 2026-H2 119·+1.02 |
+|   the whole WILLY + HT book (WILLY 0.75 × 5×, HT 0.75 × 8×) | 849 | 53% | -0.08 | -0.18 | 0.97 | -0.281 | -96 % | -18.0 % | 0.00 | 2025-H1 133·-0.57 · 2025-H2 230·+0.02 · 2026-H1 233·-0.59 · 2026-H2 253·+0.56 |
+
+## The 5 worst UTC days (by close) at today's size, % of the account
+- **11-18 file + crash, uncapped:** 2025-10-10 -42.6 % (20 fills) · 2025-01-13 -11.2 % (3 fills) · 2026-06-23 -7.5 % (2 fills) · 2025-10-24 -7.5 % (2 fills) · 2025-03-22 -7.5 % (2 fills)
+- **11-18 file + crash, through 4:** 2025-10-10 -27.7 % (12 fills) · 2025-01-13 -11.2 % (3 fills) · 2026-06-23 -7.5 % (2 fills) · 2025-10-24 -7.5 % (2 fills) · 2025-03-22 -7.5 % (2 fills)
+- **TODAY'S STACK, uncapped:** 2025-01-13 -11.2 % (3 fills) · 2026-06-23 -7.5 % (2 fills) · 2025-10-24 -7.5 % (2 fills) · 2025-03-22 -7.5 % (2 fills) · 2025-11-13 -7.5 % (2 fills)
+- **TODAY'S STACK, through 4:** 2025-01-13 -11.2 % (3 fills) · 2026-06-23 -7.5 % (2 fills) · 2025-10-24 -7.5 % (2 fills) · 2025-03-22 -7.5 % (2 fills) · 2025-11-13 -7.5 % (2 fills)
+- **WILLY + HT book of 4 (both sleeves):** 2026-02-08 -18.0 % (3 fills) · 2026-11-08 -18.0 % (3 fills) · 2026-10-08 -16.6 % (4 fills) · 2025-06-10 -15.7 % (3 fills) · 2026-04-29 -14.6 % (4 fills)
+  TODAY uncapped: worst day -11.2 % → the −20 % worst-day budget allows K 1.78 = 8.9× (today 5×)
+  TODAY through 4: worst day -11.2 % → the −20 % worst-day budget allows K 1.78 = 8.9× (today 5×)
+  WILLY + HT book: worst day -18.0 % → the −20 % worst-day budget allows K 1.11 = 5.5× (today 5×)
+
+## 2025-10-10 under today's rules (the 11-18 file's 20 fills that day)
+file: 20 fills · stops 12 · Σ -46.6 % of notional = -42.6 % of the account
+- ① MARKET_CRASH alone keeps 20 of 20 (Σ kept -46.6 %)
+- ② G1 read list STRICT alone keeps 4 of 20 (Σ kept -5.7 %)
+- ② G1 CARRY alone keeps 4 of 20 (Σ kept -5.7 %)
+- ② G1 LENIENT alone keeps 6 of 20 (Σ kept -13.9 %)
+- ③ funding guard alone keeps 20 of 20 (Σ kept -46.6 %)
+- ④ dislocation 0.95 alone keeps 20 of 20 (Σ kept -46.6 %)
+- **today's stack keeps 4** (ZEN, SQD, AIXBT, TIA) · Σ -5.7 % = -5.2 % of the account; through 4: 4 · -5.2 % of the account
+- the 21:55 pass: 198 coins qualified (non-Alpha 181, Alpha 17) for 25 + 25 places; the file's 19 crash-bounce buys ranked: SQD rank in group 13 (alpha True), TAO rank in group 110 (alpha False), ONDO rank in group 78 (alpha False), XTZ rank in group 163 (alpha False), RUNE rank in group 152 (alpha False), THETA rank in group 90 (alpha False), REZ rank in group 106 (alpha False), ENS rank in group 98 (alpha False), ARKM rank in group 49 (alpha False), AXS rank in group 124 (alpha False), ATOM rank in group 117 (alpha False), AIXBT rank in group 16 (alpha False), 1MBABYDOGE rank in group 151 (alpha False), POL rank in group 156 (alpha False), TIA rank in group 19 (alpha False), SAND rank in group 105 (alpha False), RVN rank in group 149 (alpha False), 1000LUNC rank in group 88 (alpha False), MASK rank in group 129 (alpha False)
+
+## Kelly (argmax mean log(1 + K·x), x = fill % × 0.914) — K = multiple of today's size
+| set | all | 2025-H1 | 2025-H2 | 2026-H1 | 2026-H2 |
+|---|---|---|---|---|---|
+| 11-18 file + crash | 0.00 | 0.00 (92·-0.08) | 0.00 (174·-0.71) | 0.00 (153·-0.16) | 7.75 (119·+1.02) |
+| TODAY'S STACK | 0.00 | 0.00 (87·-0.19) | 0.00 (157·-0.53) | 0.00 (151·-0.16) | 7.75 (119·+1.02) |
+| TODAY through 4 | 0.00 | 0.00 (87·-0.19) | 0.00 (157·-0.53) | 0.00 (151·-0.16) | 7.75 (119·+1.02) |
+today's stack avg -0.01 %/fill · entry-day bootstrap 90 % CI [-0.29, +0.31] over 350 entry days · LOO best day +55.2 pts
+
+## Parity — real WILLY fills 10-09 → 11-17 vs the backtest (pair ± 15 min)
+real WILLY fills 86 · kept by today's filters on their own stamps 24 (real at today's exit +2.75) · blocked 62
+- recall, all real fills: in the 11-18 file 29% · in today's stack 29%
+- recall, real KEPT fills: in the file 100% (24/24) · in today's stack 100%
+- price parity, matched (file net vs the real entry re-priced at today's exit): 25 · real +2.69 vs backtest +2.60 · same sign 96% · |gap| ≤ 0.5 pt 76%
+- matched kept: 24 · real +2.75 vs backtest +2.65 · |gap| ≤ 0.5 pt 75%
+- every real kept fill is in the backtest
+- real fills the G1 read-list rebuild calls UNREAD (matched rows): 0 of 25 — the live bot DID read them (a G1 false-negative rate; those had real today-exit avg +nan)
+- backtest over the live weeks: file 37 · +3.08 · today's stack 37 · +3.08

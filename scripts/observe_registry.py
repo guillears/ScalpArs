@@ -22,6 +22,9 @@ CONFIG = os.path.join(ROOT, "trading_config.json")
 
 _OLD_WILLY = {"frenzy_willy_high_target_enabled": False}          # the flat +1.25 / −4 / 90 exit (pre-V2b, DL 356 / 358)
 _FZ_STOP3 = {"frenzy_long_stop_pct": 3.0}                         # FRENZY_LONG walked at −3 — live again since DL 524 (−4 DL 317 → 524: those lines' cohorts may hold −4-era LONG fills, read with that caveat)
+_FB_STACK = {"flatbase_funding_above_base_block": True, "flatbase_max_entry_funding_rate": 0.00005,   # 🔧 (723) the filters the pinned
+             "flatbase_higher_high_block": False, "flatbase_min_dist_above_base_pct": 2.09,              # today's-stack master cohort
+             "flatbase_confirm_hours": 24.0}                                                              # (DL 704) was built on → a change = ⚠ STALE, re-pin
 _NO_LITE_C = {"frenzy_lite_c_enabled": False}                     # LITE walked at +3 for every fill (live LITE C +2 out of zone, DL 301)
 
 EXIT = {
@@ -29,9 +32,10 @@ EXIT = {
     # that follows the live switch (scout_fb_net_tp_653.today) → pinned False; quiet-base (654) restarts its booked count at the DL 685 deploy
     # 🔁 (656) re-based 2026-11-27 on the net TP: every walk of today's exit (TP6 · FS per era · HH / NB / FA gates · skipped · M1) prices
     # TP +5 net of the funding paid / stop +10 counting it (scout_fb_net_tp_653.walk_fill, real funding) → pinned to both funding switches
-    "scout_flatbase_confirm_watch.py": dict(dl="417 · 428 · 604 · 607 · 656 · 685", sleeves="FLATBASE_SHORT", walks={"flatbase_tp_pct": 5.0, "flatbase_stop_pct": 10.0, "flatbase_max_hold_hours": 72.0,
+    # 🔧 (723) BANK-TYPE / M1 read TODAY'S STACK: the pinned master cohort (DL 704) assumes today's Flatbase filters → pinned (_FB_STACK)
+    "scout_flatbase_confirm_watch.py": dict(dl="417 · 428 · 604 · 607 · 656 · 685 · 723", sleeves="FLATBASE_SHORT", walks={"flatbase_tp_pct": 5.0, "flatbase_stop_pct": 10.0, "flatbase_max_hold_hours": 72.0,
                                                                                          "flatbase_tp_counts_funding": True, "flatbase_stop_counts_funding": False,
-                                                                                         "flatbase_confirm_hours": 24.0}),   # ✅ (428) the revert gate reads confirmed fills
+                                                                                         "flatbase_confirm_hours": 24.0, **_FB_STACK}),   # ✅ (428) the revert gate reads confirmed fills
     # ⛔ (609) the DL 579 EXHAUSTION exit-override gate (TP 10 vs the study's TP 5) RETIRED 2026-11-21 — the sleeve runs TP 7 now; the module
     # stays as the shared pricing library (scout_exh_ssc_oivol / scout_distribution_586 / scout_exh_tp7_609 import it) → listed in NONE
     # 🎯🔒 (609) EXH_TP7: real EXH fills walked at TP 7 (the row's level) vs TP 10 → pinned to the TP-7 exit (another change → ⚠ STALE)
@@ -77,9 +81,10 @@ EXIT = {
     # 🔁 (656) re-based 2026-11-27: the two OPEN reads on today's exit (FBX_RISK · OBS-FB2's +5 / −10 cell → LOW×NET5_SL10) price the net TP +
     # funding stop with real funding; the frozen TP-shadow / FBX EARLY-FINAL / +8 / −15 reads stay history by design
     # ⛔ (657) the ③ blocked-WILLY / WILLY_HT leg RETIRED 2026-11-27 (counted, never priced) → no WILLY pin; the other ③ legs read the live exit
-    "scout_flatbase_short.py": dict(dl="348 · 367 · 370 · 390 · 407 · 408 · 656 · 657 · 685", sleeves="FLATBASE_SHORT (+ blocked FRENZY LONG / WIDE / LITE leg)",
+    # 🔧 (723) the sleeve gate's today's-stack line reads the pinned DL 704 master cohort → today's Flatbase filters pinned (_FB_STACK)
+    "scout_flatbase_short.py": dict(dl="348 · 367 · 370 · 390 · 407 · 408 · 656 · 657 · 685 · 723", sleeves="FLATBASE_SHORT (+ blocked FRENZY LONG / WIDE / LITE leg)",
                                     walks={"flatbase_tp_pct": 5.0, "flatbase_stop_pct": 10.0, "flatbase_max_hold_hours": 72.0,
-                                           "flatbase_tp_counts_funding": True, "flatbase_stop_counts_funding": False}),
+                                           "flatbase_tp_counts_funding": True, "flatbase_stop_counts_funding": False, **_FB_STACK}),
     # 🚪 (411) exit shadows on FLIPS only (fades / momentum answered by history, operator 10-29) — the walks use each fill's LIVE stop
     # (−0.7 widened to 1.5 × entry ATR, capped −1.2) and Δ reads the BOOKED flip exit (FAN flips' short runner trail, flip_fan_runner_strpk):
     # a change to any of these keys makes the line STALE (the −0.7 base is a confidence-tier stop_loss outside `thresholds` — not pinned)

@@ -41,7 +41,8 @@ from services.distribution import upper_bound_gate, DISTRIBUTION_SHORT   # noqa:
 
 DL = 586
 COLS = ("opened_at", "pair", "direction", "status", "entry_strategy", "pnl", "pnl_percentage", "close_reason", "notional_value",
-        "entry_dist_model_slip_pct", "entry_dist_q5_usd", "entry_depth_mode", "entry_depth_walk_pct")
+        "entry_dist_model_slip_pct", "entry_dist_q5_usd", "entry_depth_mode", "entry_depth_walk_pct",
+        "closed_at", "entry_funding_rate", "entry_dist_rsi1h")   # 🔧 (723) today's-stack read: RSI1h + DIST_CRASH_FUNDING on the live config
 DEC_PATTERNS = (os.path.expanduser("~/Downloads/scalpars_decisions_*.csv"),)
 STATE = os.path.join(_R, "reports", "SCOUT_DISTRIBUTION_586.json")
 STATE_KEPT = os.path.join(_R, "reports", "SCOUT_DIST_RSI1H_KEPT_586.json")
@@ -180,8 +181,23 @@ def journal_tally(paths=None):
     return a.dist_block.fillna(a.dist_status).astype(str).value_counts().to_dict()
 
 
+STACK_FROM_DL = 723   # 🔧 the sleeve gate counts TODAY'S-STACK fills from DL 723 on (a verdict frozen before it is only annotated)
+
+
+def today_stack_rows(a, btc_daily=None, cfg_path=None, fetch=True, now_ms=None):
+    """🔧 (DECISION_LOG 723, operator 2026-12-11 "yes fix the four scouts") the gate cohort ON TODAY'S STACK: every fill judged with the LIVE
+    RSI1h (DL 586) and DIST_CRASH_FUNDING (DL 651) config (scripts/today_stack_723.dist_today_stack; BTC 30-day drawdown from the local
+    5m cache, + fapi 1d when fetch). Exit B unchanged since DL 586 → no re-price. → (rows [(open dt, net)], kept frame, blocked, unread)."""
+    import today_stack_723 as TS
+    if btc_daily is None:
+        btc_daily = TS.btc_daily_rows(fetch=fetch, now_ms=now_ms)
+    k, blocked, unread = TS.dist_today_stack(a, btc_daily, cfg_path)
+    rows = [(r.o.to_pydatetime(), float(x)) for r, x in zip(k.itertuples(), k["net"]) if x is not None and x == x]
+    return rows, k, blocked, unread
+
+
 def report(frame=None, since_ms=None, state_path=STATE, now_ms=None, tally=None, journal=None, pricer=None,
-           state_kept=STATE_KEPT, state_blocked=STATE_BLOCKED, cache_path=CACHE_BLOCKED):
+           state_kept=STATE_KEPT, state_blocked=STATE_BLOCKED, cache_path=CACHE_BLOCKED, btc_daily=None, cfg_path=None):
     out = [f"## 📉 DL {DL} DISTRIBUTION_SHORT — revert gate (alert only)"]
     if since_ms is None:
         since_ms = _GK.dl_deploy_ms(DL, lag_min=10, label="DL 586 DISTRIBUTION_SHORT")
@@ -190,15 +206,48 @@ def report(frame=None, since_ms=None, state_path=STATE, now_ms=None, tally=None,
     a = _W.load(sleeve=DISTRIBUTION_SHORT, cols=COLS) if frame is None else frame
     a = a[a.o >= pd.Timestamp(int(since_ms), unit="ms")] if len(a) else a
     rows = []
+    nets = []
     for r in a.itertuples():
         x = _W.net_of(r, "entry_dist_model_slip_pct", "entry_dist_q5_usd")
+        nets.append(x)
         if x is not None:
             rows.append((r.o.to_pydatetime(), x))
-    st, v, txt = _W.frozen(rows, state_path, lambda rr: upper_bound_gate(rr, "DISTRIBUTION_SHORT", "distribution_short_enabled", DL), now_ms)
+    a = a.assign(net=nets) if len(a) else a.assign(net=pd.Series(dtype=float))
+    # 🔧 (DL 723) the gate COUNTS today's-stack fills (it had not frozen: 21 / 30); the as-booked read stays printed as history
+    gate = lambda rr: upper_bound_gate(rr, "DISTRIBUTION_SHORT", "distribution_short_enabled", DL)
+    try:
+        srows, k, blocked, unread = today_stack_rows(a, btc_daily, cfg_path, fetch=(frame is None), now_ms=now_ms)
+    except Exception as e:
+        srows, k, blocked, unread = None, None, [], 0
+        out.append(f"⚠ today's-stack cohort unavailable this run ({type(e).__name__}: {str(e)[:80]}) — nothing freezes")
+    try:
+        with open(state_path) as fh:
+            pre = json.load(fh)
+    except Exception:
+        pre = {}
+    if srows is not None:
+        st, v, txt = _W.frozen(srows, state_path, gate, now_ms)
+        if st and st.get("verdict") and "verdict" not in pre:      # frozen THIS run, on today's stack → tag it
+            st["cohort"] = "today's stack (DL 723)"
+            try:
+                with open(state_path, "w") as fh:
+                    json.dump(st, fh)
+            except Exception:
+                pass
+    else:
+        st, v, txt = (pre if pre.get("verdict") else None), "HOLD", "today's-stack cohort unavailable"
     if st and st.get("verdict"):
         out.append(f"FROZEN ({st.get('run_at')}): {st['verdict']} — {st.get('detail')}")
-    out.append(f"now: {v} — {txt}" + (" (information; the frozen read decides)" if st and st.get("verdict") else ""))
-    out.append(_W._row("fills", [x for _, x in rows]))
+        if st.get("cohort") != "today's stack (DL 723)" and srows is not None:
+            out.append(f"⚠ frozen on AS-BOOKED fills; today's stack reads: {_W._row('fills', [x for _, x in srows]).strip()}")
+    out.append(f"now (today's stack, DL 723): {v} — {txt}" + (" (information; the frozen read decides)" if st and st.get("verdict") else ""))
+    if srows is not None:
+        out.append(_W._row("fills, today's stack", [x for _, x in srows])
+                   + (" · out today: " + ", ".join(f"{p.replace('USDT', '')} {pd.Timestamp(o):%m-%d} {c}" for p, o, c in blocked) if blocked else "")
+                   + (f" · crash state unreadable on {unread} (kept, fail-open)" if unread else ""))
+    hv, htxt = gate(rows)
+    out.append(f"  as booked (history — incl. fills today's filters block; never decides from DL 723 on): {hv} — {htxt}")
+    out.append(_W._row("fills, as booked", [x for _, x in rows]))
     t = journal_tally() if tally is None else tally
     if t:
         out.append("  journal: " + " · ".join(f"{k} {n}" for k, n in sorted(t.items(), key=lambda kv: -kv[1])))

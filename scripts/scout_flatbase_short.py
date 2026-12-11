@@ -78,7 +78,8 @@ SLIP_DEF = 0.03                                              # % per taker side 
 ORDER_COLS = ("opened_at", "closed_at", "pair", "direction", "status", "entry_strategy", "pnl", "pnl_percentage", "close_reason", "is_paper",
               "funding_fee_usd", "funding_in_pnl", "entry_price", "quantity", "entry_slippage_pct", "entry_mcap_usd", "cell_multiplier",
               "entry_frenzy_run_pct", "entry_flatbase_off_peak_pct",
-              "entry_frenzy_spike_at", "entry_frenzy_hours", "entry_flatbase_peak_age_h")   # ⏱ (DECISION_LOG 401) hours since the peak
+              "entry_frenzy_spike_at", "entry_frenzy_hours", "entry_flatbase_peak_age_h",   # ⏱ (DECISION_LOG 401) hours since the peak
+              "entry_funding_rate")                                                      # 🔧 (723) FUNDING_ABOVE_BASE on today's stack
 FUND_URL = "https://fapi.binance.com/fapi/v1/fundingRate?symbol={s}&startTime={a}&endTime={b}&limit=1000"
 FB_COLS = ("e", "pair", "price", "fb_spike_at", "fb_status", "fb_entry_bar_at", "fb_turnover", "fb_mcap_usd", "fb_vol24_usd", "fb_flat14_pct")
 LEDGER_COLS = FB_COLS + ("t", "fb_reason", "fb_first_seen_at")
@@ -1733,6 +1734,26 @@ def real_by_exit_fn(real, walks, switch_ms):
     return f
 
 
+def today_stack_lines(real, verdict, walk_fn=None, spans="pool", pin=None, today_exit_ms="git", cfg_path=None):
+    """🔧 (DECISION_LOG 723, operator 2026-12-11 "yes fix the four scouts") the FLATBASE sleeve gate's cohort ON TODAY'S STACK
+    (scripts/today_stack_723.fb_today_stack: master = the pinned DL 704 cohort, the current batch rebuilt from these fills with today's live
+    filters + today's exit). The gate's MAIN READ is the frozen first-30 sample as booked (pre-confirm entries, the +8 / −15 exit, fills
+    today's filters block): it is NOT re-decided — once it has decided, this line only says so and prints what today's stack reads.
+    Never raises (one line on failure)."""
+    try:
+        import today_stack_723 as TS
+        T, info = TS.fb_today_stack(real, walk_fn=walk_fn, cfg_path=cfg_path, today_exit_ms=today_exit_ms,
+                                    **({"pin": pin} if pin is not None else {}))
+        sp = TS.master_era_spans() if spans == "pool" else spans
+        body = TS.fb_today_lines(T, info, sp, cfg_path=cfg_path)
+    except Exception as e:
+        return [f"  🔧 today's-stack read unavailable this run ({type(e).__name__}: {str(e)[:80]})"]
+    head = (f"  ⚠ frozen on AS-BOOKED fills (main read {verdict}: first 30 as traded — pre-confirm entries, +8 / −15 exits, fills today's "
+            f"filters block; never re-decided, DL 723); today's stack reads:" if verdict in ("OFF", "STEP_UP", "INCONCLUSIVE") else
+            "  🔧 today's stack reads (DL 723):")
+    return [head] + body
+
+
 def run(now_ms=None, paths=None, dec_paths=None, since_ms=None, fetch=True, klines=None, funding=None, klines1m=None, th_long=None,
         tp_state_path=TP_SH_STATE, tp_klines=None, tp_final_path=TP_SH_FINAL, obs_fb2_state_path=OBS_FB2_STATE, fbx_state_path=FBX_STATE,
         fbx_switch_ms="git", ntp_walk_fn=None):
@@ -1749,11 +1770,12 @@ def run(now_ms=None, paths=None, dec_paths=None, since_ms=None, fetch=True, klin
     real = real.sort_values("o")
     L.append(f"Cohort: CLOSED fills opened ≥ {since:%Y-%m-%d %H:%M} UTC (deploy + 10 min) · {_GK.operator_closed_line(ox)}")
     _unk = int((~real.fund_known.astype(bool)).sum()) if len(real) else 0
-    L.append("- real (net of funding): " + (f"N {len(real)} · {real.o.dt.date.nunique()} days · WR {(real.net > 0).mean():.0%} · avg {real.net.mean():+.3f} % · "
+    L.append("- real (net of funding), as booked (history): " + (f"N {len(real)} · {real.o.dt.date.nunique()} days · WR {(real.net > 0).mean():.0%} · avg {real.net.mean():+.3f} % · "
                                             f"Σ {real.net.sum():+.2f} pts · ${real.usd.sum():+.2f}" if len(real) else "N 0")
              + (f" · funding unknown on {_unk} fill(s) (paper / unread — pnl % only)" if _unk else ""))
     v, txt = flatbase_gate([(r.o.to_pydatetime(), r.net, r.close_reason) for r in real.itertuples()])
-    L.append(f"Gate verdict: {v} — {txt} (booked as traded: +8 / −15 until DL {FBX_DL}, +5 / −10 after)")
+    L.append(f"Gate verdict: {v} [as booked (history)] — {txt} (booked as traded: +8 / −15 until DL {FBX_DL}, +5 / −10 after)")
+    L += today_stack_lines(real, v, walk_fn=(ntp_walk_fn if fetch else (lambda *a: None)))   # 🔧 (DL 723) the same sleeve on TODAY's stack
     L += resize_lines(real)
     sh = load_shadows(dec_paths)
     sh = sh[sh.t >= since] if len(sh) else sh

@@ -438,7 +438,8 @@ def test_scout_gate_frozen_once(tmp_path):
     t0 = pd.Timestamp("2026-11-20")
     rows = [dict(opened_at=str(t0 + pd.Timedelta(hours=9 * i)), pair=f"P{i}USDT", direction="SHORT", status="CLOSED",
                  entry_strategy="DISTRIBUTION_SHORT", pnl=-1.0, pnl_percentage=-1.0, close_reason="STOP_LOSS", notional_value=1000.0,
-                 entry_dist_model_slip_pct=0.05, entry_dist_q5_usd=1e6, entry_depth_mode=None, entry_depth_walk_pct=None) for i in range(31)]
+                 entry_dist_model_slip_pct=0.05, entry_dist_q5_usd=1e6, entry_depth_mode=None, entry_depth_walk_pct=None,
+                 entry_dist_rsi1h=80.0) for i in range(31)]   # 🔧 (723) the gate counts today's stack: every real fill carries its RSI1h stamp
     fr = pd.DataFrame(rows); fr["o"] = pd.to_datetime(fr.opened_at)
     st = str(tmp_path / "s.json")
     txt = S.report(frame=fr, since_ms=int(t0.value // 10**6), state_path=st, tally={"OPENED": 31, "DIST_POS_CHG": 5})

@@ -78,7 +78,8 @@ CACHE = os.path.join(_ROOT, "reports", "backtest_cache", "scout_fb_confirm")
 EXPORT_GLOB = os.path.expanduser("~/Downloads/scalpars_orders_paper_*.csv")
 COLS = ("opened_at", "closed_at", "pair", "direction", "entry_strategy", "status", "entry_price", "pnl_percentage", "pnl", "close_reason",
         "entry_frenzy_spike_at", "entry_frenzy_vwap", "entry_frenzy_vs_vwap_pct",   # 🏦 (429) the S4 close = vwap × (1 + vs_vwap %)
-        "exit_price", "funding_fee_usd", "quantity")   # 💸 (607) the funding-fired stop read
+        "exit_price", "funding_fee_usd", "quantity",   # 💸 (607) the funding-fired stop read
+        "entry_funding_rate")                          # 🔧 (723) FUNDING_ABOVE_BASE on today's stack (BANK-TYPE / M1)
 CANDIDATE = "ENTRY CANDIDATE (operator decides; never automatic)"
 REGISTRATION = ("in-sample at registration (NEVER counted): B25 16 signals at +5 / −10 · −0.62 % → 12 finished · 92 % · +3.75 %, removes 5 of 6 stops; 2026 backtest +1.25 → +1.30 %/trade, total +670 → +601, holds longer")
 
@@ -203,11 +204,12 @@ def crossing_prefix(rows):
 
 
 def run(now_ms=None, paths=None, state_path=STATE, since_ms=None, bars_fn=None, ship_ms=None, dec_paths=None, m1_bars_fn=None, tp6_bars_fn=None,
-        ntp_walk_fn=None):
+        ntp_walk_fn=None, bank_stack_fn=None):
     """→ markdown lines. since_ms None → the DECISION_LOG 417 commit + 10 min (not in git → NOT EVALUABLE). state_path None → no write. bars_fn(pair, te, now_ms) → bars or None; None → public klines.
     ship_ms None → the DECISION_LOG 428 commit + 10 min (not in git yet → the observe line still runs, no revert gate); False → not shipped.
     dec_paths → the decisions exports for the SKIPPED side line (None → Downloads + exports_archive/).
-    ntp_walk_fn → scout_fb_net_tp_653.walk_fill's signature (None → public klines + funding): every walk of TODAY's exit (DL 656)."""
+    ntp_walk_fn → scout_fb_net_tp_653.walk_fill's signature (None → public klines + funding): every walk of TODAY's exit (DL 656).
+    bank_stack_fn(fills) → (frame, info): the BANK-TYPE today's-stack builder (DL 723; None → today_stack_723.fb_today_stack)."""
     now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
     L = [f"## 👁 FB_CONFIRM — FLATBASE_SHORT entered after a 4-hour close below the signal, vs today's entry (pre-registered 2026-10-30, DECISION_LOG {DL}, OBSERVE only)", ""]
     since_given = since_ms
@@ -294,7 +296,7 @@ def run(now_ms=None, paths=None, state_path=STATE, since_ms=None, bars_fn=None, 
                        ("FB funding stop", lambda: fs_lines(allc, now_ms, st if ok else None, state_path if ok else None, None, tp6_bars_fn, newest,
                                                             ntp_walk_fn)),
                        ("BANK-TYPE", lambda: bank_lines(post, now_ms, st if ok else None, state_path if ok else None, dec_paths, newest,
-                                                        bars_fn=m1_bars_fn, walk_fn=ntp_walk_fn))):
+                                                        bars_fn=m1_bars_fn, walk_fn=ntp_walk_fn, ship=ship, stack_fn=bank_stack_fn))):
             try:   # one section's failure never hides the others (the revert gate above all)
                 L += fn()
             except Exception as e:
@@ -368,10 +370,11 @@ def fetch_bars_m1(pair, te, now_ms, bud):
     return out
 
 
-def m1_lines(sh, now_ms, bars_fn=None, walk_fn=None):
-    """🏦🪞 (539, operator 11-13: price every real shallow fill both ways) — observe only, NO verdict: the frozen DL 429 read decides."""
+def m1_lines(sh, now_ms, bars_fn=None, walk_fn=None, cohort=None, base="today"):
+    """🏦🪞 (539, operator 11-13: price every real shallow fill both ways) — observe only, NO verdict: the frozen DL 429 read decides.
+    🔧 (723) cohort = the label of the shallow set (as booked (history) / today's stack); base = the word for the comparator column."""
     L = [f"  🪞 M1 shadow (DECISION_LOG 539, observe — the confirm must close ≥ {M1_MARGIN:g} % below S4, else keep waiting ≤ 24 h, else skip; "
-         f"{NET_TXT}):"]
+         f"{NET_TXT})" + (f" — {cohort}" if cohort else "") + ":"]
     if not len(sh):
         return L + ["    no shallow fills yet."]
     bud = LS.Budget()
@@ -386,17 +389,50 @@ def m1_lines(sh, now_ms, bars_fn=None, walk_fn=None):
             pct, ns = net_open(r.pair, t_in, now_ms, walk_fn)
             why = "PRICED" if ns == "PRICED" else ("UNPRICED" if ns == "NO_DATA" else "PENDING")
         rows.append((r, why, pct))
-        L.append(f"    · {r.pair} {r.o:%m-%d %H:%M} today {r.pct:+.2f} % → M1 {why} {'' if pct != pct else f'{pct:+.2f} %'}")
+        L.append(f"    · {r.pair} {r.o:%m-%d %H:%M} {base} {r.pct:+.2f} % → M1 {why} {'' if pct != pct else f'{pct:+.2f} %'}")
     done = [(r, p) for r, w, p in rows if w in ("PRICED", "SKIP")]
     if done:
         a = sum(float(r.pct) for r, _ in done)
         b = sum(float(p) for _, p in done)
-        L.append(f"    priced {len(done)} of {len(rows)}: today Σ {a:+.2f} → M1 Σ {b:+.2f} (Δ {b - a:+.2f} pts) · pending / unpriced {len(rows) - len(done)}")
+        L.append(f"    priced {len(done)} of {len(rows)}: {base} Σ {a:+.2f} → M1 Σ {b:+.2f} (Δ {b - a:+.2f} pts) · pending / unpriced {len(rows) - len(done)}")
     return L
 
 
-def bank_lines(c, now_ms, st, state_path, dec_paths=None, newest=None, bars_fn=None, walk_fn=None):
-    """🏦 (429) the BANK-type tracker on the confirmed fills (opened ≥ the ship)."""
+BANK_STACK_TAG = "today's stack (DL 723)"   # 🔧 the cohort a BANK freeze written from DL 723 on was decided on (absent = as booked)
+
+
+def bank_today(f, T, ship):
+    """🔧 (DECISION_LOG 723) the BANK-TYPE cohort ON TODAY'S STACK: T = today_stack_723.fb_today_stack's frame (pinned master + the
+    current batch on today's filters and exit), f = the real confirmed fills with their depth (bank_depth). Each today's-stack row whose
+    REAL fill opened ≥ the ship takes that fill's depth and stamps (joined on pair + open second); pct = its today's-stack %. A row with no
+    real fill (an HH refusal priced at the 5m open) or no scored depth → unscored. A real fill absent from T (blocked today) is out. PURE."""
+    if T is None or not len(T):
+        return pd.DataFrame(columns=list(f.columns) + ["pct"])
+    d = f.assign(_k=f.pair.astype(str) + "|" + f.o.dt.floor("s").dt.strftime("%Y-%m-%dT%H:%M:%S")).drop_duplicates("_k").set_index("_k")
+    rows = []
+    for r in T.itertuples():
+        when = r.ro if pd.notna(r.ro) else r.o
+        if when < ship:
+            continue
+        k = f"{r.pair}|{pd.Timestamp(r.ro).floor('s'):%Y-%m-%dT%H:%M:%S}" if pd.notna(r.ro) else None
+        base = d.loc[k].to_dict() if k is not None and k in d.index else dict(depth=np.nan, te=int(pd.Timestamp(r.o).value // 10**6))
+        base.update(pair=r.pair, o=pd.Timestamp(when), pct=float(r.net), block=r.block)
+        rows.append(base)
+    out = pd.DataFrame(rows)
+    return out.sort_values(["o", "pair"]).reset_index(drop=True) if len(out) else pd.DataFrame(columns=list(f.columns) + ["pct"])
+
+
+def _bank_stack_default(fills, walk_fn=None):
+    import today_stack_723 as TS
+    return TS.fb_today_stack(fills, walk_fn=walk_fn)
+
+
+def bank_lines(c, now_ms, st, state_path, dec_paths=None, newest=None, bars_fn=None, walk_fn=None, ship=None, stack_fn=None):
+    """🏦 (429) the BANK-type tracker on the confirmed fills (opened ≥ the ship).
+    🔧 (DECISION_LOG 723, operator 2026-12-11 "yes fix the four scouts") the read had not frozen (7 / 10 shallow) → from DL 723 on it is
+    COUNTED and FROZEN on TODAY'S STACK (bank_today: pinned master + current batch on today's filters + today's exit); the as-booked split
+    (fills today's filters block, fills booked on an older exit) stays printed as history. stack_fn(fills) → (frame, info) (default
+    today_stack_723.fb_today_stack with walk_fn). A record frozen before DL 723 (no cohort tag) is never re-decided — it is annotated."""
     L = [f"### 🏦 BANK-TYPE — confirm close < {BANK_DEPTH:g} % below the S4 close (DECISION_LOG 429; registration BANK 10-26 0.81 % · −10.09, never counted)", ""]
     keep, _ = _GK.split_operator_closed(c) if len(c) else (c, c)
     if not len(keep):
@@ -410,18 +446,43 @@ def bank_lines(c, now_ms, st, state_path, dec_paths=None, newest=None, bars_fn=N
         f = bank_depth(keep.sort_values(["o", "pair"]), led)
     except Exception as e:   # never takes the revert gate down with it
         return L + [f"  depth unreadable ({str(e)[:80]})", ""]
-    sh, dp, un = f[f.depth < BANK_DEPTH], f[f.depth >= BANK_DEPTH], f[f.depth.isna()]
+    hsh, hdp, hun = f[f.depth < BANK_DEPTH], f[f.depth >= BANK_DEPTH], f[f.depth.isna()]
 
     def _s(g):
         return f"N {len(g)} · WR {(g.pct > 0).mean():.0%} · avg {g.pct.mean():+.3f} %" if len(g) else "N 0"
-    L += [f"  shallow (< {BANK_DEPTH:g} %): {_s(sh)}", f"  deep (≥ {BANK_DEPTH:g} %): {_s(dp)}",
-          f"  unscored (not a confirm entry / no OPENED ledger row / stamp): N {len(un)}"]
-    for r in sh.itertuples():
+    L += ["  as booked (history — fills today's filters block and older-exit results included; never decides from DL 723 on):",
+          f"  shallow (< {BANK_DEPTH:g} %): {_s(hsh)}", f"  deep (≥ {BANK_DEPTH:g} %): {_s(hdp)}",
+          f"  unscored (not a confirm entry / no OPENED ledger row / stamp): N {len(hun)}"]
+    for r in hsh.itertuples():
         L.append(f"    · {r.pair} {r.o:%m-%d %H:%M} depth {r.depth:.2f} % · {r.pct:+.2f} %")
     try:   # 🏦🪞 (539) never takes the frozen BANK read down with it
-        L += m1_lines(sh, now_ms, bars_fn, walk_fn)
+        L += m1_lines(hsh, now_ms, bars_fn, walk_fn, cohort="as booked (history)", base="booked")
     except Exception as e:
         L.append(f"  🪞 M1 shadow unavailable this run ({str(e)[:80]})")
+    # 🔧 (723) TODAY'S STACK — the cohort the read counts and freezes on
+    ship = ship if ship is not None else (keep.o.min() if len(keep) else None)
+    try:
+        T, info = (stack_fn or (lambda x: _bank_stack_default(x, walk_fn)))(keep)
+        ft = bank_today(f, T, ship)
+    except Exception as e:
+        L.append(f"  🔧 today's-stack cohort unavailable this run ({type(e).__name__}: {str(e)[:80]}) — nothing freezes.")
+        rec = (st or {}).get(BANK_KEY)                 # (723 review) a frozen verdict is still shown when the builder fails
+        if isinstance(rec, dict) and {"state", "detail", "at", "run_at"} <= set(rec):
+            L.append(f"**Frozen verdict ({rec['at']}, frozen {rec['run_at']}): {rec['state']}** ({rec['detail']})")
+        return L + [""]
+    sh, dp, un = ft[ft.depth < BANK_DEPTH], ft[ft.depth >= BANK_DEPTH], ft[ft.depth.isna()]
+    L += [f"  🔧 TODAY'S STACK (DL 723 — counts and freezes; pinned master + current batch on today's filters + today's exit):",
+          f"  shallow (< {BANK_DEPTH:g} %), today's stack: {_s(sh)}", f"  deep (≥ {BANK_DEPTH:g} %), today's stack: {_s(dp)}",
+          f"  unscored, today's stack (HH refusals priced at the 5m open / no depth): {_s(un)} · deep + unscored {_s(pd.concat([dp, un]))}"]
+    if info.get("blocked") or info.get("pending"):
+        L.append("    out today: " + ", ".join(f"{p.replace('USDT', '')} {pd.Timestamp(o):%m-%d} {w}" for p, o, w in
+                                              info.get("blocked", []) + info.get("pending", [])))
+    for r in sh.itertuples():
+        L.append(f"    · {r.pair} {r.o:%m-%d %H:%M} depth {r.depth:.2f} % · {r.pct:+.2f} %")
+    try:
+        L += m1_lines(sh, now_ms, bars_fn, walk_fn, cohort="today's stack (DL 723)", base="today's stack")
+    except Exception as e:
+        L.append(f"  🪞 M1 shadow (today's stack) unavailable this run ({str(e)[:80]})")
     rec = (st or {}).get(BANK_KEY)
     if rec is not None and not (isinstance(rec, dict) and {"state", "detail", "at", "run_at"} <= set(rec)):
         return L + [f"⚠ frozen BANK record damaged — operator restore needed ({BANK_KEY}); not re-decided.", ""]
@@ -436,7 +497,7 @@ def bank_lines(c, now_ms, st, state_path, dec_paths=None, newest=None, bars_fn=N
         cand = pre.pct.mean() < 0 and pre.pct.mean() < d_before.pct.mean()
         rec = dict(state=("1 % MARGIN CANDIDATE (operator decides; never automatic)" if cand else 'KEEP "any close below"'),
                    detail=f"shallow {_s(pre)} vs deep {_s(d_before)}", at=f"{pre.o.max():%Y-%m-%d %H:%M} UTC",
-                   run_at=pd.Timestamp(now_ms, unit="ms").strftime("%Y-%m-%d %H:%M UTC"))
+                   run_at=pd.Timestamp(now_ms, unit="ms").strftime("%Y-%m-%d %H:%M UTC"), cohort=BANK_STACK_TAG)
         if state_path:
             st[BANK_KEY] = rec
             NF.du_save_state(st, state_path)
@@ -444,8 +505,10 @@ def bank_lines(c, now_ms, st, state_path, dec_paths=None, newest=None, bars_fn=N
         L.append(wait)
     if rec:
         L.append(f"**Frozen verdict ({rec['at']}, frozen {rec['run_at']}): {rec['state']}** ({rec['detail']})")
+        if rec.get("cohort") != BANK_STACK_TAG:   # 🔧 (723) frozen before the switch: never re-decided, annotated
+            L.append(f"⚠ frozen on AS-BOOKED fills; today's stack reads: shallow {_s(sh)} vs deep {_s(dp)} (DL 723)")
     else:
-        L.append(f"Now: ⏳ COLLECTING ({len(sh)}/{BANK_N} shallow fills) — at {BANK_N}: shallow avg < 0 ∧ below the deep side (deep N ≥ 5) → 1 % MARGIN CANDIDATE, else KEEP.")
+        L.append(f"Now: ⏳ COLLECTING ({len(sh)}/{BANK_N} shallow fills on today's stack, DL 723) — at {BANK_N}: shallow avg < 0 ∧ below the deep side (deep N ≥ 5) → 1 % MARGIN CANDIDATE, else KEEP.")
     return L + [""]
 
 

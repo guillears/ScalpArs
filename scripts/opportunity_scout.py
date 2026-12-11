@@ -1751,6 +1751,22 @@ def run():
     except Exception as _dtp605_e:
         log(f"DL 605 DIST_TP_SHADOW failed: {_dtp605_e}")
         _rg_sec += ["## 🎯👁 DL 605 DIST_TP_SHADOW", "", f"Unavailable this run ({str(_dtp605_e)[:120]}).", ""]
+    try:   # ⚡👁 (DECISION_LOG 721) FB_QUICK_TP — FLATBASE +1.5 % within 2 min vs the booked exit (ticks) — observe only
+        _sd = os.path.dirname(os.path.abspath(__file__))
+        _sd in sys.path or sys.path.insert(0, _sd)
+        import scout_fb_quick_tp_721 as _fbq721
+        _rg_sec += _fbq721.run(now_ms=now_ms)
+    except Exception as _fbq721_e:
+        log(f"DL 721 FB_QUICK_TP failed: {_fbq721_e}")
+        _rg_sec += ["## ⚡👁 DL 721 FB_QUICK_TP", "", f"Unavailable this run ({str(_fbq721_e)[:120]}).", ""]
+    try:   # ⚡👁 (DECISION_LOG 721) DIST_QUICK_TP — DIST +4 % within 5 min vs the booked exit (ticks) — observe only, beside DL 605
+        _sd = os.path.dirname(os.path.abspath(__file__))
+        _sd in sys.path or sys.path.insert(0, _sd)
+        import scout_dist_quick_tp_721 as _dsq721
+        _rg_sec += _dsq721.run(now_ms=now_ms)
+    except Exception as _dsq721_e:
+        log(f"DL 721 DIST_QUICK_TP failed: {_dsq721_e}")
+        _rg_sec += ["## ⚡👁 DL 721 DIST_QUICK_TP", "", f"Unavailable this run ({str(_dsq721_e)[:120]}).", ""]
     try:                                               # 👁 Oct-30 FADE_NOSTRETCH — SPIKE_FADE with no overshoot to revert, frozen expectancy bar (DECISION_LOG 413; forward)
         if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

@@ -76,6 +76,20 @@ def _market_crash_guard_off(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _nospot_off_no_network(monkeypatch):
+    """🚫🔭 (DECISION_LOG 727) NOSPOT_SHORT judges EXH's EXH_NO_SPOT signals (trading_config.json has it ON): every test starts with it OFF, so the
+    EXHAUSTION suites keep pinning EXH's own path (refused before any kline read), and its crowd read never reaches Binance (None = unreadable →
+    NOSPOT_NO_DATA). tests/test_nospot_short_727.py switches it on and stubs the read itself."""
+    import config as _cfg
+    from services import binance_service as _bs
+    monkeypatch.setattr(_cfg.trading_config.thresholds, "nospot_short_enabled", False, raising=False)
+
+    async def _none(*a, **k):
+        return None
+    monkeypatch.setattr(_bs.binance_service, "fetch_exh_global_ls_ratio", _none, raising=False)
+
+
+@pytest.fixture(autouse=True)
 def _btc_funding_not_crowded(monkeypatch):
     """🫂 (DECISION_LOG 694) EXH_CROWDED_SHORTS reads BTC's settled funding from Binance: every test sees +0.0001 (not crowded, no network);
     tests/test_exh_crowded_694.py stubs its own values and drives the real reader (_btc_settled_funding_read)."""

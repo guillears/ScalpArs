@@ -1711,6 +1711,14 @@ def run():
     except Exception as _enl_e:
         log(f"DL 677 ENCORE_LONG line failed: {_enl_e}")
         _rg_sec += ["## 🔁💰 DL 677 ENCORE_LONG", "", f"Unavailable this run ({str(_enl_e)[:120]}).", ""]
+    try:                                               # 🚫🔭 Dec-11 DL 727 NOSPOT_SHORT booked fills: the revert alert + the go-live read (frozen once, alert only)
+        _sd = os.path.dirname(os.path.abspath(__file__))
+        _sd in sys.path or sys.path.insert(0, _sd)
+        import scout_nospot_short_727 as _nsl
+        _rg_sec += _nsl.report(now_ms=now_ms)
+    except Exception as _nsl_e:
+        log(f"DL 727 NOSPOT_SHORT line failed: {_nsl_e}")
+        _rg_sec += ["## 🚫🔭 DL 727 NOSPOT_SHORT", "", f"Unavailable this run ({str(_nsl_e)[:120]}).", ""]
     try:                                               # 📉 Nov-18 DL 586 DISTRIBUTION_SHORT revert gate (forward, frozen once)
         if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

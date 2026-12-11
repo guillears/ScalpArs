@@ -127,6 +127,7 @@ class BinanceService:
         self.exh_limited_until = 0.0    # 🪫 a 429 / 418 on either EXH client → no EXH read until then (the signal fails closed: EXH_NO_DATA)
         self.exh_pos_limited_until = 0.0  # 📉 (586 review I6) a 429 on topLongShortPositionRatio → only the DISTRIBUTION position read stands down
         self.exh_oi_limited_until = 0.0  # 🧯 (582) a 429 on the openInterestHist DATA endpoint (its own 1,000 / 5 min cap) → only the OI read stands down
+        self.exh_gla_limited_until = 0.0  # 🚫🔭 (727) a 429 on globalLongShortAccountRatio → only the NOSPOT_SHORT crowd read stands down
         self.exh_used_weight = 0        # X-MBX-USED-WEIGHT-1M of the last perp answer (the engine stands down above EXH_WEIGHT_STOP)
         self.exh_spot_used_weight = 0   # X-MBX-USED-WEIGHT-1M of the last spot answer (spot budget 6,000 / min; stop above EXH_SPOT_WEIGHT_STOP)
         self.regime_exchange = None     # 📈 (DECISION_LOG 383) alt-correlation stamp reads (5m / 1d klines, ticker/24hr, exchangeInfo): own public client (lazy)
@@ -1079,6 +1080,32 @@ class BinanceService:
                 if isinstance(e, (RateLimitExceeded, DDoSProtection)) or '429' in str(e) or 'Too many requests' in str(e):
                     self.exh_oi_limited_until = time.time() + 120.0
                 logger.warning(f"[BINANCE] EXHAUSTION openInterestHist {pair_id} failed: {str(e)[:120]}")
+            return None
+
+    async def fetch_exh_global_ls_ratio(self, pair_id: str, end_ms: int, limit: int = 30) -> Optional[List]:
+        """🚫🔭 (DECISION_LOG 727) the 5m GLOBAL long/short ACCOUNT ratio history (GET /futures/data/globalLongShortAccountRatio, period 5m,
+        endTime = end_ms) on the EXH perp client — rows {'symbol', 'longShortRatio', 'longAccount', 'shortAccount', 'timestamp'}. A data
+        endpoint: weight 0 against the 1-min IP budget, its own 1,000 requests / 5 min IP cap; its OWN back-off (exh_gla_limited_until: 429 →
+        2 min, 418 / -1003 → 10 min) — never the EXH limiter, so a throttle here never stops the EXH klines / OI / DISTRIBUTION reads. One call per NOSPOT_SHORT signal that passed every kline gate. None on any error /
+        ban / back-off (never sleeps, never raises): the caller fails CLOSED (NOSPOT_NO_DATA)."""
+        try:
+            if _ban_until > time.time() or time.time() < float(self.exh_limited_until or 0.0) or time.time() < float(self.exh_gla_limited_until or 0.0):
+                return None
+            if self.exh_exchange is None:
+                self.exh_exchange = ccxt.binanceusdm({'enableRateLimit': True, 'options': {'defaultType': 'future'}})
+            sym = str(pair_id).replace('/USDT:USDT', 'USDT').replace('/', '')
+            raw = await self.exh_exchange.fapiDataGetGlobalLongShortAccountRatio({'symbol': sym, 'period': '5m', 'endTime': int(end_ms),
+                                                                                   'limit': max(1, min(int(limit), 500))})
+            return list(raw or [])
+        except Exception as e:
+            # (727 review) its OWN limiter for every throttle answer — a 418 / -1003 here never stops EXH's reads (exh_limited_until untouched);
+            # the global ban detector still sees it (an IP ban is IP-wide)
+            self._detect_ban(e)
+            if '418' in str(e) or '-1003' in str(e):
+                self.exh_gla_limited_until = time.time() + 600.0
+            elif isinstance(e, (RateLimitExceeded, DDoSProtection)) or '429' in str(e) or 'Too many requests' in str(e):
+                self.exh_gla_limited_until = time.time() + 120.0
+            logger.warning(f"[BINANCE] NOSPOT globalLongShortAccountRatio {pair_id} failed: {str(e)[:120]}")
             return None
 
     async def fetch_exh_top_pos_ratio(self, pair_id: str, end_ms: int, limit: int = 60) -> Optional[List]:

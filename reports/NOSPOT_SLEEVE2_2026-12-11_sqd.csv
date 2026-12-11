@@ -1,0 +1,16 @@
+rule,19:15 (+6.9),03:15 (-6.2),16:45 (-4.1),17:45 (+6.9)
+P1 glA≥1 ∧ f_last≥0,keep,keep,keep,keep
+P2 oi_chg1h≤0,keep,keep,cut,keep
+P3 dd_hi≤cut,cut,cut,cut,cut
+P4 hrs≥cut,cut,keep,cut,keep
+P5 not(crash ∧ vol24≤48.5M),cut,cut,cut,cut
+P6 vol24≥median,cut,cut,cut,cut
+P7 atrp≥cut,keep,keep,keep,keep
+P8 taker1h<1,cut,keep,cut,keep
+rev crash:0 × ret15m:T0,cut,cut,cut,cut
+rev crash:0 × rsi15:T0 (engine RSI),cut,cut,cut,cut
+rev btc4h:T1 × ret15m:T0,cut,cut,cut,keep
+rev btc4h:T1 × oi_chg15m:T0,cut,cut,cut,keep
+rev btc_ema_gap:T0 × glA_chg1h:T2,cut,keep,keep,keep
+rev ret15m:T0 alone,keep,keep,cut,keep
+rev glA_chg1h:T2 alone,cut,keep,keep,keep

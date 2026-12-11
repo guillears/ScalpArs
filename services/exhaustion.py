@@ -42,7 +42,8 @@ import re
 from typing import Dict, List, Optional, Sequence, Tuple
 
 EXHAUSTION_SHORT = "EXHAUSTION_SHORT"
-EXHAUSTION_CLASS = (EXHAUSTION_SHORT,)   # every exit / protection site: run the EXHAUSTION exit
+NOSPOT_SHORT = "NOSPOT_SHORT"   # 🚫🔭 (DECISION_LOG 727) services.nospot — the no-spot short runs EXACTLY this exit (TP / SL / hold / resting TP / backstop)
+EXHAUSTION_CLASS = (EXHAUSTION_SHORT, NOSPOT_SHORT)   # every exit / protection site: run the EXHAUSTION exit (EXH + 🚫🔭 NOSPOT, 727)
 
 BAR_MS = 300_000
 M15_MS = 900_000

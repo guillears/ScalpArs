@@ -346,6 +346,9 @@ async def init_db():
                                 'entry_enc_atr1h', 'entry_enc_decision_price', 'encore_atr1h', 'encore_oi_shadow_pnl'):
                     if _en_col not in columns:
                         connection.execute(text(f"ALTER TABLE orders ADD COLUMN {_en_col} FLOAT"))
+                for _nsp_col in ('entry_nospot_gla', 'entry_nospot_gla_chg1h', 'entry_nospot_gla_ts_lag_s'):   # 🚫🔭 (DECISION_LOG 727) NOSPOT_SHORT's crowd read
+                    if _nsp_col not in columns:
+                        connection.execute(text(f"ALTER TABLE orders ADD COLUMN {_nsp_col} FLOAT"))
                 if 'entry_exh_btc_funding' not in columns:   # 🫂 (DECISION_LOG 694) EXH_CROWDED_SHORTS input
                     connection.execute(text("ALTER TABLE orders ADD COLUMN entry_exh_btc_funding FLOAT"))
                 for _mc_col in ('entry_mkt_crash', 'entry_mkt_crash_btc_off24_pct', 'entry_mkt_crash_eth_off24_pct', 'entry_mkt_crash_vol_ratio'):   # 🌋 (DECISION_LOG 693)
@@ -938,6 +941,11 @@ async def init_db():
                 for _dc_ in ('pos_lag_min', 'pos_span_min', 'rsi1h', 'di_diff1h', 'gap15'):
                     if _dc_ not in _dsc:
                         connection.execute(text(f"ALTER TABLE distribution_signals ADD COLUMN {_dc_} FLOAT"))
+            if 'nospot_signals' in inspector.get_table_names():   # 🚫🔭 (727 review) columns added after the table's first build
+                _nsc = [c['name'] for c in inspector.get_columns('nospot_signals')]
+                for _nc_ in ('gla_ts_lag_s', 'oi_vol', 'model_slip_pct', 'shadow_notional_usd'):
+                    if _nc_ not in _nsc:
+                        connection.execute(text(f"ALTER TABLE nospot_signals ADD COLUMN {_nc_} FLOAT"))
             for _t585 in ('exhaustion_episodes', 'exhaustion_signals'):   # 🌐 (DECISION_LOG 585) the episode universe (NULL = FRENZY)
                 if _t585 in inspector.get_table_names() and 'universe' not in [c['name'] for c in inspector.get_columns(_t585)]:
                     connection.execute(text(f"ALTER TABLE {_t585} ADD COLUMN universe VARCHAR(8)"))

@@ -399,7 +399,7 @@ def test_config_defaults_json_ui_and_exports():
     assert '<option value="DISTRIBUTION_SHORT">' in html and 'data-ss="dist"' in html and "S.dist = {" in html
     assert html.count("_stratRaw === 'DISTRIBUTION_SHORT' ? 'DIST-S'") == 2
     assert "📉 DISTRIBUTION_SHORT (DECISION_LOG 586" in html and html.count("..._buildConfigLines(cfg, changelog, hr, hr2, status)") == 2
-    assert html.count("EXHAUSTION_SHORT · DISTRIBUTION_SHORT · ENCORE_LONG)") == 2                                  # the FRENZY Fills header: UI + the shared export block
+    assert html.count("EXHAUSTION_SHORT · DISTRIBUTION_SHORT · ENCORE_LONG · NOSPOT_SHORT)") == 2                                  # the FRENZY Fills header: UI + the shared export block
     main = open(os.path.join(ROOT, "main.py"), encoding="utf-8").read()
     assert '("DISTRIBUTION_SHORT", "📉 DISTRIBUTION_SHORT (' in main and 'if _fz_es == "DISTRIBUTION_SHORT":' in main
     assert "_dist_cfg_errors(new_config.thresholds, _sb_lev)" in main and "'DISTRIBUTION_SHORT': ('distribution_short_enabled',)" in main

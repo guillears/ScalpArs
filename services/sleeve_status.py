@@ -16,7 +16,7 @@ from typing import Dict, Iterable, List, Optional
 
 HOUR_MS = 3_600_000
 
-SLEEVE_OF_STRATEGY = {"EXHAUSTION_SHORT": "EXH", "DISTRIBUTION_SHORT": "DIST", "ENCORE_LONG": "ENC", "FLATBASE_SHORT": "FB", "FRENZY_WILLY_HT": "HT",
+SLEEVE_OF_STRATEGY = {"EXHAUSTION_SHORT": "EXH", "NOSPOT_SHORT": "NSP", "DISTRIBUTION_SHORT": "DIST", "ENCORE_LONG": "ENC", "FLATBASE_SHORT": "FB", "FRENZY_WILLY_HT": "HT",
                       "FRENZY_WILLY": "WILLY", "FRENZY_LONG": "LONG"}
 PLAIN_OFF_TXT = "plain WILLY entries OFF"   # 🎲 (DECISION_LOG 587) the engine's WILLY_PLAIN_OFF outcome text (willy_last)
 # 🎲 (DECISION_LOG 646, operator: "HT: WILLY A opened" read as an HT block) a PLAIN FRENZY_WILLY open-path outcome in willy_last — the
@@ -24,7 +24,7 @@ PLAIN_OFF_TXT = "plain WILLY entries OFF"   # 🎲 (DECISION_LOG 587) the engine
 # texts that DO concern HT ("WILLY A armed · …", "… red bar refused: turnover …", "(R_NOMISS) refused") never match. HT's own texts
 # ("WILLY HT A …") live in willy_ht_last.
 PLAIN_OUTCOME_RE = _re.compile(r"\bWILLY [AB] (?:opened\b|refused: |already entered)")
-ICON = {"ENC": "🔁", "EXH": "🪫", "WIDE": "🌐", "DIST": "📉", "FB": "🩳", "HT": "🎲", "WILLY": "🎲", "LONG": "🔥"}
+ICON = {"NSP": "🚫", "ENC": "🔁", "EXH": "🪫", "WIDE": "🌐", "DIST": "📉", "FB": "🩳", "HT": "🎲", "WILLY": "🎲", "LONG": "🔥"}
 RSI_MAX_AGE_MS = 30 * 60_000
 FB_STATE_TEXT = {"SHADOW": "shadow · turnover ≤ 1, no order", "MISSED": "missed · the S4 close was not judged",
                  "EXPIRED": "expired · no S4 signal in the window", "SKIPPED": "skipped", "REFUSED": "refused"}
@@ -34,6 +34,10 @@ EXH_REASON = {"EXH_NO_SPOT": "no spot", "EXH_SSC_OIVOL": "OI filter", "EXH_SSC_O
               "EXH_NO_SIGNAL": "no cross", "EXH_LATE": "late", "EXH_BOOK_FULL": "book full", "EXH_READ_CAP": "read cap", "EXH_FAILED": "error",
               "EXH_OPEN_REFUSED": "open refused", "EXH_SPOT_MISMATCH": "spot mismatch",
               "EXH_BEAR80": "market too bearish", "EXH_BEAR80_UNREAD": "breadth unread", "EXH_EARLY_SPIKE": "too soon after spike"}   # 🔤 (589 re-review 5) · 🌡⏱ (650)
+# 🚫🔭 (DECISION_LOG 727) NOSPOT_SHORT — its journal (nospot_signals) blocks → the short label
+NSP_REASON = {"NOSPOT_NO_DATA": "no data", "NOSPOT_NO_SIGNAL": "no cross", "NOSPOT_VOL24_LOW": "24 h volume", "NOSPOT_VOL_DECAY": "vol_decay",
+              "NOSPOT_VOL_PEAK": "volume off its peak", "NOSPOT_CROWD": "crowd not adding longs", "NOSPOT_PAIR_HELD": "pair held",
+              "NOSPOT_LATE": "late", "NOSPOT_BOOK_FULL": "book full", "NOSPOT_OPEN_REFUSED": "open refused", "NOSPOT_FAILED": "error"}
 # 🔁 (DECISION_LOG 686) ENCORE_LONG — the setup tracker's states (services/encore.py) → one line; a decided setup stays shown ENC_SHOW_MS
 ENC_SHOW_MS = 24 * HOUR_MS
 ENC_WINDOW_MS = 24 * HOUR_MS                 # encore.HT_HOLD_MS (the +6 / −4 walk) = encore.WAIT_MAX_MS (the +10 % wait after the touch)
@@ -63,7 +67,8 @@ def active_sleeves(th) -> Dict[str, bool]:
     return dict(EXH=exh, WIDE=exh and _on(th, 'exhaustion_wide_enabled'), DIST=_on(th, 'distribution_short_enabled'),
                 FB=_on(th, 'flatbase_short_enabled'),
                 HT=_on(th, 'frenzy_willy_enabled') and getattr(th, 'frenzy_willy_ht_enabled', True) is not False,
-                LONG=_on(th, 'frenzy_long_enabled'), ENC=_on(th, 'encore_long_enabled'))
+                LONG=_on(th, 'frenzy_long_enabled'), ENC=_on(th, 'encore_long_enabled'),
+                NSP=exh and _on(th, 'nospot_short_enabled'))   # 🚫🔭 (727) rides EXH's signal → only while EXH is on too
 
 
 def _decision_line(sleeve, last, now_ms, reason_map, rsi_cut=None) -> Optional[dict]:
@@ -173,11 +178,12 @@ def enc_line(rows, now_ms, th) -> Optional[dict]:
 
 
 def build(pair, now_ms, th, *, open_es=None, flag=None, exh_eps: Iterable = (), exh_rsi=None, exh_last=None, dist_last=None,
-          fb_rec=None, fb_last=None, willy_pend=None, enc_rows: Iterable = ()) -> List[dict]:
+          fb_rec=None, fb_last=None, willy_pend=None, enc_rows: Iterable = (), nsp_last=None) -> List[dict]:
     """→ the sorted lines for ONE pair (module doc). exh_eps = [(spike_ms, universe)] TRACKING · exh_rsi = (T_ms, rsi) the last 15m read ·
     exh_last / dist_last = the newest journal row as dict(at_ms, status, block, reason[, rsi1h]) · fb_rec = the in-memory FLATBASE record
     (status, confirm) · fb_last = dict(at_ms, status, reason) the ledger row · willy_pend = the WILLY pending entry (trig, armed, exp).
     enc_rows = the pair's ENCORE setups (dict(kind, status, block, reason, setup_ms, touch_ms, up_ms, at_ms, vol24, taker24, vol24_7d), DECISION_LOG 686).
+    nsp_last = the newest NOSPOT_SHORT journal row (same shape as exh_last; DECISION_LOG 727) — shown only for the tracked episode.
     Never raises (bad input → fewer lines)."""
     out: List[dict] = []
     try:
@@ -203,6 +209,13 @@ def build(pair, now_ms, th, *, open_es=None, flag=None, exh_eps: Iterable = (), 
                           reason=(f"tracking · RSI15 {r:.0f} · waits cross ↓70" if _f(r) is not None else "tracking · waits RSI15 cross ↓70"),
                           detail="")
             out.append(ln)
+        # 🚫🔭 NSP — its own decision on the tracked episode (no-spot coins only; nothing to show before a decision — EXH's line shows the tracking)
+        # (727 review) the SAME episode / universe pick as the EXH line above (FRENZY first, else WIDE while WIDE is on)
+        if act["NSP"] and (fz_eps or (act["WIDE"] and wd_eps)) and sl_open != "NSP":
+            _nsp_sp, _nsp_u = (max(fz_eps), "FRENZY") if fz_eps else (max(wd_eps), "WIDE")
+            ln = _decision_line("NSP", nsp_last, now_ms, NSP_REASON) if _same_episode(nsp_last, _nsp_sp, _nsp_u) else None
+            if ln is not None:
+                out.append(ln)
         # 📉 DIST — FRENZY-universe episodes only
         if act["DIST"] and fz_eps and sl_open != "DIST":
             ln = (_decision_line("DIST", dist_last, now_ms, DIST_REASON, rsi_cut=_f(getattr(th, 'distribution_rsi1h_min', None)))

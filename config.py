@@ -1831,6 +1831,20 @@ class SignalThresholds(BaseModel):
     exhaustion_wide_enabled: bool = False
     exhaustion_wide_spike_vol_mult: float = 15.0   # WIDE spike: last-hour quote volume ≥ this × the pair's normal hour (FRENZY: frenzy_spike_vol_mult 20)
     exhaustion_wide_min_vol_usd: float = 5e6       # WIDE: 24 h quote volume floor at the signal (and for the WIDE read shortlist) — FRENZY: exhaustion_min_vol_usd
+    # 🚫🔭 2026-12-11 NOSPOT_SHORT (DECISION_LOG 727 — operator-approved PAPER sleeve, "yes build it"; size operator 12-11: 0.5 inv × 0.25 lev, same as EXH, independent config). Pure rules: services/nospot.py.
+    # The EXHAUSTION signal on a coin EXH refuses with EXH_NO_SPOT (no Binance spot market; EXH's row + counter unchanged) is judged as its OWN short when
+    # vol_decay ≥ exhaustion_vol_decay_min AND ≥ nospot_vol_decay_min (0.9685: the last hour still at its post-spike volume peak) AND the global long/short
+    # ACCOUNT ratio rose over the last hour (glA_chg1h ≥ nospot_gla_chg1h_min, 0 %: the crowd is adding longs); 24 h volume ≥ the EXH universe floor, one position
+    # per coin; NO SSC_OIVOL / BEAR80 / EARLY_SPIKE / CROWDED_SHORTS gate (the evidence never applied them). EXIT = EXHAUSTION's, read from the exhaustion_* fields
+    # (no exit config of its own). Evidence reports/NOSPOT_CELL_2026-12-11.md: picked on 12 REAL in-sample setups (75 % · +3.71) · BACKTEST HOLDOUT 483 · 52.8 % ·
+    # +0.90 (CI +0.34 … +1.46, luck p 0.006) · BTC-crash backtest ≈ breakeven (+0.09 on 49) · DESIGN Kelly@floor < 0 · capacity ≈ $8k / setup.
+    # 🔒 ALERT-ONLY gates (scripts/scout_nospot_short_727.py): REVERT at the first 20 closed fills if WR ≤ 45 % or avg ≤ 0 · GO-LIVE READ at ≥ 30 fills on ≥ 8 days.
+    # Runs only while exhaustion_short_enabled is on (it rides EXH's signal). Code default OFF; trading_config.json ON.
+    nospot_short_enabled: bool = False
+    nospot_invest_mult: float = 0.5               # absolute-assign margin share — EXH's value today (operator 12-11), its OWN field (never read from exhaustion_*)
+    nospot_lev_mult: float = 0.25                 # × the STRONG_BUY leverage (20 × 0.25 = 5×); a fill holds a bot slot
+    nospot_vol_decay_min: float = 0.9685          # KEEP when vol_decay ≥ this (the cell's frozen cut; on top of exhaustion_vol_decay_min)
+    nospot_gla_chg1h_min: float = 0.0             # KEEP when the global long/short account ratio's 1 h % change ≥ this (unreadable → no trade)
     # 🔁💰 2026-12-01 ENCORE_LONG (DECISION_LOG 677 — operator-approved PAPER run, DECLARED OVERRIDE). Pure rules: services/encore.py. A WILLY_HT setup (bought, or
     # refused by HT's own filters) that touched +6 net before −4 and then closes a 5m candle ≥ +10 % above HT's entry is bought AGAIN as its own sleeve when the coin
     # traded ≥ $130M in 24 h and is not in the CHURN zone (market buys ≤ 50.3 % ∧ 24 h volume > 1.613 × its week). −10 net stop, 5 × ATR(1h) trail, 5 days; the

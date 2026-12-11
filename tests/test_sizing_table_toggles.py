@@ -23,6 +23,7 @@ ROWS = {
     "dist": ("short", "config-dist-enabled", None, "config-dist-invest-mult", "config-dist-lev-mult"),
     "fbs": ("short", "config-fbs-enabled", None, "config-fbs-invest-mult", "config-fbs-lev-mult"),
     "enc": ("long", "config-enc-enabled", None, "config-enc-invest-mult", "config-enc-lev-mult"),   # ENCORE_LONG is a LONG sleeve → switch in the LONG column
+    "nsp": ("short", "config-nsp-enabled", "config-exh-enabled", "config-nsp-invest-mult", "config-nsp-lev-mult"),   # 🚫🔭 (727) rides EXH's signal → dimmed while EXH is off
 }
 
 
@@ -92,7 +93,7 @@ def test_inv_lev_editable_or_gray_mirror(key):
 
 def test_proxies_add_no_id_and_no_config_key():
     proxies = re.findall(r"<input[^>]*\bss-proxy\b[^>]*>", HTML)
-    assert len(proxies) == 16                                                         # 5 toggles + 3 × (inv, lev) + HT's own Lev (DL 717) + Inv (DL 718)
+    assert len(proxies) == 19                                                         # 5 toggles + 3 × (inv, lev) + HT's own Lev (DL 717) + Inv (DL 718) + 🚫🔭 NOSPOT toggle / inv / lev (DL 727)
     assert all(" id=" not in p for p in proxies)                                      # invisible to load / save (they walk ids)
     for tok in ("ss-proxy", "ss-hide-inactive", "ss_hide_inactive", "data-src"):
         assert tok not in SAVE and tok not in LOAD

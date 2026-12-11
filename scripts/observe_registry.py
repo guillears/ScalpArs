@@ -197,6 +197,11 @@ BOOKED = {   # booked P&L — `era` = drops fills by WILLY exit era (registered 
     # 🫗 (689) re-based 2026-12-03 on the buyers-fade exit: the revert alert counts fills from the DL 689 deploy; the FADE gate walks today's trail vs each fade sale
     "scout_encore_long_677.py": {"encore_stop_pct": 10.0, "encore_atr_trail_mult": 5.0, "encore_oi_exit_min_gain_pct": 100.0, "encore_oi_exit_drop_pct": 0.0,
                                  "encore_max_hold_hours": 120.0, "encore_fade_exit_min_gain_pct": 30.0},
+    # 🚫🔭 (727) NOSPOT_SHORT's revert alert + go-live read judge booked fills → pinned to the exit it runs (EXHAUSTION's) AND its frozen filters
+    # (a filter / entry / exit change restarts the go-live count — protocol ①; a size change does not)
+    "scout_nospot_short_727.py": {"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5,
+                                  "exhaustion_sl_cap_pct": 6.0, "exhaustion_max_hold_hours": 24.0, "exhaustion_vol_decay_min": 0.6366,
+                                  "nospot_vol_decay_min": 0.9685, "nospot_gla_chg1h_min": 0.0},
     "scout_fb_quiet_base_654.py": {"flatbase_tp_pct": 5.0, "flatbase_stop_pct": 10.0, "flatbase_max_hold_hours": 72.0,
                                    "flatbase_tp_counts_funding": True, "flatbase_stop_counts_funding": False},
     # 🪫 (578) the EXHAUSTION_SHORT revert gate reads booked fills (re-priced with the modelled slippage) → pinned to the exit the sleeve runs

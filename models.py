@@ -422,6 +422,9 @@ class Order(Base):
     entry_exh_spot_symbol = Column(String(30), nullable=True)     # 🔤 (DECISION_LOG 589) the spot symbol the spot share was read on (1000PEPEUSDT → PEPEUSDT; = pair when spot lists it as is)
     entry_exh_ret_1h_pct = Column(Float, nullable=True)            # 📉 (DECISION_LOG 596, observe) the signal close vs the 5m close 1 h earlier, % — EXH_AFTER_DROP zone −10 … −5
     entry_exh_btc_funding = Column(Float, nullable=True)           # 🫂 (DECISION_LOG 694) BTC's last SETTLED funding (decimal) at the EXH decision
+    entry_nospot_gla = Column(Float, nullable=True)                # 🚫🔭 (DECISION_LOG 727) NOSPOT_SHORT: the global long/short ACCOUNT ratio at the decision (last 5m row ≤ T)
+    entry_nospot_gla_chg1h = Column(Float, nullable=True)          # 🚫🔭 (727) its % change over 1 h (services.nospot.gla_read — the NOSPOT_CROWD gate input)
+    entry_nospot_gla_ts_lag_s = Column(Float, nullable=True)       # 🚫🔭 (727 review) T − the crowd row used, s (0 = the study's T row; the 60-min window ends at that row)
     entry_exh_universe = Column(String(8), nullable=True)          # 🌐 (DECISION_LOG 585) the episode's universe: FRENZY (the FRENZY flag, 20× / $20M) · WIDE (15× / $5M)
     # 📉 (DECISION_LOG 586) DISTRIBUTION_SHORT entry stamps (services/distribution.py) — the episode rides entry_frenzy_spike_at / entry_frenzy_hours,
     # the 24 h volume entry_pair_volume_24h_usd, the funding entry_funding_rate
@@ -1605,6 +1608,57 @@ class ExhaustionSignal(Base):
     cap_entry_side_usd = Column(Float, nullable=True)
     cap_exit_side_usd = Column(Float, nullable=True)
     cap_binding_side = Column(String(5), nullable=True)            # ENTRY · EXIT · NONE
+    cap_final_usd = Column(Float, nullable=True)
+    cap_frac = Column(Float, nullable=True)
+    cap_walk_pct = Column(Float, nullable=True)
+    created_at = Column(DateTime, nullable=True)
+
+
+class NospotSignal(Base):
+    """🚫🔭 2026-12-11 (DECISION_LOG 727) — the NOSPOT_SHORT DECISION JOURNAL: one row per EXHAUSTION signal EXH refused with EXH_NO_SPOT that
+    NOSPOT judged (nospot_short_enabled on), whatever happened: OPENED (order_id) · BLOCKED (block = NOSPOT_NO_DATA / NOSPOT_NO_SIGNAL /
+    NOSPOT_VOL24_LOW / NOSPOT_VOL_DECAY / NOSPOT_VOL_PEAK / NOSPOT_CROWD / NOSPOT_PAIR_HELD) · REFUSED (the open path refused). Its OWN table: the
+    EXH journal keeps its EXH_NO_SPOT row for the same (pair, signal) — unique per (pair, signal_at, is_paper) there — and every EXHAUSTION
+    reader (scout_exh_nospot_630 …) stays untouched. Rides the decisions export as e=NOSPOT rows (nsp_* columns)."""
+    __tablename__ = "nospot_signals"
+    __table_args__ = (UniqueConstraint("pair", "signal_at", "is_paper", name="uq_nospot_signal"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    pair = Column(String(30), nullable=False, index=True)
+    signal_at = Column(DateTime, nullable=False, index=True)       # CLOSE time of the 15m signal bar (naive UTC) = the decision moment
+    is_paper = Column(Boolean, nullable=False, default=True)
+    sleeve = Column(String(16), nullable=False, default="NOSPOT_SHORT")
+    spike_at = Column(DateTime, nullable=True)
+    hours_after_spike = Column(Float, nullable=True)
+    universe = Column(String(8), nullable=True)                    # FRENZY · WIDE (the EXH episode's)
+    status = Column(String(10), nullable=False)                    # OPENED · BLOCKED · REFUSED · FAILED (the judgement raised — best-effort row)
+    block = Column(String(40), nullable=True)
+    reason = Column(String(240), nullable=True)
+    decision_price = Column(Float, nullable=True)
+    rsi_prev = Column(Float, nullable=True)
+    rsi = Column(Float, nullable=True)
+    vol_decay = Column(Float, nullable=True)
+    atr_pct = Column(Float, nullable=True)
+    tp_pct = Column(Float, nullable=True)
+    sl_pct = Column(Float, nullable=True)
+    vol24_usd = Column(Float, nullable=True)
+    q5_usd = Column(Float, nullable=True)
+    ret_1h_pct = Column(Float, nullable=True)
+    gla = Column(Float, nullable=True)                             # the global long/short account ratio (last 5m row ≤ T)
+    gla_chg1h = Column(Float, nullable=True)                       # its % change over 1 h (NOSPOT_CROWD's input)
+    gla_ts_lag_s = Column(Float, nullable=True)                    # T − the crowd row used, s (0 = the T snapshot, as the study)
+    funding_rate = Column(Float, nullable=True)
+    oi_usd = Column(Float, nullable=True)                          # stamp only (no OI gate on this sleeve)
+    oi_vol = Column(Float, nullable=True)                          # oi_usd ÷ vol24_usd (stamp)
+    model_slip_pct = Column(Float, nullable=True)                  # the modelled taker slip at shadow_notional_usd (rows past the kline gates — priceable blocks)
+    shadow_notional_usd = Column(Float, nullable=True)             # the notional NOSPOT's sizing gave at the decision (estimate)
+    order_id = Column(Integer, nullable=True)
+    cap_action = Column(String(8), nullable=True)                  # 📖📊 (584) the depth guard's capacity read (NULL = it did not run)
+    cap_mode = Column(String(8), nullable=True)
+    cap_planned_usd = Column(Float, nullable=True)
+    cap_entry_side_usd = Column(Float, nullable=True)
+    cap_exit_side_usd = Column(Float, nullable=True)
+    cap_binding_side = Column(String(5), nullable=True)
     cap_final_usd = Column(Float, nullable=True)
     cap_frac = Column(Float, nullable=True)
     cap_walk_pct = Column(Float, nullable=True)

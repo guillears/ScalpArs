@@ -413,7 +413,7 @@ def test_gate_review_fixes_and_config_validation():
     assert html.count('data-ss="fzyht"') == 1 and "S.fzyht = { ..._hw, postScale: (_hi > 0 ? 1 : _htf)," in html   # 🎚 (717) a priced row (was info-only)
     main = open(os.path.join(ROOT, "main.py"), encoding="utf-8").read()
     assert "_cfg_errs.extend(_ht_cfg_errors(new_config.thresholds, _ht_base_lev))" in main   # 🎚 (717) checked at the STRONG_BUY leverage
-    assert "'Frenzy-Willy', 'Frenzy-Willy-HT', 'Flatbase-Short', 'Exhaustion-Short', 'Distribution-Short', 'Encore-Long', 'Manual']" in main   # 🩳 (348)
+    assert "'Frenzy-Willy', 'Frenzy-Willy-HT', 'Flatbase-Short', 'Exhaustion-Short', 'Distribution-Short', 'Encore-Long', 'Nospot-Short', 'Manual']" in main   # 🩳 (348)
 
 
 # ─────────────────────────── 📈 (DECISION_LOG 365) the HT re-size ladder in scripts/scout_willy_ht.py ───────────────────────────

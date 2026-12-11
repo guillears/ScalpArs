@@ -34,6 +34,7 @@ NOT_A_MOMENTUM_STAMP = {
     "entry_frenzy_pre_vol15_dec", "entry_frenzy_cloc15", "entry_frenzy_burst_read_ms",   # 💥 (619) WILLY_HT_BURST_REJECTION decision-time values (HT only)
     "entry_exh_spot_symbol",   # 🔤 (589)
     "entry_exh_btc_funding",   # 🫂 (DECISION_LOG 694) EXH sleeve stamp
+    "entry_nospot_gla", "entry_nospot_gla_chg1h", "entry_nospot_gla_ts_lag_s",   # 🚫🔭 (DECISION_LOG 727) NOSPOT_SHORT sleeve stamps
     "entry_dist_bar_ret_pct", "entry_dist_vsw_mult", "entry_dist_pos_ratio", "entry_dist_pos_chg_4h", "entry_dist_atr_pct", "entry_dist_tp_pct",
     "entry_dist_sl_pct", "entry_dist_decision_price", "entry_dist_q5_usd", "entry_dist_model_slip_pct",
     "entry_enc_kind", "entry_enc_ht_price", "entry_enc_touch_min", "entry_enc_up_pct", "entry_enc_vol24_usd", "entry_enc_taker24", "entry_enc_vol24_7d",

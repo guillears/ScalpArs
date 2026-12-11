@@ -32,6 +32,7 @@ SLEEVE_KEY = {
 PARAM_KEY = {
     "FLATBASE_SHORT": ("flatbase_invest_mult", 0.2), "EXHAUSTION_SHORT": ("exhaustion_invest_mult", 0.5),
     "DISTRIBUTION_SHORT": ("distribution_invest_mult", 0.5), "ENCORE_LONG": ("encore_invest_mult", 0.3),
+    "NOSPOT_SHORT": ("nospot_invest_mult", 0.5),   # 🚫🔭 (727) services.nospot.nospot_params
 }
 OWN_KEY = {
     "BULLRUN_LONG": ("bullrun_invest_mult", 1.0), "BULLRUN": ("bullrun_invest_mult", 1.0),

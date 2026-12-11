@@ -33,11 +33,11 @@ def _ev(ts: float, tag: str, pair: str, side, msg: str) -> Dict:
 
 async def history_events(db, is_paper: bool, hours: float = 24.0) -> List[Dict]:
     from sqlalchemy import and_, or_, select
-    from models import BlockedSignal, DistributionSignal, ExhaustionSignal, FlatbaseEpisode, Order
+    from models import BlockedSignal, DistributionSignal, ExhaustionSignal, FlatbaseEpisode, NospotSignal, Order
     since = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=max(1.0, min(72.0, float(hours or 24))))
     out: List[Dict] = []
 
-    for model, tag in ((ExhaustionSignal, "EXHAUSTION_SHORT"), (DistributionSignal, "DISTRIBUTION_SHORT")):
+    for model, tag in ((ExhaustionSignal, "EXHAUSTION_SHORT"), (DistributionSignal, "DISTRIBUTION_SHORT"), (NospotSignal, "NOSPOT_SHORT")):   # 🚫🔭 (727)
         try:
             res = await db.execute(select(model.pair, model.signal_at, model.status, model.block, model.reason).where(and_(
                 model.is_paper == is_paper, model.signal_at >= since, model.status != "OPENED")))

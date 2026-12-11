@@ -30,6 +30,7 @@ RTP_SLEEVES = {"FRENZY_WILLY": "resting_tp_willy_enabled", "FRENZY_LITE": "resti
                "FRENZY_WILLY_HT": "resting_tp_willy_enabled",   # 🎲¼ 341: the quarter-size WILLY runs WILLY's exit — WILLY's switch
                "FLATBASE_SHORT": "resting_tp_flatbase_enabled",   # 🩳 348: the −8 % PRICE take profit (net target derived per row, rtp_row_target)
                "EXHAUSTION_SHORT": "resting_tp_exhaustion_enabled",
+               "NOSPOT_SHORT": "resting_tp_exhaustion_enabled",   # 🚫🔭 727: EXACTLY the EXHAUSTION exit — the row TP rests on EXH's switch
                "DISTRIBUTION_SHORT": "resting_tp_distribution_enabled",   # 📉 586: the row's min(20 × ATR, 10 %) PRICE take profit (net derived per row)   # 🪫 578: the row's min(3 × ATR, 5 %) PRICE take profit (net derived per row)
                "FLIP:FAN_RATIO_GATE": "resting_tp_flip_fan_enabled"}   # 🎯 563: the FAN flip's fixed net TP (row-derived: Order.flip_fan_tp_pct)
 FLIP_FAN_ES, FLIP_FAN_TP_REASON = "FLIP:FAN_RATIO_GATE", "FLIP_FAN_TP"   # 🎯 (563) the close reason (already FLIP_-prefixed for the close funnel)
@@ -104,8 +105,8 @@ def rtp_row_target(th, row, held_minutes=None) -> Optional[Tuple[float, str]]:
             return _flatbase_row_target(th, row)   # 🩳 (348) the PRICE TP → the row's own net target (its entry fee)
         if why is None and str(getattr(row, 'entry_strategy', None) or "") == "DISTRIBUTION_SHORT":
             return _distribution_row_target(th, row)   # 📉 (586) the row's own PRICE TP (entry_dist_tp_pct) → its net target
-        if why is None and str(getattr(row, 'entry_strategy', None) or "") == "EXHAUSTION_SHORT":
-            return _exhaustion_row_target(th, row)   # 🪫 (578) the row's own PRICE TP (entry_exh_tp_pct) → its net target
+        if why is None and str(getattr(row, 'entry_strategy', None) or "") in ("EXHAUSTION_SHORT", "NOSPOT_SHORT"):
+            return _exhaustion_row_target(th, row)   # 🪫 (578) the row's own PRICE TP (entry_exh_tp_pct) → its net target · 🚫🔭 (727) NOSPOT too
         if why is None and str(getattr(row, 'entry_strategy', None) or "") in ("FRENZY_WILLY", "FRENZY_WILLY_HT"):
             if _f(getattr(row, 'frenzy_willy_runner_k', None)):   # 🏃 (DECISION_LOG 541) a runner row trails past its target — no resting limit
                 return None
@@ -225,7 +226,7 @@ def rtp_target(th, entry_strategy, held_minutes=None, lite_tp=None, willy_tp=Non
         elif es == "DISTRIBUTION_SHORT":   # 📉 (586) the nominal = the TP cap — the row-derived net is placed
             from services.distribution import distribution_params
             tp, why = distribution_params(th)['tp_cap'], "FRENZY_TP"
-        elif es == "EXHAUSTION_SHORT":   # 🪫 (578) the nominal = the TP cap — the row-derived net (rtp_row_target, the row's own level) is placed
+        elif es in ("EXHAUSTION_SHORT", "NOSPOT_SHORT"):   # 🚫🔭 (727) NOSPOT = EXH's exit · 🪫 (578) the nominal = the TP cap — the row-derived net (rtp_row_target, the row's own level) is placed
             from services.exhaustion import exhaustion_params
             tp, why = exhaustion_params(th)['tp_cap'], "FRENZY_TP"
         else:

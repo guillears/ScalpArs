@@ -134,7 +134,8 @@ EXIT = {
 # booked side is the second chance at the shipped knobs → a change to either makes the line STALE
 # 🎯👁 (605) DIST_TP_SHADOW walks real DIST fills at TP 5 / 8 vs today's Exit B TP with the fill's own stop, 24 h → pinned to Exit B
 # 🪢 (647) DIST_TRAIL_SHADOW (Exit B + the +2 % / 0.5 × ATR trail) rides the same file and the same Exit B pins
-EXIT["scout_dist_tp_shadow.py"] = dict(dl="605 · 647", sleeves="DISTRIBUTION_SHORT", walks={"distribution_tp_atr_mult": 20.0, "distribution_tp_cap_pct": 10.0,
+# 4️⃣ (728) DIST_TP4_SHADOW (TP 4 % vs Exit B) rides the same file and the same Exit B pins
+EXIT["scout_dist_tp_shadow.py"] = dict(dl="605 · 647 · 728", sleeves="DISTRIBUTION_SHORT", walks={"distribution_tp_atr_mult": 20.0, "distribution_tp_cap_pct": 10.0,
                                        "distribution_sl_atr_mult": 1.5, "distribution_sl_cap_pct": 6.0, "distribution_max_hold_hours": 24.0})
 # ⚡👁 (721) quick take-profit lines: a fired fill books +X − 0.07, every other fill keeps its BOOKED % under today's exit → Δ is measured
 # against the live exit; a change of the sleeve's TP / stop / hold makes the comparison stale → ⚠ STALE (re-base or retire the same day)

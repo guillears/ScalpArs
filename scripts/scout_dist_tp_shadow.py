@@ -29,6 +29,12 @@ RULE       every CLOSED DISTRIBUTION_SHORT fill opened ≥ the DL 605 commit + 1
            🔒 frozen ONCE (key DIST_TRAIL_SHADOW, same state file) at the first k ≥ 30 priced fills on ≥ 10 UTC days: arm_verdict on Δ = trail − today
            (one-sided day-cluster bootstrap P(mean Δ > 0) ≥ 0.95 ∧ mean Δ without the best 5 % > 0) → SHIP CANDIDATE (operator decides) · else NO
            SHIP (keep Exit B); the risk read (DCR / max DD / worst day at 0.61, today vs trail) shown beside it. Same freeze holds.
+4️⃣ TP 4    (DECISION_LOG 728, operator 2026-12-12 "yes add TP 4 to the DIST shadow") DIST_TP4_SHADOW — the same walk at TP 4 % (Exit B stop / 24 h,
+           maker TP ≥ 0.05 % through) vs today's Exit B. Every listed fill shows its TP 4 walk (information); the READ counts only fills opened
+           ≥ the DL 728 commit + 10 min (B28 made the case — 15 fills +1.34 pts/fill, CI −1.36 … +3.87 — so B28 is in-sample and never counted;
+           backtest 1,493 fills −0.46 / fill, 0 / 7 half-years: reports/TP4_EXH_DIST_2026-12-12_data). A fill whose own TP is ≤ 4 % is not a test
+           (out of the read, counted). 🔒 frozen ONCE (key DIST_TP4_SHADOW, same state file) at the first k ≥ 30 priced fills on ≥ 10 UTC days:
+           arm_verdict on Δ = TP 4 − today → SHIP CANDIDATE (operator decides) · else NO SHIP; risk read (DCR / max DD / worst day at 0.61) beside it.
 Usage: venv/bin/python -I scripts/scout_dist_tp_shadow.py"""
 import json
 import os
@@ -64,6 +70,7 @@ HOLD_H, MIN1, HOUR, DAY, PAGE = 24, 60_000, 3_600_000, 86_400_000, 900
 N_MIN, DAYS_MIN, P_MIN, BOOT, SEED, TOP = 30, 10, 0.95, 4000, 7, 0.05
 SIZE = 0.61
 TR_DL, TR_KEY, TR_ARM, TR_K = 647, "DIST_TRAIL_SHADOW", 2.0, 0.5   # 🪢 (647) arm +2 % (best low), trail 0.5 × entry ATR
+T4_DL, T4_KEY, T4_TP = 728, "DIST_TP4_SHADOW", 4.0                  # 4️⃣ (728) TP 4 % vs Exit B, forward from the DL 728 commit + 10 min
 
 
 def _thresholds():
@@ -145,13 +152,14 @@ def walk_trail(bars, E, te, tp, sl, atr, slip=0.0, entry_slip=None, arm=TR_ARM, 
     return "PENDING", np.nan, None
 
 
-def trail_risk(rows, d0, d1):
-    """🪢 (647) one-size DCR / max DD / worst day, today vs trail; rows = [((close day today, close day trail), net_today, net_trail)]. PURE."""
+def trail_risk(rows, d0, d1, alt="TRAIL"):
+    """🪢 (647) one-size DCR / max DD / worst day, today vs the alternative (TRAIL; 4️⃣ 728: TP4); rows = [((close day today, close day alt),
+    net_today, net_alt)]. PURE."""
     if not rows:
         return {}
     days = np.arange(d0, d1 + 1)
     out = {}
-    for n, j in (("TODAY", 1), ("TRAIL", 2)):
+    for n, j in (("TODAY", 1), (alt, 2)):
         r = pd.Series([x[j] for x in rows]).groupby([x[0][j - 1] for x in rows]).sum().reindex(days, fill_value=0.0).values
         g = np.maximum(1 + r * SIZE / 100, 1e-9); eq = np.cumprod(g)
         out[n] = dict(dcr=round((eq[-1] ** (1 / len(g)) - 1) * 100, 3),
@@ -240,7 +248,7 @@ def newest_export():
     return t
 
 
-def report(frame=None, since_ms=None, state_path=STATE, now_ms=None, bars_fn=None, newest=None, tr_since_ms=None):
+def report(frame=None, since_ms=None, state_path=STATE, now_ms=None, bars_fn=None, newest=None, tr_since_ms=None, t4_since_ms=None):
     now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
     L = [f"## 🎯👁 DIST_TP_SHADOW (DECISION_LOG {DL}, OBSERVE only) — DISTRIBUTION_SHORT at TP 5 % / 8 % vs today's TP, on real fills "
          "(1m walk from the real fill price from the next minute, the fill's own stop first, TP ≥ 0.05 % through, 24 h; modelled slip; no funding)", ""]
@@ -267,6 +275,8 @@ def report(frame=None, since_ms=None, state_path=STATE, now_ms=None, bars_fn=Non
     bud, rows, par, stopped = LS.Budget(), [], [], False
     trs = tr_since_ms if tr_since_ms is not None else _GK.dl_deploy_ms(TR_DL, lag_min=0, label=TR_KEY)   # 🪢 (647) the trail line's own floor
     trows, tr_ne = [], []
+    t4s = t4_since_ms if t4_since_ms is not None else _GK.dl_deploy_ms(T4_DL, lag_min=10, label=T4_KEY)    # 4️⃣ (728) its own floor
+    t4rows, t4_ne, t4_out, t4_all = [], [], 0, []
     for r in a.itertuples():
         E, slip = _f(r.entry_price), _f(getattr(r, "entry_dist_model_slip_pct", None)) or 0.0
         tp0, sl = row_levels(r, _TH_NS)                 # the stamps, else the caps — the levels the engine ran (services.distribution)
@@ -286,6 +296,18 @@ def report(frame=None, since_ms=None, state_path=STATE, now_ms=None, bars_fn=Non
                 tr_ne.append(r.o)                               # no ATR stamp (never priceable) / no complete path → out of the trail read
             else:
                 trows.append(None)
+        w4, v4, x4 = (walk_x(bars, E, te, T4_TP, sl, slip, es) if (bars and tp0 and T4_TP < tp0) else (w0, v0, x0))
+        if v0 == v0 and v4 == v4 and tp0 and tp0 > T4_TP:
+            t4_all.append(v4 - v0)                              # 4️⃣ (728) every listed fill that tests TP 4 — information only, never counted
+        if t4s is not None and te >= int(t4s):                  # 4️⃣ (728) the TP 4 read — its own floor / list / pending
+            if not (tp0 and tp0 > T4_TP):
+                t4_out += 1                                     # own TP ≤ 4 % → not a test of TP 4
+            elif v0 == v0 and v4 == v4:
+                t4rows.append((te // DAY, v0, v4, r.o, (x0 // DAY, x4 // DAY)))
+            elif bars is not None and now_ms > te + STALE_H * HOUR:
+                t4_ne.append(r.o)
+            else:
+                t4rows.append(None)
         if any(v != v for v in vals):
             if bars is not None and now_ms > te + STALE_H * HOUR:
                 L.append(f"  · {r.pair} {r.o:%m-%d %H:%M} → NOT_EVALUABLE (no complete price path) — out of the read")
@@ -297,7 +319,8 @@ def report(frame=None, since_ms=None, state_path=STATE, now_ms=None, bars_fn=Non
             par.append(abs(v0 - _f(r.pnl_percentage)))
         rows.append((te // DAY, v0, vals[1], vals[2], r.o, (x0 // DAY, arms[0][2] // DAY, arms[1][2] // DAY), tp0))
         L.append(f"  · {r.pair} {r.o:%m-%d %H:%M} booked {_f(r.pnl_percentage) or 0:+.2f} · today TP {tp0:g} {w0} {v0:+.2f} · "
-                 f"TP 5 {arms[0][0]} {vals[1]:+.2f} (Δ {vals[1] - v0:+.2f}) · TP 8 {arms[1][0]} {vals[2]:+.2f} (Δ {vals[2] - v0:+.2f})")
+                 f"TP 5 {arms[0][0]} {vals[1]:+.2f} (Δ {vals[1] - v0:+.2f}) · TP 8 {arms[1][0]} {vals[2]:+.2f} (Δ {vals[2] - v0:+.2f}) · "
+                 f"TP 4 {w4} {v4:+.2f} (Δ {v4 - v0:+.2f})")
     done = []
     for x in rows:                      # fill order; the read waits at the first unpriced fill
         if x is None:
@@ -355,12 +378,37 @@ def report(frame=None, since_ms=None, state_path=STATE, now_ms=None, bars_fn=Non
     L += trail_section(trows, tr_ne, trs, st, state_path, now_ms, stopped, newest)
     L.append("  Evidence (DL 603, never counted): backtest 1,547 fills — same size TP 10 +0.93 vs 8 +0.81 vs 5 +0.60 %/fill; equal drawdown "
              "ALL P(better) 0.35–0.52 · HOLDOUT 0.75–0.81 (ranges include 0). A SHIP CANDIDATE is decided with the DIST size (pre-live list).")
+    L += tp4_section(t4rows, t4_ne, t4s, st, state_path, now_ms, stopped, newest, t4_out, t4_all)
     return L + [""]
 
 
 def trail_section(trows, tr_ne, trs, st, state_path, now_ms, stopped, newest):
     """🪢 (647) the DIST_TRAIL_SHADOW summary + its frozen read (own key). Summaries only."""
-    L = ["", f"### 🪢 DIST_TRAIL_SHADOW (DECISION_LOG {TR_DL}, OBSERVE only) — Exit B + ATR trail (armed at +{TR_ARM:g} %, {TR_K:g} × entry ATR) vs Exit B"]
+    return _paired_section(
+        trows, tr_ne, trs, st, state_path, now_ms, stopped, newest, dl=TR_DL, key=TR_KEY, alt="trail", risk_name="TRAIL",
+        title=f"### 🪢 DIST_TRAIL_SHADOW (DECISION_LOG {TR_DL}, OBSERVE only) — Exit B + ATR trail (armed at +{TR_ARM:g} %, {TR_K:g} × entry ATR) vs Exit B",
+        evidence="  Evidence (DL 645, never counted): backtest HOLDOUT Δ −0.61 / trade, 0 / 7 half-years, DCR +0.85 → +0.24 %/day, max DD −55 → −25 %;"
+                 " batch 11-19 → 11-25 (in-sample) −1.83 → −0.35.")
+
+
+def tp4_section(rows, ne, since, st, state_path, now_ms, stopped, newest, n_out, all_d):
+    """4️⃣ (728) the DIST_TP4_SHADOW summary + its frozen read (own key). Summaries only."""
+    d = np.asarray(all_d, float)
+    info = (f"  every listed fill (information, never counted): {len(d)} priced · Σ Δ TP 4 − Exit B {d.sum():+.2f} · mean {d.mean():+.2f} · "
+            f"better {100 * (d > 0).mean():.0f} % · worse {100 * (d < 0).mean():.0f} %" if len(d) else "  every listed fill: none priced yet")
+    return _paired_section(
+        rows, ne, since, st, state_path, now_ms, stopped, newest, dl=T4_DL, key=T4_KEY, alt="TP 4", risk_name="TP4",
+        title=f"### 4️⃣ DIST_TP4_SHADOW (DECISION_LOG {T4_DL}, OBSERVE only) — TP {T4_TP:g} % (Exit B stop / 24 h) vs Exit B",
+        pre=[info], extra=(f" · {n_out} with own TP ≤ {T4_TP:g} % (not a test)" if n_out else ""),
+        evidence="  Evidence (DL 728, never counted): B28 real 15 fills (in-sample, made the case) +0.75 → +2.09 %/fill, Δ +1.34 (90 % CI −1.36 … +3.87);"
+                 " backtest 1,493 fills +0.98 → +0.51, Δ −0.46 (−0.68 … −0.25), 0 / 7 half-years, HOLDOUT −0.34 (−0.64 … −0.05).")
+
+
+def _paired_section(trows, tr_ne, trs, st, state_path, now_ms, stopped, newest, dl, key, alt, risk_name, title, evidence, pre=(), extra=""):
+    """a forward paired line (Δ = alt − Exit B) with its own floor, frozen ONCE on its own key at the first k ≥ N_MIN fills on ≥ DAYS_MIN days.
+    rows = [(day, net_today, net_alt, opened, (close day today, close day alt))] | None (pending) in fill order. Summaries only."""
+    TR_DL, TR_KEY = dl, key                                                      # noqa: N806 (the 647 body, parameterised)
+    L = ["", title, *pre]
     if trs is None:
         return L + [f"  ⚠ NOT EVALUABLE — the DECISION_LOG {TR_DL} commit is not in git yet; nothing is counted."]
     done = []
@@ -370,8 +418,8 @@ def trail_section(trows, tr_ne, trs, st, state_path, now_ms, stopped, newest):
         done.append(x)
     d = np.array([x[2] - x[1] for x in done], float)
     L.append(f"  forward (opened ≥ {pd.Timestamp(int(trs), unit='ms'):%Y-%m-%d %H:%M} UTC): priced {len(done)} on {len({x[0] for x in done})} days"
-             + (f" · Exit B {np.mean([x[1] for x in done]):+.2f} → trail {np.mean([x[2] for x in done]):+.2f} %/fill · Σ Δ {d.sum():+.2f} · "
-                f"better {100 * (d > 0).mean():.0f} %" if len(done) else "") + (f" · {len(tr_ne)} not evaluable" if tr_ne else "")
+             + (f" · Exit B {np.mean([x[1] for x in done]):+.2f} → {alt} {np.mean([x[2] for x in done]):+.2f} %/fill · Σ Δ {d.sum():+.2f} · "
+                f"better {100 * (d > 0).mean():.0f} %" if len(done) else "") + (f" · {len(tr_ne)} not evaluable" if tr_ne else "") + extra
              + (" · the read waits at a pending fill" if len(done) < len(trows) else ""))
     rec = (st or {}).get(TR_KEY) if isinstance(st, dict) else None
     if rec is not None and not (isinstance(rec, dict) and {"run_at", "k", "state"} <= set(rec)):
@@ -390,10 +438,10 @@ def trail_section(trows, tr_ne, trs, st, state_path, now_ms, stopped, newest):
             L.append(f"  Now: {sv} — {tx} · ⏸ freezing deferred: " + " · ".join(hold))
         else:
             pr = done[:k]
-            rk = trail_risk([(x[4], x[1], x[2]) for x in pr], int(min(min(x[4]) for x in pr)), int(max(max(x[4]) for x in pr)))
+            rk = trail_risk([(x[4], x[1], x[2]) for x in pr], int(min(min(x[4]) for x in pr)), int(max(max(x[4]) for x in pr)), risk_name)
             rec = dict(run_at=pd.Timestamp(now_ms, unit="ms").strftime("%Y-%m-%d %H:%M UTC"), k=k, state=sv, detail=tx, risk=rk)
             try:
-                with open(state_path) as fh:            # re-read: the TP-shadow read may have written its key this run
+                with open(state_path) as fh:            # re-read: the TP-shadow / other paired read may have written its key this run
                     cur = json.load(fh)
             except (FileNotFoundError, OSError, ValueError):
                 cur = dict(st)
@@ -412,8 +460,7 @@ def trail_section(trows, tr_ne, trs, st, state_path, now_ms, stopped, newest):
             L.append(f"    risk at 0.61 × equity — {n}: DCR {v.get('dcr')} %/day · max DD {v.get('dd')} % · worst day {v.get('worst')} %")
     elif not k:
         L.append(f"  Now: ⏳ COLLECTING — {len(done)}/{N_MIN} fills on {len({x[0] for x in done})}/{DAYS_MIN} days")
-    L.append("  Evidence (DL 645, never counted): backtest HOLDOUT Δ −0.61 / trade, 0 / 7 half-years, DCR +0.85 → +0.24 %/day, max DD −55 → −25 %;"
-             " batch 11-19 → 11-25 (in-sample) −1.83 → −0.35.")
+    L.append(evidence)
     return L
 
 

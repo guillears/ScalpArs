@@ -61,7 +61,8 @@ DEFAULTS = dict(rsi_period=14, rsi_level=70.0, vol_decay_min=0.6366, ssc_max=-0.
                 oivol_ssc_min=-0.0366, oivol_min=0.128,   # 🧯 (DECISION_LOG 582) EXH_SSC_OIVOL block cuts
                 wide_vol_mult=15.0, wide_min_vol=5e6,     # 🌐 (DECISION_LOG 585) the WIDE universe
                 bear_max=80.0, min_h_spike=0.5,           # 🌡⏱ (DECISION_LOG 650) EXH_BEAR80 / EXH_EARLY_SPIKE cuts
-                crowded_max=0.0)                          # 🫂 (DECISION_LOG 694) EXH_CROWDED_SHORTS: block while BTC's last SETTLED funding < this (decimal)
+                crowded_max=0.0,                          # 🫂 (DECISION_LOG 694) EXH_CROWDED_SHORTS: block while BTC's last SETTLED funding < this (decimal)
+                e2_runup_max=5.0, e2_age_min=1.0)         # 🕯 (DECISION_LOG 747) EXH_E2: block run-up 3 h ≤ this % ∧ 24 h high older than this many hours
 FIELDS = dict(rsi_period='exhaustion_rsi_period', rsi_level='exhaustion_rsi_level', vol_decay_min='exhaustion_vol_decay_min',
               ssc_max='exhaustion_spot_share_chg_max', tp_atr='exhaustion_tp_atr_mult', tp_cap='exhaustion_tp_cap_pct',
               sl_atr='exhaustion_sl_atr_mult', sl_cap='exhaustion_sl_cap_pct', max_hold_h='exhaustion_max_hold_hours',
@@ -69,7 +70,8 @@ FIELDS = dict(rsi_period='exhaustion_rsi_period', rsi_level='exhaustion_rsi_leve
               lev='exhaustion_lev_mult', oivol_ssc_min='exhaustion_ssc_oivol_ssc_min', oivol_min='exhaustion_ssc_oivol_oivol_min',
               wide_vol_mult='exhaustion_wide_spike_vol_mult', wide_min_vol='exhaustion_wide_min_vol_usd',
               bear_max='exhaustion_bear_pct_max', min_h_spike='exhaustion_min_hours_after_spike',
-              crowded_max='exhaustion_crowded_shorts_btc_funding_max')
+              crowded_max='exhaustion_crowded_shorts_btc_funding_max',
+              e2_runup_max='exhaustion_e2_runup_max_pct', e2_age_min='exhaustion_e2_high_age_min_h')
 MAX_H_CAP = 100.0                          # the 1,500-bar window must hold the spike bar, 25 h of volume and the RSI warm-up
 _RANGES = dict(rsi_period=("a whole number ≥ 2 and ≤ 50", lambda x: 2 <= x <= 50 and x == int(x)),
                rsi_level=("a number > 50 and < 100", lambda x: 50 < x < 100),
@@ -87,7 +89,9 @@ _RANGES = dict(rsi_period=("a whole number ≥ 2 and ≤ 50", lambda x: 2 <= x <
                wide_min_vol=("a number ≥ 0 (USD)", lambda x: x >= 0),
                bear_max=("a number ≥ 50 and ≤ 100 (market bearish %)", lambda x: 50 <= x <= 100),
                min_h_spike=("a number ≥ 0 and ≤ 24 (hours after the spike)", lambda x: 0 <= x <= 24),
-               crowded_max=("a number ≥ −0.001 and ≤ 0.001 (BTC funding per settlement, a decimal — 0 = block below zero)", lambda x: -0.001 <= x <= 0.001))
+               crowded_max=("a number ≥ −0.001 and ≤ 0.001 (BTC funding per settlement, a decimal — 0 = block below zero)", lambda x: -0.001 <= x <= 0.001),
+               e2_runup_max=("a number ≥ −20 and ≤ 50 (the coin's 3 h run-up, %)", lambda x: -20.0 <= x <= 50.0),
+               e2_age_min=("a number ≥ 0 and ≤ 23 (hours since the 24 h high)", lambda x: 0 <= x <= 23.0))
 
 # the journal's status (models.ExhaustionSignal) — one row per evaluated signal
 ST_OPENED, ST_BLOCKED, ST_REFUSED = "OPENED", "BLOCKED", "REFUSED"
@@ -98,6 +102,7 @@ B_PAIR_HELD, B_OPEN_REFUSED, B_FAILED, B_LATE = "EXH_PAIR_HELD", "EXH_OPEN_REFUS
 B_SSC_OIVOL, B_SSC_OIVOL_UNREAD = "EXH_SSC_OIVOL", "EXH_SSC_OIVOL_UNREAD"   # 🧯 (DECISION_LOG 582) the block · the fail-open counter
 B_BEAR80, B_BEAR80_UNREAD, B_EARLY_SPIKE = "EXH_BEAR80", "EXH_BEAR80_UNREAD", "EXH_EARLY_SPIKE"   # 🌡⏱ (DECISION_LOG 650)
 B_CROWDED, B_CROWDED_UNREAD = "EXH_CROWDED_SHORTS", "EXH_CROWDED_SHORTS_UNREAD"   # 🫂 (DECISION_LOG 694) the block · the fail-open counter
+B_E2, B_E2_UNREAD = "EXH_E2", "EXH_E2_UNREAD"   # 🕯 (DECISION_LOG 747) the block · the fail-open counter
 C_SPOT_MAPPED = "EXH_SPOT_MAPPED"   # 🔤 (DECISION_LOG 589) engine counter (NOT a filter block): a perp read against its prefix-stripped spot symbol
 B_SPOT_MISMATCH = "EXH_SPOT_MISMATCH"   # 🔤 (589 re-review 5) a mapped spot coin that does not price like the perp (or an unreadable close) → blocked
 B_SPOT_MISMATCH_TXT = "mapped spot price mismatch"
@@ -134,7 +139,7 @@ def exhaustion_config_errors(th, base_leverage=20.0) -> list:
     errs = []
     for k in ('exhaustion_short_enabled', 'resting_tp_exhaustion_enabled', 'momentum_long_entries_enabled', 'momentum_short_entries_enabled',
               'exhaustion_ssc_oivol_block_enabled', 'exhaustion_wide_enabled', 'exhaustion_bear80_block_enabled',
-              'exhaustion_early_spike_block_enabled', 'exhaustion_crowded_shorts_block_enabled'):
+              'exhaustion_early_spike_block_enabled', 'exhaustion_crowded_shorts_block_enabled', 'exhaustion_e2_block_enabled'):
         if not isinstance(getattr(th, k, True), bool):
             errs.append(f"{k} must be true or false")
     vals = {}
@@ -580,6 +585,82 @@ def crowded_block(btc_funding, th) -> Tuple[Optional[str], bool, str]:
         return None, False, ""
     except Exception:
         return None, True, "crowded-shorts judge error (fail-open)"
+
+
+# 🕯 (DECISION_LOG 747, operator 2026-12-12 "yes build E2 as filter", DECLARED OVERRIDE, PAPER) EXH_E2 — an EXH short that rolled over WITHOUT a
+# fresh push (the coin rose ≤ 5 % over the 3 h before the signal) under an OLD 24 h high (set > 1 h before the signal): a stale top that can
+# re-break up, not a fresh top rolling over. FRENZY universe only (the evidence is FRENZY-only; WIDE keeps its own gates). Backtest 1,672 EXH
+# fills 2024–26 at today's exit: zone 39 · 33 % · −0.86 vs +1.20; blocking total +1,946 → +1,979, DCR +1.19 → +1.21 %/day, max DD −41.3 →
+# −36.5 % (DESIGN 11 · −1.00, HOLDOUT 28 · −0.80). Locked bar misses only confidence (P 0.83 < 0.95) → declared override. The research read
+# 1m bars (scripts/scout_exh_e2_741.py); live reads the 5m perp klines _exhaustion_judge already holds (same span, same max high; the high's
+# bar open can be ≤ 4 min earlier). Unreadable → FAIL-OPEN (counted EXH_E2_UNREAD).
+E2_MIN_BARS_24H, E2_MIN_BARS_3H = 270, 33    # real 5m bars (of 288 / 36) in the 24 h / 3 h before the signal; fewer → UNREAD
+
+
+def e2_enabled(th) -> bool:
+    """the EXH_E2 switch (exhaustion_e2_block_enabled); anything but True = off."""
+    return getattr(th, 'exhaustion_e2_block_enabled', False) is True
+
+
+def e2_features(rows, T) -> Tuple[Optional[float], Optional[float]]:
+    """(run-up 3 h %, hours since the 24 h high) at the signal close T from the perp 5m klines ([open ms, o, h, l, c, …], closed bars only).
+    Bars used: open in [T − 24 h, T) (grid5: CLOSED by T). run-up = the close of the last of them ÷ the open of the first bar opening ≥ T − 3 h,
+    − 1, × 100. age = (T − the open of the bar holding the max high; the OLDEST bar if the max repeats, = np.argmax) ÷ 1 h. Fewer than
+    E2_MIN_BARS_24H real bars in the 24 h or E2_MIN_BARS_3H in the 3 h → (None, None). PURE, never raises."""
+    try:
+        T = int(T)
+        lo, lo3 = T - 24 * HOUR_MS, T - 3 * HOUR_MS
+        real = set()
+        for r in rows or []:
+            t0 = int(r[0])
+            if t0 % BAR_MS == 0 and lo <= t0 and t0 + BAR_MS <= T:
+                real.add(t0)
+        if len(real) < E2_MIN_BARS_24H or sum(1 for t0 in real if t0 >= lo3) < E2_MIN_BARS_3H:
+            return None, None
+        g = grid5(rows, T)
+        if g is None:
+            return None, None
+        t, o, h, _l, c, _q = g
+        idx = [i for i, t0 in enumerate(t) if t0 >= lo]
+        i3 = [i for i in idx if t[i] >= lo3]
+        if not idx or not i3:
+            return None, None
+        first3 = next((i for i in i3 if t[i] in real), None)   # a real bar's open (a filled gap bar has no open of its own)
+        if first3 is None or not o[first3] or o[first3] <= 0:
+            return None, None
+        run = (c[idx[-1]] / o[first3] - 1.0) * 100.0
+        hmax, ih = None, None
+        for i in idx:
+            if t[i] not in real:              # (747 review) a grid5 gap-filler carries the previous close (maybe from before the window) — skip it
+                continue
+            if hmax is None or h[i] > hmax:   # strict → the OLDEST bar wins a tie (np.argmax)
+                hmax, ih = h[i], i
+        age = (T - t[ih]) / HOUR_MS
+        if not (math.isfinite(run) and math.isfinite(age)):
+            return None, None
+        return run, age
+    except Exception:
+        return None, None
+
+
+def e2_block(runup, age, universe, th) -> Tuple[Optional[str], bool, str]:
+    """(block code or None, unread, reason). Switch off or a WIDE episode → (None, False, ""). Unreadable → (None, True, why) — FAIL-OPEN.
+    BLOCK iff run-up ≤ exhaustion_e2_runup_max_pct AND age > exhaustion_e2_high_age_min_h. Never raises."""
+    try:
+        if not e2_enabled(th):
+            return None, False, ""
+        if str(universe or UNIV_FRENZY).upper() != UNIV_FRENZY:
+            return None, False, ""
+        u, a = _fin(runup), _fin(age)
+        if u is None or a is None:
+            return None, True, "3 h run-up / 24 h high age unreadable — EXH_E2 skipped (fail-open)"
+        p = exhaustion_params(th)
+        if u <= p['e2_runup_max'] + 1e-12 and a > p['e2_age_min']:
+            return B_E2, False, (f"3 h run-up {u:+.2f} % ≤ {p['e2_runup_max']:g} % under a 24 h high {a:.2f} h old > {p['e2_age_min']:g} h — "
+                                 "no fresh push under a stale top (DL 747 declared override, shadow-priced)")
+        return None, False, ""
+    except Exception:
+        return None, True, "EXH_E2 judge error (fail-open)"
 
 
 def regime_block(bear_pct, T, sp, universe, th) -> Tuple[Optional[str], bool, Optional[str]]:

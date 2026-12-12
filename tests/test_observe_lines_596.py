@@ -52,7 +52,7 @@ def test_exh_ret_1h_wired_to_order_journal_and_export():
     db = _src("database.py")
     assert "'entry_exh_ret_1h_pct'" in db and "'shadow_notional_usd', 'ret_1h_pct'" in db
     mn = _src("main.py")
-    assert '"exh_ret_1h_pct"]' in mn and "exh_ret_1h_pct=getattr(b, 'ret_1h_pct', None)" in mn
+    assert '"exh_ret_1h_pct", "exh_runup3h_pct"' in mn and "exh_ret_1h_pct=getattr(b, 'ret_1h_pct', None)" in mn
     from services.trading_engine import TradingEngine
     assert TradingEngine.stamp_class("entry_exh_ret_1h_pct") == "sleeve"
     assert TradingEngine.stamp_class("entry_frenzy_pre_vol15_vs60") == "sleeve"

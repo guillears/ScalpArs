@@ -422,6 +422,8 @@ class Order(Base):
     entry_exh_spot_symbol = Column(String(30), nullable=True)     # 🔤 (DECISION_LOG 589) the spot symbol the spot share was read on (1000PEPEUSDT → PEPEUSDT; = pair when spot lists it as is)
     entry_exh_ret_1h_pct = Column(Float, nullable=True)            # 📉 (DECISION_LOG 596, observe) the signal close vs the 5m close 1 h earlier, % — EXH_AFTER_DROP zone −10 … −5
     entry_exh_btc_funding = Column(Float, nullable=True)           # 🫂 (DECISION_LOG 694) BTC's last SETTLED funding (decimal) at the EXH decision
+    entry_exh_runup3h_pct = Column(Float, nullable=True)           # 🕯 (DECISION_LOG 747) EXH_E2 input: the coin's 3 h run-up before the signal, % (5m klines)
+    entry_exh_high_age_h = Column(Float, nullable=True)            # 🕯 (747) EXH_E2 input: hours since the 24 h high (5m bar open) at the signal
     entry_nospot_gla = Column(Float, nullable=True)                # 🚫🔭 (DECISION_LOG 727) NOSPOT_SHORT: the global long/short ACCOUNT ratio at the decision (last 5m row ≤ T)
     entry_nospot_gla_chg1h = Column(Float, nullable=True)          # 🚫🔭 (727) its % change over 1 h (services.nospot.gla_read — the NOSPOT_CROWD gate input)
     entry_nospot_gla_ts_lag_s = Column(Float, nullable=True)       # 🚫🔭 (727 review) T − the crowd row used, s (0 = the study's T row; the 60-min window ends at that row)
@@ -1601,6 +1603,8 @@ class ExhaustionSignal(Base):
     shadow_notional_usd = Column(Float, nullable=True)             # 🧯 (582) EXH_SSC_OIVOL blocks: the notional the sleeve's sizing gave at the decision (estimate)
     universe = Column(String(8), nullable=True)                    # 🌐 (DECISION_LOG 585) the episode's universe (FRENZY · WIDE)
     ret_1h_pct = Column(Float, nullable=True)                      # 📉 (DECISION_LOG 596, observe) the signal close vs the 5m close 1 h earlier, % (signals the features read)
+    runup3h_pct = Column(Float, nullable=True)                     # 🕯 (DECISION_LOG 747) EXH_E2 input: the 3 h run-up before the signal, % (signals the rule passed)
+    high_age_h = Column(Float, nullable=True)                      # 🕯 (747) EXH_E2 input: hours since the 24 h high at the signal
     # 📖📊 (DECISION_LOG 584) the depth guard's capacity read for this decision (NULL = the guard did not run: refused earlier / guard off)
     cap_action = Column(String(8), nullable=True)                  # FULL · SHRINK · SKIP
     cap_mode = Column(String(8), nullable=True)                    # sweep · impact

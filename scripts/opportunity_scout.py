@@ -1686,6 +1686,14 @@ def run():
     except Exception as _sxc_e:
         log(f"EXH_CROWDED_SHORTS alert failed: {_sxc_e}")
         _rg_sec += ["## 🫂 EXH_CROWDED_SHORTS (DL 694)", "", f"Unavailable this run ({str(_sxc_e)[:120]}).", ""]
+    try:                                               # 🕯 Dec-12 EXH_E2 revert alert (DECISION_LOG 747; the first 10 priced blocked signals, frozen once)
+        if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import scout_exh_e2_747 as _se2
+        _rg_sec += _se2.run(now_ms)
+    except Exception as _se2_e:
+        log(f"EXH_E2 revert alert failed: {_se2_e}")
+        _rg_sec += ["## 🕯 EXH_E2 (DL 747)", "", f"Unavailable this run ({str(_se2_e)[:120]}).", ""]
     try:                                               # 🚫🔭 Nov-23 EXH_NO_SPOT forward watch (DECISION_LOG 630; refused no-spot setups priced, observe)
         if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

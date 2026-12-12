@@ -1819,6 +1819,17 @@ class SignalThresholds(BaseModel):
     # (scripts/scout_exh_crowded_694.py): the first 8 windows of priced blocked signals Σ > 0 ∧ > half positive → REVIEW.
     exhaustion_crowded_shorts_block_enabled: bool = False
     exhaustion_crowded_shorts_btc_funding_max: float = 0.0
+    # 🕯 (DECISION_LOG 747, operator 2026-12-12 "yes build E2 as filter", DECLARED OVERRIDE, PAPER) EXH_E2 — no FRENZY-universe EXHAUSTION_SHORT entry
+    # when the coin rose ≤ exhaustion_e2_runup_max_pct over the 3 h before the signal AND its 24 h high was set > exhaustion_e2_high_age_min_h hours
+    # before the signal (a roll-over without a fresh push under a stale top). Read from the perp 5m klines the judge already holds (no extra request).
+    # Backtest 1,672 EXH fills 2024–26 at today's exit: zone 39 · 33 % · −0.86 vs +1.20; blocking total +1,946 → +1,979, DCR +1.19 → +1.21 %/day,
+    # max DD −41.3 → −36.5 % (DESIGN 11 · −1.00, HOLDOUT 28 · −0.80; neighbouring round cells agree, DL 745). EXH backtest same-day parity with live
+    # confirmed 12-12 (DL 740: live +0.15 %/fill better, 47 / 47 same exits). Locked bar misses only confidence (P 0.83 < 0.95) → declared override.
+    # Round cuts FROZEN (DL 745), never refit. Unreadable → fail-open (EXH_E2_UNREAD). WIDE never blocked. 🔒 Revert alert
+    # (scripts/scout_exh_e2_747.py): the first 10 priced blocked signals Σ net > 0 → REVERT ALERT (operator decides) · else KEEP.
+    exhaustion_e2_block_enabled: bool = False
+    exhaustion_e2_runup_max_pct: float = 5.0        # block when the 3 h run-up is AT OR BELOW this (%)
+    exhaustion_e2_high_age_min_h: float = 1.0       # … AND the 24 h high is OLDER than this many hours (strict)
     # 🪫🌐 2026-11-18 EXHAUSTION WIDE universe (DECISION_LOG 585 — operator-approved PAPER run, DECLARED OVERRIDE: reports/LEADS_DEEP_2026-11-18.md
     # L4 stamped OBSERVE — it fails B1, 3 of 7 half-years < 0 after DL 582; the frozen cell is the plateau PEAK → 30–50 % haircut). An EXTENSION of
     # EXHAUSTION_SHORT, not a new sleeve: its own detector also tracks spikes by the SAME bar rule at a volume multiple ≥ this (15×, not 20×) on

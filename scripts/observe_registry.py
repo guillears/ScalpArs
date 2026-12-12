@@ -62,6 +62,10 @@ EXIT = {
     "scout_exh_crowded_694.py": dict(dl="694", sleeves="EXHAUSTION_SHORT (blocked EXH_CROWDED_SHORTS signals)", walks={"exhaustion_tp_atr_mult": 20.0,
                                      "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,
                                      "exhaustion_max_hold_hours": 24.0}),
+    # 🕯 (747) EXH_E2 revert alert: blocked signals priced on the live EXHAUSTION exit → STALE on an exit change
+    "scout_exh_e2_747.py": dict(dl="747", sleeves="EXHAUSTION_SHORT (blocked EXH_E2 signals)", walks={"exhaustion_tp_atr_mult": 20.0,
+                                "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,
+                                "exhaustion_max_hold_hours": 24.0}),
     "scout_exh_regime_650.py": dict(dl="650", sleeves="EXHAUSTION_SHORT (blocked EXH_BEAR80 / EXH_EARLY_SPIKE signals)", walks={"exhaustion_tp_atr_mult": 20.0,
                                     "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,
                                     "exhaustion_max_hold_hours": 24.0}),

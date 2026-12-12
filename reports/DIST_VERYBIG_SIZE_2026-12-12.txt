@@ -1,0 +1,25 @@
+## ① Locked Pattern-W multiplier gate (N ≥ 30 ∧ WR ≥ 70 % ∧ avg ≥ +0.10 ∧ total > 0)
+  VERY BIG: N 294 · WR 52 % · avg +1.86 · total +546 · avg win +9.29 / loss -6.11
+  rest: N 1199 · WR 41 % · avg +0.76 · total +911 · avg win +8.59 / loss -4.58
+  per half-year VERY BIG vs rest: 2023-H2 +2.53/+2.80 (10) · 2024-H1 +2.28/+0.52 (7) · 2024-H2 +2.96/+0.61 (5) · 2025-H1 +1.20/+0.72 (27) · 2025-H2 +1.15/+0.55 (111) · 2026-H1 +2.46/+0.06 (73) · 2026-H2 +2.46/+1.31 (61)
+
+## ② Size by edge — log-optimal notional ÷ equity (today 0.609)
+  VERY BIG: WR 52 % (95 % floor 47 %) · Kelly s* 3.20 at observed · 1.93 at the floor
+  rest: WR 41 % (95 % floor 38 %) · Kelly s* 1.79 at observed · 1.07 at the floor
+  all DIST: WR 43 % (95 % floor 41 %) · Kelly s* 2.15 at observed · 1.52 at the floor
+
+## ③ Before → after (VERY BIG size × m, everything else unchanged)
+  backtest 2023–26 · VERY BIG ×1: total (one-size Σ %) +1457 · DCR +0.609 %/day · max DD -56.9 % · worst day -18.8 %
+  backtest 2023–26 · VERY BIG ×1.5: total (one-size Σ %) +1730 · DCR +0.707 %/day · max DD -61.7 % · worst day -22.6 %
+  backtest 2023–26 · VERY BIG ×2: total (one-size Σ %) +2003 · DCR +0.791 %/day · max DD -69.5 % · worst day -30.2 %
+     DESIGN ×1: DCR +0.421 · max DD -34.6
+     DESIGN ×1.5: DCR +0.446 · max DD -36.0
+     DESIGN ×2: DCR +0.466 · max DD -38.1
+     HOLDOUT ×1: DCR +0.882 · max DD -56.9
+     HOLDOUT ×1.5: DCR +1.087 · max DD -61.7
+     HOLDOUT ×2: DCR +1.263 · max DD -69.5
+  this batch (18) · VERY BIG ×1: total (one-size Σ %) -6 · DCR -0.236 %/day · max DD -17.1 % · worst day -7.6 %
+  this batch (18) · VERY BIG ×1.5: total (one-size Σ %) -6 · DCR -0.255 %/day · max DD -19.6 % · worst day -9.5 %
+  this batch (18) · VERY BIG ×2: total (one-size Σ %) -5 · DCR -0.285 %/day · max DD -22.3 % · worst day -11.3 %
+
+  batch VERY BIG fills: 5 · [9.59, -6.17, 9.97, -6.23, -6.12]

@@ -351,6 +351,9 @@ async def init_db():
                         connection.execute(text(f"ALTER TABLE orders ADD COLUMN {_nsp_col} FLOAT"))
                 if 'entry_exh_btc_funding' not in columns:   # 🫂 (DECISION_LOG 694) EXH_CROWDED_SHORTS input
                     connection.execute(text("ALTER TABLE orders ADD COLUMN entry_exh_btc_funding FLOAT"))
+                for _e2_col in ('entry_exh_runup3h_pct', 'entry_exh_high_age_h'):   # 🕯 (DECISION_LOG 747) EXH_E2 inputs
+                    if _e2_col not in columns:
+                        connection.execute(text(f"ALTER TABLE orders ADD COLUMN {_e2_col} FLOAT"))
                 for _mc_col in ('entry_mkt_crash', 'entry_mkt_crash_btc_off24_pct', 'entry_mkt_crash_eth_off24_pct', 'entry_mkt_crash_vol_ratio'):   # 🌋 (DECISION_LOG 693)
                     if _mc_col not in columns:
                         connection.execute(text(f"ALTER TABLE orders ADD COLUMN {_mc_col} FLOAT"))
@@ -930,7 +933,7 @@ async def init_db():
                     connection.execute(text("ALTER TABLE monitor_periods ADD COLUMN blocked_age INTEGER DEFAULT 0"))
             if 'exhaustion_signals' in inspector.get_table_names():   # 🧯 (DECISION_LOG 582) EXH_SSC_OIVOL inputs + the shadow-pricing fields
                 _exs_cols = [c['name'] for c in inspector.get_columns('exhaustion_signals')]
-                for _exs_c in ('oi_usd', 'oi_vol', 'model_slip_pct', 'shadow_notional_usd', 'ret_1h_pct'):   # 📉 (596) ret_1h_pct
+                for _exs_c in ('oi_usd', 'oi_vol', 'model_slip_pct', 'shadow_notional_usd', 'ret_1h_pct', 'runup3h_pct', 'high_age_h'):   # 📉 (596) ret_1h_pct · 🕯 (747) EXH_E2
                     if _exs_c not in _exs_cols:
                         connection.execute(text(f"ALTER TABLE exhaustion_signals ADD COLUMN {_exs_c} FLOAT"))
             _cap584 = (('cap_action', 'VARCHAR(8)'), ('cap_mode', 'VARCHAR(8)'), ('cap_planned_usd', 'FLOAT'), ('cap_entry_side_usd', 'FLOAT'),

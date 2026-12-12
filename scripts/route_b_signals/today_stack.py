@@ -104,6 +104,9 @@ ENTRY_SNAPSHOT = {
     'exhaustion_bear80_block_enabled': True,
     'exhaustion_crowded_shorts_block_enabled': True,   # 🫂 (DL 694, 12-09) ARMED after DESIGN closed — no RECHECK: HOLDOUT EXH rows before the deploy were judged without it (PREREG Addendum 22)
     'exhaustion_crowded_shorts_btc_funding_max': 0.0,
+    'exhaustion_e2_block_enabled': True,   # 🕯 (DL 747, 12-12) ARMED (declared override) — no RECHECK, as DL 694: HOLDOUT EXH rows before the deploy were judged without it
+    'exhaustion_e2_high_age_min_h': 1.0,
+    'exhaustion_e2_runup_max_pct': 5.0,
     'exhaustion_bear_pct_max': 80.0,
     'exhaustion_early_spike_block_enabled': True,
     'exhaustion_min_hours_after_spike': 0.5,

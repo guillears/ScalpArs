@@ -11490,6 +11490,8 @@ class TradingEngine:
                     tp_pct=tp, sl_pct=sl, vol24_usd=f.get('vol24'), q5_usd=f.get('q5'), funding_rate=funding, order_id=order_id,
                     oi_usd=oi_usd, oi_vol=oi_vol, model_slip_pct=model_slip, shadow_notional_usd=shadow_notional,   # 🧯 (582)
                     ret_1h_pct=(round(f['ret_1h'], 4) if f.get('ret_1h') is not None else None),   # 📉 (596) EXH_AFTER_DROP's input (observe)
+                    runup3h_pct=(round(f['runup3h'], 4) if f.get('runup3h') is not None else None),   # 🕯 (747) EXH_E2's inputs (every row past the features)
+                    high_age_h=(round(f['high_age_h'], 4) if f.get('high_age_h') is not None else None),
                     universe=(universe or self._exh_universe_of(pair, sp)),   # 🌐 (585)
                     **{k: v for k, v in (cap or {}).items() if k in self.DEPTH_CAP_JOURNAL_KEYS},   # 📖📊 (584) the depth guard's capacity read
                     created_at=datetime.utcnow()))
@@ -11593,6 +11595,7 @@ class TradingEngine:
             return
         f = _exh_rules.features(rows, spot, T, int(sp) - _exh_rules.BAR_MS, has_spot, th)
         f['spot_symbol'] = _spot_sym
+        f['runup3h'], f['high_age_h'] = _exh_rules.e2_features(rows, T)   # 🕯 (747) EXH_E2's inputs — same 5m rows, no extra read; stamped filter on or off
         ok, code, why = _exh_rules.decide(f, th, min_vol=_exh_rules.universe_min_vol(universe, th))   # 🌐 (585) WIDE: $5M floor
         if _spot_sym and _spot_sym != pair:
             why = f"spot {_spot_sym} ×{int(_spot_mult):,} · {why}"   # 🔤 (589) the journal reason names the spot coin read
@@ -11653,6 +11656,18 @@ class TradingEngine:
             await self._exh_journal(pair, T, _exh_rules.ST_BLOCKED, _cr_code, _cr_why, sp, f=f, sig=sig, tp=tp, sl=sl, oi_usd=_oi_usd,
                                     oi_vol=_oi_vol, model_slip=_exh_rules.model_slip_pct(_sh_not, f.get('q5')), shadow_notional=_sh_not)
             return
+        # 🕯 (DECISION_LOG 747, DECLARED OVERRIDE) EXH_E2 — FRENZY universe, after every other RULE gate (after CROWDED_SHORTS): the coin rose ≤ 5 %
+        # over the 3 h before the signal AND its 24 h high is > 1 h old → BLOCKED, journaled with the shadow fields the revert scout prices
+        # (scripts/scout_exh_e2_747.py). Unreadable → FAIL-OPEN (counted EXH_E2_UNREAD). WIDE never blocked.
+        _e2_code, _e2_unread, _e2_why = _exh_rules.e2_block(f.get('runup3h'), f.get('high_age_h'), universe, th)
+        if _e2_unread:
+            self._exh_count(_exh_rules.B_E2_UNREAD, pair)
+        if _e2_code:
+            self._exh_count(_e2_code, pair)
+            _sh_not = await self._exh_shadow_notional(db)
+            await self._exh_journal(pair, T, _exh_rules.ST_BLOCKED, _e2_code, _e2_why, sp, f=f, sig=sig, tp=tp, sl=sl, oi_usd=_oi_usd,
+                                    oi_vol=_oi_vol, model_slip=_exh_rules.model_slip_pct(_sh_not, f.get('q5')), shadow_notional=_sh_not)
+            return
         _sym = (info or {}).get('symbol') or pair.replace('USDT', '/USDT:USDT')
         try:
             _fr = await asyncio.wait_for(binance_service.fetch_funding_rate(_sym, max_age_s=300), 4.0)   # public premiumIndex (observe stamp)
@@ -11681,7 +11696,9 @@ class TradingEngine:
             entry_exh_oi_usd=_oi_usd, entry_exh_oi_vol=(round(_oi_vol, 6) if _oi_vol is not None else None),   # 🧯 (582) filter on or off
             entry_exh_universe=universe, entry_exh_spot_symbol=_spot_sym,   # 🌐 (585) · 🔤 (589)
             entry_exh_ret_1h_pct=(round(f['ret_1h'], 4) if f.get('ret_1h') is not None else None),   # 📉 (596) the hour before the signal (EXH_AFTER_DROP, observe)
-            entry_exh_btc_funding=_btc_fs)   # 🫂 (694) BTC's last settled funding at the decision (None when the switch is off / unread)
+            entry_exh_btc_funding=_btc_fs,   # 🫂 (694) BTC's last settled funding at the decision (None when unread)
+            entry_exh_runup3h_pct=(round(f['runup3h'], 4) if f.get('runup3h') is not None else None),   # 🕯 (747) EXH_E2's inputs, filter on or off
+            entry_exh_high_age_h=(round(f['high_age_h'], 4) if f.get('high_age_h') is not None else None))
         if order:
             await self._exh_journal(pair, T, _exh_rules.ST_OPENED, None, f"opened #{order.id} — {why}", sp, f=f, sig=sig, tp=tp, sl=sl,
                                     order_id=order.id, funding=_fr, oi_usd=_oi_usd, oi_vol=_oi_vol, cap=self._depth_cap_for(pair))
@@ -11865,6 +11882,9 @@ class TradingEngine:
         _bear_now = (_snap[2] if (isinstance(_snap, tuple) and len(_snap) >= 3 and _snap[0]
                                   and (_leash_time.time() - float(_snap[0])) <= EXH_BREADTH_MAX_AGE_S) else None)
         _btc_fs = await self._btc_settled_funding()
+        _nsp_ru, _nsp_age = _exh_rules.e2_features(rows, T)   # 🕯 (747) stamp only
+        _nsp_ru = round(_nsp_ru, 4) if _nsp_ru is not None else None
+        _nsp_age = round(_nsp_age, 4) if _nsp_age is not None else None
         _sym = (info or {}).get('symbol') or pair.replace('USDT', '/USDT:USDT')
         try:
             _fr = await asyncio.wait_for(binance_service.fetch_funding_rate(_sym, max_age_s=300), 4.0)
@@ -11893,6 +11913,7 @@ class TradingEngine:
             entry_exh_universe=universe, entry_exh_spot_symbol=None,
             entry_exh_ret_1h_pct=(round(f['ret_1h'], 4) if f.get('ret_1h') is not None else None),
             entry_exh_btc_funding=_btc_fs,
+            entry_exh_runup3h_pct=_nsp_ru, entry_exh_high_age_h=_nsp_age,   # 🕯 (747) EXH_E2's inputs — stamp only (NOSPOT runs no EXH_E2 gate)
             entry_nospot_gla=(round(_gla, 6) if _gla is not None else None), entry_nospot_gla_chg1h=round(_gla_chg, 6),
             entry_nospot_gla_ts_lag_s=(round(_gla_lag, 1) if _gla_lag is not None else None))
         if order:
@@ -16010,6 +16031,8 @@ class TradingEngine:
         entry_exh_spot_symbol: Optional[str] = None,   # 🔤 (589) the spot symbol the spot share was read on (1000PEPEUSDT → PEPEUSDT)
         entry_exh_ret_1h_pct: Optional[float] = None,   # 📉 (596) the signal close vs the close 1 h earlier, % (EXH_AFTER_DROP watch line, observe)
         entry_exh_btc_funding: Optional[float] = None,   # 🫂 (694) BTC's last settled funding (decimal) at the EXH decision (EXH_CROWDED_SHORTS)
+        entry_exh_runup3h_pct: Optional[float] = None,   # 🕯 (747) the coin's 3 h run-up before the signal, % (EXH_E2)
+        entry_exh_high_age_h: Optional[float] = None,    # 🕯 (747) hours since the 24 h high at the signal (EXH_E2)
         # 📉 2026-11-18 DISTRIBUTION_SHORT (DECISION_LOG 586): a SHORT from _distribution_judge (a red VSW 15m candle on a tracked FRENZY coin while
         # the top-trader position ratio fell ≥ 0.01097 over 4 h). Tagged DISTRIBUTION_SHORT; rides the SURGE open path exactly like EXHAUSTION
         # (alt entry filters / pattern cells bypassed, the book read + entry depth guard / capacity sizing, the funding guard, direct taker, NO
@@ -18637,7 +18660,8 @@ class TradingEngine:
                 entry_exh_universe=(entry_exh_universe if entry_exh_universe in (_exh_rules.UNIV_FRENZY, _exh_rules.UNIV_WIDE) else _exh_rules.UNIV_FRENZY),
                 entry_exh_spot_symbol=((str(entry_exh_spot_symbol)[:30] or None) if entry_exh_spot_symbol else None),   # 🌐 (585) · 🔤 (589)
                 entry_exh_ret_1h_pct=entry_exh_ret_1h_pct,   # 📉 (596) EXH_AFTER_DROP's input (observe)
-                entry_exh_btc_funding=entry_exh_btc_funding)),   # 🫂 (694) BTC's last settled funding at the decision
+                entry_exh_btc_funding=entry_exh_btc_funding,   # 🫂 (694) BTC's last settled funding at the decision
+                entry_exh_runup3h_pct=entry_exh_runup3h_pct, entry_exh_high_age_h=entry_exh_high_age_h)),   # 🕯 (747) EXH_E2's inputs
             entry_nospot_gla=(entry_nospot_gla if _nsp else None), entry_nospot_gla_chg1h=(entry_nospot_gla_chg1h if _nsp else None),   # 🚫🔭 (727) the crowd read
             entry_nospot_gla_ts_lag_s=(entry_nospot_gla_ts_lag_s if _nsp else None),
             entry_frenzy_stop_atr=(entry_frenzy_stop_atr if _frenzy else None),

@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""🕯 Scout — EXH_E2 revert alert (DECISION_LOG 747, operator 2026-12-12 "yes build E2 as filter"; declared override, PAPER; ALERT-only —
+never changes config).
+
+WHAT       services/exhaustion.e2_block refuses a FRENZY-universe EXHAUSTION_SHORT signal when the coin rose ≤ exhaustion_e2_runup_max_pct (5 %)
+           over the 3 h before the signal AND its 24 h high is older than exhaustion_e2_high_age_min_h (1 h) — a roll-over without a fresh push
+           under a stale top. Judged after every other RULE gate (after EXH_CROWDED_SHORTS). Each refusal is journaled BLOCKED (exh_block EXH_E2)
+           with the shadow fields the DL 582 / 650 / 694 gates price.
+PRICE      scout_exh_ssc_oivol.price_signal (the same machinery as the DL 582 / 650 / 694 gates): the journaled decision price, 1m path, the
+           signal's own TP / SL (today's EXH exit), modelled slip on entry and a taker exit, 24 h. Funding NOT priced (stated).
+COHORT     BLOCKED EXH_E2 journal rows with a signal at / after the DECISION_LOG 747 commit (forward only), one per (pair, signal bar), time order.
+🔒 ALERT   read ONCE, frozen in reports/SCOUT_EXH_E2_747.json (gitignored): the first 10 PRICED blocked signals (a time-order prefix — a pricing
+           pause stops the walk, never skips) Σ net % > 0 → REVERT ALERT (the block refused profitable shorts — the operator decides; never
+           automatic) · else KEEP.
+EVIDENCE   backtest 1,672 EXH fills 2024–26 at today's exit: zone 39 · 33 % · −0.86 vs +1.20; blocking total +1,946 → +1,979, DCR +1.19 → +1.21
+           %/day, max DD −41.3 → −36.5 % (DESIGN 11 · −1.00, HOLDOUT 28 · −0.80); the locked bar missed only confidence (P 0.83 < 0.95).
+Usage: venv/bin/python -I scripts/scout_exh_e2_747.py"""
+import os
+import sys
+import time
+import urllib.error
+
+_D = os.path.dirname(os.path.abspath(__file__))
+_D in sys.path or sys.path.insert(0, _D)
+_R = os.path.dirname(_D)
+_R in sys.path or sys.path.insert(0, _R)
+import scout_exh_ssc_oivol as SO               # noqa: E402  price_signal / row_levels / _load / _save / _ms / _f / cache / load
+XO = SO.XO                                      # NetStop
+
+DL, LINE = 747, "EXH_E2"
+N_GATE = 10
+STATE = os.path.join(_R, "reports", "SCOUT_EXH_E2_747.json")
+KEY = "FIRST10@747"
+
+
+def cohort(journal, floor_ms):
+    """the BLOCKED EXH_E2 rows at / after floor_ms, signal-time order, one per (pair, signal bar). floor_ms None → []."""
+    if floor_ms is None or journal is None or not len(journal):
+        return []
+    out = []
+    for r in journal.to_dict("records"):
+        if str(r.get("exh_block") or "") != LINE:
+            continue
+        t = SO._ms(r.get("exh_signal_at"))
+        if t is None or t < floor_ms:
+            continue
+        r["_t"] = t
+        out.append(r)
+    out.sort(key=lambda r: (r["_t"], str(r.get("pair"))))
+    seen, uniq = set(), []
+    for r in out:                                   # the journal can repeat a signal across exports
+        k = (str(r.get("pair")), r["_t"])
+        if k not in seen:
+            seen.add(k)
+            uniq.append(r)
+    return uniq
+
+
+def verdict(nets) -> tuple:
+    """(state, detail) on the first N_GATE priced nets (time order). Pure."""
+    s = list(nets)[:N_GATE]
+    if len(s) < N_GATE:
+        return "COLLECTING", f"{len(s)}/{N_GATE} blocked signals priced"
+    tot, pos = sum(s), sum(1 for x in s if x > 0)
+    if tot > 0:
+        return "REVERT ALERT", (f"first {N_GATE} blocked signals Σ {tot:+.2f} % ({pos} positive) > 0 → the block refused profitable shorts: "
+                                "flag EXH_E2 off (operator decides; never automatic)")
+    return "KEEP", f"first {N_GATE} blocked signals Σ {tot:+.2f} % ({pos} positive) ≤ 0 → keep the block"
+
+
+def report(journal, now_ms=None, state_path=STATE, floor_ms="auto"):
+    now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
+    out = [f"🕯 EXH_E2 revert alert (DECISION_LOG {DL}, declared override) — blocked = 3 h run-up ≤ 5 % ∧ 24 h high > 1 h old (FRENZY universe) · "
+           "evidence: backtest zone 39 · 33 % · −0.86 vs +1.20, DCR +1.19 → +1.21 %/day, max DD −41.3 → −36.5 %"]
+    if floor_ms == "auto":
+        import scout_gatekit as GK
+        floor_ms = GK.dl_deploy_ms(DL, label=f"EXH_E2 (DECISION_LOG {DL})")
+    if floor_ms is None:
+        return "\n".join(out + [f"  ⚠ NOT EVALUABLE — the DECISION_LOG {DL} commit is not in git yet: nothing counted"])
+    coh = cohort(journal, floor_ms)
+    cache = SO._load(SO.CACHE) or {}
+    nets, nodata, halted = [], [], None
+    for r in coh:
+        if len(nets) >= N_GATE:
+            break                                   # only the first N_GATE decide; later signals are never fetched for the gate
+        lv = SO.row_levels(r.get("exh_tp_pct"), r.get("exh_sl_pct"), r.get("exh_atr_pct"))
+        tag = f"{r.get('pair')} {str(r.get('exh_signal_at'))[:16]}"
+        if lv is None:
+            nodata.append(tag + " (no TP / SL / ATR)")
+            continue
+        try:
+            p = SO.price_signal(str(r.get("pair")), r["_t"], SO._f(r.get("exh_decision_price")), lv[0], lv[1], SO._f(r.get("exh_model_slip_pct")),
+                                cache, now_ms)
+        except XO.NetStop as e:
+            halted = f"{tag}: {e}"
+            break
+        except (urllib.error.URLError, OSError, ValueError, TypeError) as e:
+            halted = f"{tag}: {type(e).__name__}"
+            break
+        if p is None:
+            halted = f"{tag}: path not complete yet"
+            break
+        if p == "NO_DATA":
+            nodata.append(tag)
+            continue
+        nets.append(float(p[0]))
+    SO._save(cache, SO.CACHE)                       # keep the priced paths — never re-fetch the whole cohort every run
+    out.append(f"  blocked signals {len(coh)} · priced {len(nets)}" + (f" · Σ {sum(nets):+.2f} % · mean {sum(nets) / len(nets):+.2f} %" if nets else "")
+               + (f" · no data {len(nodata)}" if nodata else "") + (f" · pricing paused at {halted}" if halted else ""))
+    st = SO._load(state_path) if state_path else {}
+    rec = (st or {}).get(KEY) if st is not None else None
+    if st is not None and not rec:
+        v, txt = verdict(nets)
+        if v != "COLLECTING" and state_path:        # the first N_GATE are a complete prefix (a pause stops the walk) → safe to freeze
+            rec = dict(verdict=v, detail=txt, run_at=time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(now_ms / 1000)))
+            st[KEY] = rec
+            import scout_exh_regime_650 as _RG     # its _save returns True / False (SO._save returns None)
+            if not _RG._save(st, state_path):
+                st.pop(KEY, None)
+                rec = None
+                out.append("  ⚠ state not saved — not frozen, re-read next run")
+    if rec:
+        out.append(f"  FROZEN ({rec.get('run_at')}): {rec.get('verdict')} — {rec.get('detail')} (alert only · operator switches)")
+    else:
+        v, txt = verdict(nets)
+        out.append(f"  {v} — {txt} · gate: the first {N_GATE} priced blocked signals Σ net > 0 → REVERT ALERT, else KEEP (read once, frozen)"
+                   + (" (⚠ state file unreadable — nothing frozen this run)" if st is None else ""))
+    if nodata:
+        out.append(f"  NO_DATA for good (left out): {', '.join(nodata)}")
+    out.append("  ⚠ funding not priced · slip = the modelled upper bound (the shadow notional skips the depth / liquidity caps)")
+    return "\n".join(out)
+
+
+def run(now_ms=None):
+    j, _f = SO.load()
+    return [f"## 🕯 EXH_E2 (DL {DL})", "", "```", report(j, now_ms=now_ms), "```", ""]
+
+
+def main():
+    j, _f = SO.load()
+    print(report(j))
+
+
+if __name__ == "__main__":
+    main()

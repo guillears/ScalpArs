@@ -26,6 +26,8 @@ FROZEN BAR read ONCE at the first prefix (open-time order) where the ZONE reache
            of the zone's gross loss · else KEEP OBSERVING. Shown beside every read, never deciding (operator: "no breakeven bot"): total %,
            one-size DCR and max drawdown before → after blocking the zone.
 STATE      reports/SCOUT_EXH_E2_741.json (gitignored).
+ARMED      🔒 ARMED as an entry block since DECISION_LOG 747 (2026-12-12, declared override): new zone fills ≈ 0 — the verdict now lives in the
+           revert alert (scripts/scout_exh_e2_747.py); this line keeps showing the fills the block let through (unreadable / WIDE) and pre-arm.
 Usage: venv/bin/python -I scripts/scout_exh_e2_741.py"""
 import math
 import os

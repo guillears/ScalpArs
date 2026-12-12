@@ -42,6 +42,10 @@ EXIT = {
     "scout_exh_tp7_609.py": dict(dl="609", sleeves="EXHAUSTION_SHORT", walks={"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 7.0,
                                                                          "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,
                                                                          "exhaustion_max_hold_hours": 24.0}),
+    # 4️⃣5️⃣👁 (729) EXH_TP4 / TP5_SHADOW: real EXH fills walked at TP 4 / 5 vs today's TP 7 → pinned to the TP-7 exit (another change → ⚠ STALE)
+    "scout_exh_tp_shadow_729.py": dict(dl="729", sleeves="EXHAUSTION_SHORT", walks={"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 7.0,
+                                                                               "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,
+                                                                               "exhaustion_max_hold_hours": 24.0}),
     # 🧯 (582) the EXH_SSC_OIVOL shadow revert gate prices every blocked signal with the live EXHAUSTION exit (DL 579) → STALE on an exit change
     "scout_exh_ssc_oivol.py": dict(dl="582 · 609", sleeves="EXHAUSTION_SHORT (blocked EXH_SSC_OIVOL signals)", walks={"exhaustion_tp_atr_mult": 20.0,
                                    "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,

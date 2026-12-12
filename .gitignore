@@ -178,6 +178,7 @@ reports/SCOUT_FB_NET_TP_653.json
 reports/.dist_crash_funding_cache.json
 reports/SCOUT_EXH_WIDE_585_609.json
 reports/SCOUT_EXH_TP7_609.json
+reports/SCOUT_EXH_TP_SHADOW_729.json
 reports/SCOUT_HT_TP6_608.json
 reports/SCOUT_TP_RUNNER_636.json
 reports/SCOUT_HT_ENCORE_668.json
@@ -202,3 +203,5 @@ reports/SCOUT_FB_QUIET_BASE_654.json
 
 # Route B report working data (hundreds of MB, local only)
 reports/ROUTE_B_REPORT_*_data/
+reports/TP_BY_STATE_2026-12-12_data/
+reports/TP4_EXH_DIST_2026-12-12_data/

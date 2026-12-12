@@ -1598,6 +1598,14 @@ def run():
     except Exception as _tp7_e:
         log(f"DL 609 EXH_TP7 gate failed: {_tp7_e}")
         _rg_sec += ["## 🎯🔒 DL 609 EXH_TP7", "", f"Unavailable this run ({str(_tp7_e)[:120]}).", ""]
+    try:                                               # 4️⃣5️⃣👁 (DECISION_LOG 729) EXH TP 4 / TP 5 vs TP 7 on real fills — observe only
+        _sd = os.path.dirname(os.path.abspath(__file__))
+        _sd in sys.path or sys.path.insert(0, _sd)
+        import scout_exh_tp_shadow_729 as _etp729
+        _rg_sec += _etp729.report(now_ms=now_ms)
+    except Exception as _etp729_e:
+        log(f"DL 729 EXH TP shadow failed: {_etp729_e}")
+        _rg_sec += ["## 4️⃣5️⃣👁 DL 729 EXH TP shadow", "", f"Unavailable this run ({str(_etp729_e)[:120]}).", ""]
     try:                                               # 🎯🔒 (DECISION_LOG 608) WILLY_HT TP +6 vs +5 — the revert gate of the TP +6 change
         _sd = os.path.dirname(os.path.abspath(__file__))
         _sd in sys.path or sys.path.insert(0, _sd)

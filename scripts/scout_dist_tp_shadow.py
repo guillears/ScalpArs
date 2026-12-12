@@ -404,7 +404,7 @@ def tp4_section(rows, ne, since, st, state_path, now_ms, stopped, newest, n_out,
                  " backtest 1,493 fills +0.98 → +0.51, Δ −0.46 (−0.68 … −0.25), 0 / 7 half-years, HOLDOUT −0.34 (−0.64 … −0.05).")
 
 
-def _paired_section(trows, tr_ne, trs, st, state_path, now_ms, stopped, newest, dl, key, alt, risk_name, title, evidence, pre=(), extra=""):
+def _paired_section(trows, tr_ne, trs, st, state_path, now_ms, stopped, newest, dl, key, alt, risk_name, title, evidence, pre=(), extra="", base="Exit B"):
     """a forward paired line (Δ = alt − Exit B) with its own floor, frozen ONCE on its own key at the first k ≥ N_MIN fills on ≥ DAYS_MIN days.
     rows = [(day, net_today, net_alt, opened, (close day today, close day alt))] | None (pending) in fill order. Summaries only."""
     TR_DL, TR_KEY = dl, key                                                      # noqa: N806 (the 647 body, parameterised)
@@ -418,7 +418,7 @@ def _paired_section(trows, tr_ne, trs, st, state_path, now_ms, stopped, newest, 
         done.append(x)
     d = np.array([x[2] - x[1] for x in done], float)
     L.append(f"  forward (opened ≥ {pd.Timestamp(int(trs), unit='ms'):%Y-%m-%d %H:%M} UTC): priced {len(done)} on {len({x[0] for x in done})} days"
-             + (f" · Exit B {np.mean([x[1] for x in done]):+.2f} → {alt} {np.mean([x[2] for x in done]):+.2f} %/fill · Σ Δ {d.sum():+.2f} · "
+             + (f" · {base} {np.mean([x[1] for x in done]):+.2f} → {alt} {np.mean([x[2] for x in done]):+.2f} %/fill · Σ Δ {d.sum():+.2f} · "
                 f"better {100 * (d > 0).mean():.0f} %" if len(done) else "") + (f" · {len(tr_ne)} not evaluable" if tr_ne else "") + extra
              + (" · the read waits at a pending fill" if len(done) < len(trows) else ""))
     rec = (st or {}).get(TR_KEY) if isinstance(st, dict) else None

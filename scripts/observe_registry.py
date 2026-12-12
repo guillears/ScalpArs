@@ -222,6 +222,9 @@ BOOKED = {   # booked P&L — `era` = drops fills by WILLY exit era (registered 
     # ⏱ (648) EXH_EARLY_SPIKE judges booked EXHAUSTION fills (< 0.5 h after the spike vs the rest) against the frozen 43.3 % TP-7 breakeven → same pins
     "scout_exh_early_spike_648.py": {"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5,
                                      "exhaustion_sl_cap_pct": 6.0, "exhaustion_max_hold_hours": 24.0},
+    # 🕯 (741) EXH_E2 judges booked EXHAUSTION fills (small 3 h run-up under an old 24 h high vs the rest) against the frozen 48.1 % breakeven → same pins
+    "scout_exh_e2_741.py": {"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5,
+                            "exhaustion_sl_cap_pct": 6.0, "exhaustion_max_hold_hours": 24.0},
     # 🧨 (674) EXH_SQUEEZE judges EXHAUSTION fills at the TP-7 exit (booked, or re-walked for the TP-10 era) against the frozen 43.3 % breakeven → same pins
     "scout_exh_squeeze_674.py": {"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5,
                                  "exhaustion_sl_cap_pct": 6.0, "exhaustion_max_hold_hours": 24.0},

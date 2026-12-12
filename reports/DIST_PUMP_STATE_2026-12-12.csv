@@ -1,0 +1,7 @@
+group,hyp,DESIGN,HOLDOUT,halves_worse,batch in / out
+ALL DIST,P1 market pumps holding (small retrace),184 (109 d) · 49% · +1.76 vs +0.70 · Δ CI +0.08 … +2.03,5 (4 d) · 20% · -2.75 vs +0.95 · Δ CI -4.68 … -2.89,0 / 4,0 / 18 · -0.36
+ALL DIST,P2 this coin's pumps holding,88 (71 d) · 47% · +1.58 vs +0.82 · Δ CI -0.71 … +2.25,95 (78 d) · 43% · +1.15 vs +1.28 · Δ CI -1.38 … +1.13,3 / 7,1 · +9.97 / 10 · +2.21
+ALL DIST,P3 pump heat (many spikes 24 h),167 (70 d) · 37% · +0.57 vs +1.27 · Δ CI -1.80 … +0.57,685 (298 d) · 43% · +0.90 vs +0.99 · Δ CI -0.92 … +0.74,3 / 7,12 · +0.87 / 6 · -2.80
+RSI ≤ 60,P1 market pumps holding (small retrace),44 (32 d) · 50% · +1.76 vs +0.13 · Δ CI -0.20 … +3.45,3 (3 d) · 33% · -1.43 vs +2.02 · Δ CI -6.03 … -0.55,2 / 4,0 / 8 · -5.37
+RSI ≤ 60,P2 this coin's pumps holding,33 (29 d) · 61% · +2.96 vs -0.64 · Δ CI +0.95 … +6.09,31 (29 d) · 58% · +2.73 vs +2.18 · Δ CI -1.52 … +2.73,2 / 7,0 / 4 · -5.16
+RSI ≤ 60,P3 pump heat (many spikes 24 h),40 (28 d) · 42% · +1.11 vs +0.45 · Δ CI -1.41 … +2.83,268 (166 d) · 51% · +1.83 vs +2.45 · Δ CI -2.09 … +0.80,3 / 6,3 · -5.57 / 5 · -5.26

@@ -1,0 +1,94 @@
+{
+ "frozen_utc": "2026-12-12 20:00:17",
+ "prereg": "DIST_ORDERFLOW_EXIT_2026-12-12_PREREG.md",
+ "thresholds": {
+  "L": 15472.939733886717,
+  "ratio_q01": 0.35931831507131345,
+  "Y": 0.6105389635377891,
+  "X": 0.6406816849286865
+ },
+ "arm_pct": 2.0,
+ "lag_min": 2,
+ "survivors": [],
+ "design": [
+  {
+   "row": "T1_A2",
+   "N_cov": 19,
+   "fired": 3,
+   "saved": 0,
+   "cut": 3,
+   "sum_d": -31.786017778614852,
+   "wo_best": -31.786017778614852,
+   "p_row": 0.98725,
+   "p_fw": 0.99975,
+   "PASS": false
+  },
+  {
+   "row": "T1_A0",
+   "N_cov": 19,
+   "fired": 5,
+   "saved": 1,
+   "cut": 4,
+   "sum_d": -38.90160356791064,
+   "wo_best": -41.76214035391752,
+   "p_row": 0.98225,
+   "p_fw": 0.99975,
+   "PASS": false
+  },
+  {
+   "row": "T2_A2",
+   "N_cov": 19,
+   "fired": 0,
+   "saved": 0,
+   "cut": 0,
+   "sum_d": 0.0,
+   "wo_best": 0.0,
+   "p_row": NaN,
+   "p_fw": NaN,
+   "PASS": false
+  },
+  {
+   "row": "T2_A0",
+   "N_cov": 19,
+   "fired": 0,
+   "saved": 0,
+   "cut": 0,
+   "sum_d": 0.0,
+   "wo_best": 0.0,
+   "p_row": NaN,
+   "p_fw": NaN,
+   "PASS": false
+  },
+  {
+   "row": "T3_A2",
+   "N_cov": 18,
+   "fired": 0,
+   "saved": 0,
+   "cut": 0,
+   "sum_d": 0.0,
+   "wo_best": 0.0,
+   "p_row": NaN,
+   "p_fw": NaN,
+   "PASS": false
+  },
+  {
+   "row": "T3_A0",
+   "N_cov": 18,
+   "fired": 0,
+   "saved": 0,
+   "cut": 0,
+   "sum_d": 0.0,
+   "wo_best": 0.0,
+   "p_row": NaN,
+   "p_fw": NaN,
+   "PASS": false
+  }
+ ],
+ "holdout_read": {
+  "at_first_of": [
+   ">= 30 covered HOLDOUT signals",
+   "2027-01-15 00:00:00+00:00"
+  ],
+  "confirm": "sum_d > 0 and sum_d without best > 0 and saved >= cut"
+ }
+}

@@ -1580,6 +1580,14 @@ def run():
     except Exception as _ees_e:
         log(f"EXH_EARLY_SPIKE line failed: {_ees_e}")
         _rg_sec += ["## ⏱ EXH_EARLY_SPIKE", "", f"Unavailable this run ({str(_ees_e)[:120]}).", ""]
+    try:                                               # 🕯 Dec-12 EXH_E2 watch line (DECISION_LOG 741; forward, booked, futures 1m features)
+        if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import scout_exh_e2_741 as _ee2
+        _rg_sec += _ee2.run(now_ms)
+    except Exception as _ee2_e:
+        log(f"EXH_E2 line failed: {_ee2_e}")
+        _rg_sec += ["## 🕯 EXH_E2", "", f"Unavailable this run ({str(_ee2_e)[:120]}).", ""]
     try:                                               # 🧨 Nov-30 EXH_SQUEEZE watch lines (DECISION_LOG 674; whole batch, today's filters, TP-7 exit)
         if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

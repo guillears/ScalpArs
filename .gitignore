@@ -169,6 +169,7 @@ reports/SCOUT_EXH_NOSPOT_630.json
 reports/SCOUT_EXH_AFTER_DROP_609.json
 reports/SCOUT_EXH_BEAR80_644.json
 reports/SCOUT_EXH_EARLY_SPIKE_648.json
+reports/SCOUT_EXH_E2_741.json
 reports/SCOUT_EXH_SQUEEZE_674.json
 reports/SCOUT_EXH_SQUEEZE_674_CACHE.json
 reports/SCOUT_HT_NEAR_HIGH_SPLIT_675.json
@@ -206,3 +207,10 @@ reports/ROUTE_B_REPORT_*_data/
 reports/TP_BY_STATE_2026-12-12_data/
 reports/TP4_EXH_DIST_2026-12-12_data/
 reports/TP_HIGH_BY_STATE_2026-12-12_data/
+reports/DIST_TP4_CRASH_2026-12-12_data/
+reports/EXH_DIST_WL_1212_2026-12-12_data/
+reports/B29_EXH_PARITY_2026-12-12_data/
+
+# DIST order-flow exit study data (local only)
+reports/DIST_ORDERFLOW_EXIT_2026-12-12_data/
+reports/DIST_PUMP_STATE_2026-12-12_data/

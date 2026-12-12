@@ -25,12 +25,12 @@ Best lower TP per state (Δ pts / fill vs today; backtest Δ (95 % low) · episo
 | S5 > 50 % of coins bearish | ON | 6 · −0.26 (−0.38) · B28 −0.60 (10) | 8 · +0.01 (−0.18) · B28 +0.73 (8) |
 | S5 | OFF | 6 · −0.12 (−0.21) · B28 −0.18 (35) | 8 · −0.08 (−0.23) · B28 −0.57 (7) |
 
-**DIST at TP 4 in the states B28 lived in (backtest, same states):** S1 ON −0.65 / fill (486 fills, 1 episode) · S2 ON −0.99 (45 fills, 10 episodes, 1 / 2 halves) · S3 ON −0.34 · S4 ON −0.40. B28 real in all of them +1.34 (15 fills).
+**DIST at TP 4 in the states B28 lived in (backtest, same states):** S1 ON −0.65 / fill (486 fills, 1 episode) · S2 ON −0.99 (45 fills, 10 episodes, 1 / 2 halves) · S3 ON −0.34 · S4 ON −0.40. B28 real in all of them +0.11 (15 fills; +1.34 before the DL 732 futures-only fix).
 
 ## Meaning and verdict
 
 - EXH: every lower TP loses in every state, ON and OFF — the TP 7 runners pay in every kind of market.
-- DIST: the B28 gain at TP 4 does NOT come back in the same market states in history (bear trend, crash, falling week, high vol all negative at TP 4). The only positive cells are TP 8 (closest to today's 10) at ≤ +0.27 with lower bounds below 0 — noise.
+- DIST: the (small, corrected) B28 TP 4 result does NOT come back in the same market states in history (bear trend, crash, falling week, high vol all negative at TP 4). The only positive cells are TP 8 (closest to today's 10) at ≤ +0.27 with lower bounds below 0 — noise.
 - B28 sits in ONE BTC-state combination (S1 · S2 · S4 ON for every fill; S3 too for DIST) — only S5 (and S3 for EXH) split it — so B28 cannot tell those states apart; the backtest is the only state-level test. S1 has only 1–2 episodes in the whole backtest: a market-wide variable with one episode is one observation (window-units rule), whatever its fill count.
 - **No change.** The DIST_TP4_SHADOW (DL 728) and EXH_TP4 / TP5_SHADOW (DL 729) lines keep watching on fresh fills.
 

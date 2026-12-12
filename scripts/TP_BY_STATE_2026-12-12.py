@@ -56,6 +56,19 @@ d1["S4"] = np.where(d1.volmed.notna(), d1.vol14 > d1.volmed, np.nan)
 close_t = d1.t.values + DAY
 RUN = {s: (d1[s].ne(d1[s].shift())).cumsum().values for s in ("S1", "S2", "S3", "S4")}   # (review) state-run ids → episodes
 
+def _futures_only(QT):
+    """(DL 732) the B29 tick cache falls back to SPOT 1s klines for fills older than the fapi aggTrades window (13 of 15 DIST B28 files) —
+    spot prints are not our futures fills (KERNEL / SENT touched +4 % on spot, never on futures) → keep futures ticks only, else the
+    walk starts on futures 1m bars from the minute after the fill."""
+    _agg = QT.agg
+    def agg(pair, t0, t1, E):
+        import time as _t
+        if not os.path.exists(os.path.join(QT.TICKS, f"{pair}_{t0}.csv")) and _t.time() * 1000 - t0 > 1.9 * 86_400_000:
+            return pd.DataFrame(columns=["T", "lo", "hi", "src"])   # (review) old fill, no cache → no spot fetch to discard
+        tk = _agg(pair, t0, t1, E)
+        return tk[tk.src == "fut_ticks"].reset_index(drop=True) if len(tk) and "src" in tk else tk
+    QT.agg = agg
+
 
 def btc_states(ms):
     i = np.searchsorted(close_t, np.asarray(ms, np.int64), side="right") - 1
@@ -150,7 +163,7 @@ def main():
     QT = importlib.util.module_from_spec(sp); sys.modules["qt"] = QT
     _a = sys.argv[:]; sys.argv = sys.argv[:1]; sp.loader.exec_module(QT); sys.argv = _a
     DX = (3.0, 4.0, 5.0, 6.0, 7.0, 8.0)
-    QT.XS = DX; QT.TS = (1440,)
+    QT.XS = DX; QT.TS = (1440,); _futures_only(QT)
     Rl = QT.real()
     Rl = Rl.drop(columns=[c for c in ("t1", "t2", "t3", "t4") if c in Rl])     # speed columns (minutes to +X) — not prices
     Rl["o"] = pd.to_datetime(Rl.opened_at)

@@ -21,6 +21,19 @@ B28_END = pd.Timestamp("2026-12-09 12:29")
 OUT = os.path.join(R, "reports", "TP4_EXH_DIST_2026-12-12_data"); os.makedirs(OUT, exist_ok=True)
 rng = np.random.default_rng(1212)
 
+def _futures_only(QT):
+    """(DL 732) the B29 tick cache falls back to SPOT 1s klines for fills older than the fapi aggTrades window (13 of 15 DIST B28 files) —
+    spot prints are not our futures fills (KERNEL / SENT touched +4 % on spot, never on futures) → keep futures ticks only, else the
+    walk starts on futures 1m bars from the minute after the fill."""
+    _agg = QT.agg
+    def agg(pair, t0, t1, E):
+        import time as _t
+        if not os.path.exists(os.path.join(QT.TICKS, f"{pair}_{t0}.csv")) and _t.time() * 1000 - t0 > 1.9 * 86_400_000:
+            return pd.DataFrame(columns=["T", "lo", "hi", "src"])   # (review) old fill, no cache → no spot fetch to discard
+        tk = _agg(pair, t0, t1, E)
+        return tk[tk.src == "fut_ticks"].reset_index(drop=True) if len(tk) and "src" in tk else tk
+    QT.agg = agg
+
 
 def dcr(day, pct, d0, d1):
     r = pd.Series(np.asarray(pct, float) * X / 100).groupby(pd.to_datetime(pd.Series(day).values).normalize()).sum()
@@ -70,7 +83,7 @@ exh_book = (b28.net.mean(), (b28.net > 0).mean() * 100)
 # ───────────── DIST
 sp = importlib.util.spec_from_file_location("qt", os.path.join(HERE, "B29_DIST_QUICKTP_2026-12-11.py"))
 QT = importlib.util.module_from_spec(sp); sys.modules["qt"] = QT; _a = sys.argv[:]; sys.argv = sys.argv[:1]; sp.loader.exec_module(QT); sys.argv = _a
-QT.XS = (4.0,); QT.TS = (1440,)
+QT.XS = (4.0,); QT.TS = (1440,); _futures_only(QT)
 Rl = QT.real(); Rl.to_csv(os.path.join(OUT, "dist_real.csv"), index=False)
 Rl["o"] = pd.to_datetime(Rl.opened_at); Rl["c"] = pd.to_datetime(Rl.closed_at, format="mixed")
 rb = Rl[Rl.o <= B28_END]

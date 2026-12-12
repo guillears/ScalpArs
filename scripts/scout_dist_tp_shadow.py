@@ -31,7 +31,7 @@ RULE       every CLOSED DISTRIBUTION_SHORT fill opened ≥ the DL 605 commit + 1
            SHIP (keep Exit B); the risk read (DCR / max DD / worst day at 0.61, today vs trail) shown beside it. Same freeze holds.
 4️⃣ TP 4    (DECISION_LOG 728, operator 2026-12-12 "yes add TP 4 to the DIST shadow") DIST_TP4_SHADOW — the same walk at TP 4 % (Exit B stop / 24 h,
            maker TP ≥ 0.05 % through) vs today's Exit B. Every listed fill shows its TP 4 walk (information); the READ counts only fills opened
-           ≥ the DL 728 commit + 10 min (B28 made the case — 15 fills +1.34 pts/fill, CI −1.36 … +3.87 — so B28 is in-sample and never counted;
+           ≥ the DL 728 commit + 10 min (B28 made the case — 15 fills +0.11 pts/fill, CI −2.45 … +2.76 after the DL 732 futures-only fix — so B28 is in-sample and never counted;
            backtest 1,493 fills −0.46 / fill, 0 / 7 half-years: reports/TP4_EXH_DIST_2026-12-12_data). A fill whose own TP is ≤ 4 % is not a test
            (out of the read, counted). 🔒 frozen ONCE (key DIST_TP4_SHADOW, same state file) at the first k ≥ 30 priced fills on ≥ 10 UTC days:
            arm_verdict on Δ = TP 4 − today → SHIP CANDIDATE (operator decides) · else NO SHIP; risk read (DCR / max DD / worst day at 0.61) beside it.
@@ -400,7 +400,7 @@ def tp4_section(rows, ne, since, st, state_path, now_ms, stopped, newest, n_out,
         rows, ne, since, st, state_path, now_ms, stopped, newest, dl=T4_DL, key=T4_KEY, alt="TP 4", risk_name="TP4",
         title=f"### 4️⃣ DIST_TP4_SHADOW (DECISION_LOG {T4_DL}, OBSERVE only) — TP {T4_TP:g} % (Exit B stop / 24 h) vs Exit B",
         pre=[info], extra=(f" · {n_out} with own TP ≤ {T4_TP:g} % (not a test)" if n_out else ""),
-        evidence="  Evidence (DL 728, never counted): B28 real 15 fills (in-sample, made the case) +0.75 → +2.09 %/fill, Δ +1.34 (90 % CI −1.36 … +3.87);"
+        evidence="  Evidence (DL 728, never counted): B28 real 15 fills (in-sample) +0.75 → +0.86 %/fill, Δ +0.11 (90 % CI −2.45 … +2.76; DL 732: futures prices only);"
                  " backtest 1,493 fills +0.98 → +0.51, Δ −0.46 (−0.68 … −0.25), 0 / 7 half-years, HOLDOUT −0.34 (−0.64 … −0.05).")
 
 

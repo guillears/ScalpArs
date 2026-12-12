@@ -37,6 +37,11 @@ LOG = [  # (sha, unix seconds, full message) oldest first
     ("(DECISION_LOG 99, 100)", [99, 100]),                                         # growing magnitude stays in the list
     ("DL 300-100", [300, 100]),                                                    # backwards: not a range → two numbers
     ("DL 100–400", [100, 400]),                                                    # too wide for a range → two numbers
+    ("DECISION_LOG 733 · 734 · 746", [733, 734, 746]),                             # (DL 749) '·' lists
+    ("DECISION_LOG 729 · 730", [729, 730]),
+    ("DECISION_LOG 726 · 2026-12-11 batch", [726]),                                # '·' then a year = prose
+    ("DECISION_LOG 726 · 15 reports", [726]),                                      # '·' then a small count = prose
+    ("x (DECISION_LOG 281) · y (DECISION_LOG 280)", [281, 280]),                   # separate tags unchanged
 ])
 def test_parse_dl_numbers(text, nums):
     assert GK.parse_dl_numbers(text) == nums

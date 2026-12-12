@@ -23,8 +23,9 @@ import sys
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # ═══════════════════════════════ 1. deploy lookup by DECISION_LOG number ═══════════════════════════════
-_DL_LIST = re.compile(r"(?:\bDECISION_LOG|\bDL)\s*#?\s*(\d{1,4}(?:\s*(?:,|&|\+|\band\b|[\u2013\u2014-])\s*\d{1,4})*)")
-_DL_TOK = re.compile(r"(\d{1,4})|([\u2013\u2014-])")
+_DL_LIST = re.compile(r"(?:\bDECISION_LOG|\bDL)\s*#?\s*(\d{1,4}(?:\s*(?:,|&|\+|\band\b|[\u2013\u2014-]|\u00b7)\s*\d{1,4})*)")
+_DL_TOK = re.compile(r"(\d{1,4})|([\u2013\u2014-])|(\u00b7)")
+DL_DOT_SPAN = 50    # (DL 749) a '·'-separated number joins the list only within ± this of the previous one (never a year / a count)
 DL_RANGE_MAX = 50   # a 'DL a–b' range wider than this is not a range of decisions (read as two numbers)
 _TAG_NUM = re.compile(r"(?:DECISION_LOG|\bDL)\s*#?\s*(\d{1,4})")
 _LOG_CACHE = {}
@@ -48,20 +49,25 @@ def parse_dl_numbers(text):
     for m in _DL_LIST.finditer(str(text or "")):
         toks = _DL_TOK.findall(m.group(1))
         first = toks[0][0]
-        prev, dash = None, False
-        for num, sep in toks:
+        prev, dash, dot = None, False, False
+        for num, sep, mid in toks:
             if sep:
                 dash = True
                 continue
+            if mid:
+                dot = True
+                continue
             if prev is not None and len(num) < len(first):
                 break                                    # prose after the list — stop absorbing
+            if dot and prev is not None and abs(int(num) - prev) > DL_DOT_SPAN:
+                break                                    # (DL 749) 'DECISION_LOG 726 · 2026 …' — a '·' then a far number is prose
             v = int(num)
             if dash and prev is not None and prev < v <= prev + DL_RANGE_MAX:
                 for x in range(prev + 1, v + 1):
                     add(x)
             else:
                 add(v)
-            prev, dash = v, False
+            prev, dash, dot = v, False, False
     return out
 
 

@@ -55,17 +55,19 @@ return _rowsHtml; }
 const out = {
   calm: render([{pair:'AUSDT', frenzy:{in_state:true, ready:false}}, {pair:'CUSDT'}]),
   ready: render([{pair:'AUSDT', frenzy:{in_state:true, ready:true}}, {pair:'CUSDT'}]),
-  just: render([{pair:'AUSDT', frenzy:{in_state:false, ready:false, last_fire: lf}}, {pair:'CUSDT'}]),
+  just: render([{pair:'AUSDT', open_positions:{long:1}, frenzy:{in_state:false, ready:false, last_fire: lf}}, {pair:'CUSDT'}]),
+  // 🩹 (754) the same recent entry already closed → 'just closed', no highlight
+  justClosed: render([{pair:'AUSDT', open_positions:{long:0}, frenzy:{in_state:false, ready:false, last_fire: lf}}, {pair:'CUSDT'}]),
   none: render([{pair:'CUSDT'}, {pair:'DUSDT'}]),
   // 🔁 (683) every long sleeve off → counts shown as inert, a READY pair does not light the header; a just-opened trade still does
   off: (window._cachedConfig = {thresholds: {frenzy_long_enabled: false, frenzy_wide_enabled: false, frenzy_lite_enabled: false,
         frenzy_lite_retry_enabled: false, frenzy_willy_enabled: true, frenzy_willy_entry_b: false}},
         render([{pair:'AUSDT', frenzy:{in_state:true, ready:true}}, {pair:'CUSDT'}])),
-  offjust: render([{pair:'AUSDT', frenzy:{in_state:false, ready:false, last_fire: lf}}, {pair:'CUSDT'}]),
+  offjust: render([{pair:'AUSDT', open_positions:{long:1}, frenzy:{in_state:false, ready:false, last_fire: lf}}, {pair:'CUSDT'}]),
   armed: (window._cachedConfig = {thresholds: {frenzy_willy_enabled: true, frenzy_willy_entry_b: false}},
           render([{pair:'VANAUSDT', frenzy:{pair:'VANAUSDT', in_state:false, ready:false, willy_pending:{trig:'A', armed_ms: Date.now()-60000, exp_ms: Date.now()+40*60000}}},
                   {pair:'XUSDT', frenzy:{pair:'XUSDT', in_state:true, ready:true, willy_pending:{trig:'A', armed_ms: Date.now()-90*60000, exp_ms: Date.now()-60000}}}])),
-  armedOpened: render([{pair:'VANAUSDT', frenzy:{pair:'VANAUSDT', willy_pending: null, willy_ht_last: lf.replace('WIDE opened', 'WILLY HT A opened')}}]),
+  armedOpened: render([{pair:'VANAUSDT', open_positions:{long:1}, frenzy:{pair:'VANAUSDT', willy_pending: null, willy_ht_last: lf.replace('WIDE opened', 'WILLY HT A opened')}}]),
   blocked: render([{pair:'VANAUSDT', frenzy:{pair:'VANAUSDT', willy_pending:{trig:'A', exp_ms: Date.now()+40*60000, blocked: true}}}]),
   entryb: (window._cachedConfig = {thresholds: {frenzy_willy_enabled: true}}, render([{pair:'AUSDT', frenzy:{in_state:true, ready:true}}])),
   old: _frenzyJustOpened({last_fire: '01-01 00:00 opened'}),
@@ -80,7 +82,8 @@ console.log(JSON.stringify(out));
     assert '<tr class="frenzy-group-row hidden">AUSDT</tr>' in r["calm"] and '<tr>CUSDT</tr>' in r["calm"]
     for k in ("ready", "just"):                                                   # highlighted, still collapsed
         assert 'bg-emerald-500/15' in r[k] and 'frenzy-group-row hidden' in r[k] and 'aria-expanded="false"' in r[k]
-    assert '1 just opened' in r["just"]
+    assert '1 just opened' in r["just"] and 'just closed' not in r["just"]
+    assert '1 just closed' in r["justClosed"] and 'just opened' not in r["justClosed"] and 'bg-orange-500/10' in r["justClosed"] and 'animate-pulse' not in r["justClosed"]
     assert r["none"] == '<tr>CUSDT</tr><tr>DUSDT</tr>'                           # no FRENZY pair → no header, rows unchanged
     assert r["old"] is False and r["refused"] is False
     # 🔁 (683) → ⏳ (684): all ON / READY readers off → the header shows the WILLY / HT armed state instead, never the dead counts

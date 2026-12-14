@@ -20318,7 +20318,12 @@
                     const _fzE0 = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
                     const _nAlpha = _fzs.filter(f => f && f.alpha === true).length;   // 🅰️ (DECISION_LOG 468) how many flagged pairs are Binance Alpha (current tag)
                     const _nOn = _fzs.filter(f => f.in_state).length, _nReady = _fzs.filter(f => f.ready || f.lite_ready).length;   // 🪶 LITE READY counts too
-                    const _nJust = _fzs.filter(f => _frenzyJustOpened(f)).length;
+                    // 🩹 (DECISION_LOG 754, operator 12-14 "stuck at 1 just opened when i have nothing opened, yet i had a closed trade"): a FRENZY entry from the
+                    // last 20 min counts as "just opened" only while the pair still holds an OPEN long (FRENZY entries are longs); one that already closed
+                    // (a fast TP / stop) shows as "just closed" and no longer lights the header.
+                    const _justIdx = _fzIdx.filter(i => _frenzyJustOpened(data[i].frenzy));
+                    const _nJust = _justIdx.filter(i => ((data[i].open_positions && data[i].open_positions.long) || 0) > 0).length;
+                    const _nJustClosed = _justIdx.length - _nJust;
                     // 🔁 (DECISION_LOG 683, operator 12-02 "why i have 2 ON yet no trades open? even 1 ready now"): ON / READY are the LONG setup's
                     // states — only FRENZY_LONG, WIDE, LITE and WILLY entry B ("ON not taken") act on them. All off → the counts say so and the
                     // header no longer lights up for them. Config not loaded yet → shown as before.
@@ -20336,7 +20341,7 @@
                     const _onTxt = _onUsed ? `${_nOn} ON · ${_nReady} READY${_armed.length ? ' · ' + _armTxt : ''}` : _armTxt;
                     const _hdr = `<tr id="frenzy-group-header" role="button" tabindex="0" aria-expanded="${_frenzyGroupExpanded === true}" onclick="toggleFrenzyGroup()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleFrenzyGroup();}" class="cursor-pointer select-none transition ${_hot ? 'bg-emerald-500/15 hover:bg-emerald-500/25' : 'bg-orange-500/10 hover:bg-orange-500/15'}" title="Click to show / hide the FRENZY pairs (starts collapsed on every page load). ON = long setup on (★) · READY = an entry can fire now (shown only while a sleeve that reads them is on) · ⏳ armed = a WILLY / HT entry waiting for its red candle${_hot ? ' — highlighted: an entry is armed / READY or a trade just opened' : ''}">`
                         + `<td colspan="16" class="px-3 py-2 text-left text-sm font-semibold whitespace-nowrap ${_hot ? 'text-emerald-300' : 'text-orange-300'}">`
-                        + `🔥 FRENZY pairs (${_fzIdx.length}${_nAlpha ? ` · <span title="Binance Alpha coins (current tag) among the flagged pairs">${_nAlpha} α</span>` : ''}) · ${_onTxt}${_nJust ? ` · ${_nJust} just opened` : ''}`
+                        + `🔥 FRENZY pairs (${_fzIdx.length}${_nAlpha ? ` · <span title="Binance Alpha coins (current tag) among the flagged pairs">${_nAlpha} α</span>` : ''}) · ${_onTxt}${_nJust ? ` · ${_nJust} just opened` : ''}${_nJustClosed ? ` · <span class="text-gray-400 font-normal" title="A FRENZY entry from the last 20 min that has already closed (fast take profit or stop) — nothing open now">${_nJustClosed} just closed</span>` : ''}`
                         + `${_hot ? ' <span class="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse align-middle ml-1"></span>' : ''}`
                         + ` <span id="frenzy-group-chevron" class="text-gray-400 ml-1">${_frenzyGroupExpanded === true ? '▾' : '▸'}</span></td></tr>`;
                     _rowsHtml = _hdr + _fzIdx.map(i => _rowsArr[i]).join('') + _rowsArr.filter((_, i) => !data[i].frenzy).join('');

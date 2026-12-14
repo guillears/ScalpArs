@@ -62,7 +62,8 @@ DEFAULTS = dict(rsi_period=14, rsi_level=70.0, vol_decay_min=0.6366, ssc_max=-0.
                 wide_vol_mult=15.0, wide_min_vol=5e6,     # 🌐 (DECISION_LOG 585) the WIDE universe
                 bear_max=80.0, min_h_spike=0.5,           # 🌡⏱ (DECISION_LOG 650) EXH_BEAR80 / EXH_EARLY_SPIKE cuts
                 crowded_max=0.0,                          # 🫂 (DECISION_LOG 694) EXH_CROWDED_SHORTS: block while BTC's last SETTLED funding < this (decimal)
-                e2_runup_max=5.0, e2_age_min=1.0)         # 🕯 (DECISION_LOG 747) EXH_E2: block run-up 3 h ≤ this % ∧ 24 h high older than this many hours
+                e2_runup_max=5.0, e2_age_min=1.0,         # 🕯 (DECISION_LOG 747) EXH_E2: block run-up 3 h ≤ this % ∧ 24 h high older than this many hours
+                ddrsi_dd_max=-20.0, ddrsi_rsi_min=60.0)   # 📉 (DECISION_LOG 760) EXH_DD_BTCRSI: block BTC ≤ this % under its 30-day high ∧ BTC 5m RSI ≥ this
 FIELDS = dict(rsi_period='exhaustion_rsi_period', rsi_level='exhaustion_rsi_level', vol_decay_min='exhaustion_vol_decay_min',
               ssc_max='exhaustion_spot_share_chg_max', tp_atr='exhaustion_tp_atr_mult', tp_cap='exhaustion_tp_cap_pct',
               sl_atr='exhaustion_sl_atr_mult', sl_cap='exhaustion_sl_cap_pct', max_hold_h='exhaustion_max_hold_hours',
@@ -71,7 +72,8 @@ FIELDS = dict(rsi_period='exhaustion_rsi_period', rsi_level='exhaustion_rsi_leve
               wide_vol_mult='exhaustion_wide_spike_vol_mult', wide_min_vol='exhaustion_wide_min_vol_usd',
               bear_max='exhaustion_bear_pct_max', min_h_spike='exhaustion_min_hours_after_spike',
               crowded_max='exhaustion_crowded_shorts_btc_funding_max',
-              e2_runup_max='exhaustion_e2_runup_max_pct', e2_age_min='exhaustion_e2_high_age_min_h')
+              e2_runup_max='exhaustion_e2_runup_max_pct', e2_age_min='exhaustion_e2_high_age_min_h',
+              ddrsi_dd_max='exhaustion_ddrsi_btc_dd_max_pct', ddrsi_rsi_min='exhaustion_ddrsi_btc_rsi_min')
 MAX_H_CAP = 100.0                          # the 1,500-bar window must hold the spike bar, 25 h of volume and the RSI warm-up
 _RANGES = dict(rsi_period=("a whole number ≥ 2 and ≤ 50", lambda x: 2 <= x <= 50 and x == int(x)),
                rsi_level=("a number > 50 and < 100", lambda x: 50 < x < 100),
@@ -91,7 +93,9 @@ _RANGES = dict(rsi_period=("a whole number ≥ 2 and ≤ 50", lambda x: 2 <= x <
                min_h_spike=("a number ≥ 0 and ≤ 24 (hours after the spike)", lambda x: 0 <= x <= 24),
                crowded_max=("a number ≥ −0.001 and ≤ 0.001 (BTC funding per settlement, a decimal — 0 = block below zero)", lambda x: -0.001 <= x <= 0.001),
                e2_runup_max=("a number ≥ −20 and ≤ 50 (the coin's 3 h run-up, %)", lambda x: -20.0 <= x <= 50.0),
-               e2_age_min=("a number ≥ 0 and ≤ 23 (hours since the 24 h high)", lambda x: 0 <= x <= 23.0))
+               e2_age_min=("a number ≥ 0 and ≤ 23 (hours since the 24 h high)", lambda x: 0 <= x <= 23.0),
+               ddrsi_dd_max=("a number ≥ −90 and ≤ 0 (BTC % under its 30-day high)", lambda x: -90.0 <= x <= 0.0),
+               ddrsi_rsi_min=("a number ≥ 50 and ≤ 100 (BTC 5m RSI)", lambda x: 50.0 <= x <= 100.0))
 
 # the journal's status (models.ExhaustionSignal) — one row per evaluated signal
 ST_OPENED, ST_BLOCKED, ST_REFUSED = "OPENED", "BLOCKED", "REFUSED"
@@ -103,6 +107,7 @@ B_SSC_OIVOL, B_SSC_OIVOL_UNREAD = "EXH_SSC_OIVOL", "EXH_SSC_OIVOL_UNREAD"   # �
 B_BEAR80, B_BEAR80_UNREAD, B_EARLY_SPIKE = "EXH_BEAR80", "EXH_BEAR80_UNREAD", "EXH_EARLY_SPIKE"   # 🌡⏱ (DECISION_LOG 650)
 B_CROWDED, B_CROWDED_UNREAD = "EXH_CROWDED_SHORTS", "EXH_CROWDED_SHORTS_UNREAD"   # 🫂 (DECISION_LOG 694) the block · the fail-open counter
 B_E2, B_E2_UNREAD = "EXH_E2", "EXH_E2_UNREAD"   # 🕯 (DECISION_LOG 747) the block · the fail-open counter
+B_DDRSI, B_DDRSI_UNREAD = "EXH_DD_BTCRSI", "EXH_DD_BTCRSI_UNREAD"   # 📉 (DECISION_LOG 760) the block · the fail-open counter
 C_SPOT_MAPPED = "EXH_SPOT_MAPPED"   # 🔤 (DECISION_LOG 589) engine counter (NOT a filter block): a perp read against its prefix-stripped spot symbol
 B_SPOT_MISMATCH = "EXH_SPOT_MISMATCH"   # 🔤 (589 re-review 5) a mapped spot coin that does not price like the perp (or an unreadable close) → blocked
 B_SPOT_MISMATCH_TXT = "mapped spot price mismatch"
@@ -139,7 +144,8 @@ def exhaustion_config_errors(th, base_leverage=20.0) -> list:
     errs = []
     for k in ('exhaustion_short_enabled', 'resting_tp_exhaustion_enabled', 'momentum_long_entries_enabled', 'momentum_short_entries_enabled',
               'exhaustion_ssc_oivol_block_enabled', 'exhaustion_wide_enabled', 'exhaustion_bear80_block_enabled',
-              'exhaustion_early_spike_block_enabled', 'exhaustion_crowded_shorts_block_enabled', 'exhaustion_e2_block_enabled'):
+              'exhaustion_early_spike_block_enabled', 'exhaustion_crowded_shorts_block_enabled', 'exhaustion_e2_block_enabled',
+              'exhaustion_ddrsi_block_enabled'):
         if not isinstance(getattr(th, k, True), bool):
             errs.append(f"{k} must be true or false")
     vals = {}
@@ -661,6 +667,33 @@ def e2_block(runup, age, universe, th) -> Tuple[Optional[str], bool, str]:
         return None, False, ""
     except Exception:
         return None, True, "EXH_E2 judge error (fail-open)"
+
+
+def ddrsi_enabled(th) -> bool:
+    """the EXH_DD_BTCRSI switch (exhaustion_ddrsi_block_enabled); anything but True = off."""
+    return getattr(th, 'exhaustion_ddrsi_block_enabled', False) is True
+
+
+def ddrsi_block(btc_dd30, btc_rsi5, universe, th) -> Tuple[Optional[str], bool, str]:
+    """📉 (DECISION_LOG 760, declared override) (block code or None, unread, reason). btc_dd30 = BTC % under its 30-day high from the last CLOSED
+    daily candle (services.distribution.btc_dd30, the engine's cached read) · btc_rsi5 = BTC RSI(14) on the last CLOSED 5m bar (fresh, else None).
+    Switch off or a WIDE episode → (None, False, ""). Unreadable → (None, True, why) — FAIL-OPEN. BLOCK iff btc_dd30 ≤ exhaustion_ddrsi_btc_dd_max_pct
+    AND btc_rsi5 ≥ exhaustion_ddrsi_btc_rsi_min (a BTC intraday bounce inside a deep drawdown = a relief-rally moment). Never raises."""
+    try:
+        if not ddrsi_enabled(th):
+            return None, False, ""
+        if str(universe or UNIV_FRENZY).upper() != UNIV_FRENZY:
+            return None, False, ""
+        d, r = _fin(btc_dd30), _fin(btc_rsi5)
+        if d is None or r is None:
+            return None, True, "BTC 30-day drawdown / BTC 5m RSI unreadable — EXH_DD_BTCRSI skipped (fail-open)"
+        p = exhaustion_params(th)
+        if d <= p['ddrsi_dd_max'] + 1e-12 and r >= p['ddrsi_rsi_min'] - 1e-12:
+            return B_DDRSI, False, (f"BTC {d:+.1f} % under its 30-day high (≤ {p['ddrsi_dd_max']:g} %) and BTC 5m RSI {r:.1f} ≥ {p['ddrsi_rsi_min']:g} — "
+                                    "a BTC bounce inside a deep drawdown (DL 760 declared override, shadow-priced)")
+        return None, False, ""
+    except Exception:
+        return None, True, "EXH_DD_BTCRSI judge error (fail-open)"
 
 
 def regime_block(bear_pct, T, sp, universe, th) -> Tuple[Optional[str], bool, Optional[str]]:

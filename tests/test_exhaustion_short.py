@@ -33,7 +33,7 @@ def _th(**kw):
              exhaustion_ssc_oivol_block_enabled=False, exhaustion_ssc_oivol_ssc_min=-0.0366, exhaustion_ssc_oivol_oivol_min=0.128,
              exhaustion_wide_enabled=False, distribution_short_enabled=False,
              exhaustion_bear80_block_enabled=False, exhaustion_early_spike_block_enabled=False,
-             exhaustion_e2_block_enabled=False)   # 🕯 (747) off here: tests/test_exh_e2_747.py drives it   # 🌡⏱ (650) off here: tests/test_exh_regime_650.py drives them   # 🌐 (585) / 📉 (586) off here: their own test files drive them   # 🧯 (582) off here: tests/test_exh_ssc_oivol.py drives it
+             exhaustion_e2_block_enabled=False, exhaustion_ddrsi_block_enabled=False)   # 📉 (760) off here: tests/test_exh_ddrsi_760.py drives it   # 🕯 (747) off here: tests/test_exh_e2_747.py drives it   # 🌡⏱ (650) off here: tests/test_exh_regime_650.py drives them   # 🌐 (585) / 📉 (586) off here: their own test files drive them   # 🧯 (582) off here: tests/test_exh_ssc_oivol.py drives it
     d.update(kw)
     return NS(**d)
 

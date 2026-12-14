@@ -66,6 +66,10 @@ EXIT = {
     "scout_exh_e2_747.py": dict(dl="747", sleeves="EXHAUSTION_SHORT (blocked EXH_E2 signals)", walks={"exhaustion_tp_atr_mult": 20.0,
                                 "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,
                                 "exhaustion_max_hold_hours": 24.0}),
+    # 📉 (760) EXH_DD_BTCRSI revert alert: blocked signals priced on the live EXHAUSTION exit → STALE on an exit change
+    "scout_exh_ddrsi_760.py": dict(dl="760", sleeves="EXHAUSTION_SHORT (blocked EXH_DD_BTCRSI signals)", walks={"exhaustion_tp_atr_mult": 20.0,
+                                   "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,
+                                   "exhaustion_max_hold_hours": 24.0}),
     "scout_exh_regime_650.py": dict(dl="650", sleeves="EXHAUSTION_SHORT (blocked EXH_BEAR80 / EXH_EARLY_SPIKE signals)", walks={"exhaustion_tp_atr_mult": 20.0,
                                     "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,
                                     "exhaustion_max_hold_hours": 24.0}),
@@ -229,6 +233,9 @@ BOOKED = {   # booked P&L — `era` = drops fills by WILLY exit era (registered 
     # 🕯 (741) EXH_E2 judges booked EXHAUSTION fills (small 3 h run-up under an old 24 h high vs the rest) against the frozen 48.1 % breakeven → same pins
     "scout_exh_e2_741.py": {"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5,
                             "exhaustion_sl_cap_pct": 6.0, "exhaustion_max_hold_hours": 24.0},
+    # 📉 (759) EXH_BTC_DD30 judges booked EXHAUSTION fills (BTC ≤ −30 % under its 30-day high at entry vs the rest) under today's TP-7 exit → same pins
+    "scout_exh_btc_dd30_759.py": {"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5,
+                                  "exhaustion_sl_cap_pct": 6.0, "exhaustion_max_hold_hours": 24.0},
     # 🧨 (674) EXH_SQUEEZE judges EXHAUSTION fills at the TP-7 exit (booked, or re-walked for the TP-10 era) against the frozen 43.3 % breakeven → same pins
     "scout_exh_squeeze_674.py": {"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5,
                                  "exhaustion_sl_cap_pct": 6.0, "exhaustion_max_hold_hours": 24.0},

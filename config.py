@@ -1830,6 +1830,18 @@ class SignalThresholds(BaseModel):
     exhaustion_e2_block_enabled: bool = False
     exhaustion_e2_runup_max_pct: float = 5.0        # block when the 3 h run-up is AT OR BELOW this (%)
     exhaustion_e2_high_age_min_h: float = 1.0       # … AND the 24 h high is OLDER than this many hours (strict)
+    # 📉 (DECISION_LOG 760, operator 2026-12-14 "arm it as declared override", DECLARED OVERRIDE, PAPER) EXH_DD_BTCRSI — no FRENZY-universe
+    # EXHAUSTION_SHORT entry while BTC is ≤ exhaustion_ddrsi_btc_dd_max_pct under its 30-day high (last CLOSED daily candle — the DIST crash read)
+    # AND BTC's 5m RSI(14) on the last closed bar is ≥ exhaustion_ddrsi_btc_rsi_min (a BTC bounce inside a deep drawdown: relief flow re-pumps tired
+    # pumps). Pre-registered (reports/EXH_DD_BTCRSI_2D_2026-12-14_PREREG.md; found on B30, disclosed): backtest 1,672 EXH fills at today's exit:
+    # zone 23 · 30 % · −1.32 (16 days, 13 episodes) vs rest +1.20; blocking total +1,946 → +1,976, DCR +1.154 → +1.178 %/day, max DD −41.3 unchanged;
+    # negative in every half-year with ≥ 5 zone fills; dose ≤ −25 % 10 · −3.91. 5 / 6 legs — misses only confidence (95 % day CI −3.54 … +1.60) →
+    # declared override. B30 batch (in-sample): blocks 20 · −1.21, total +57.4 → +81.5, DCR +1.18 → +1.77, max DD −15.5 → −9.7. Round cuts, never
+    # refit. Unreadable → fail-open (EXH_DD_BTCRSI_UNREAD). WIDE never blocked; NOSPOT_SHORT not judged (untested there).
+    # 🔒 Revert alert (scripts/scout_exh_ddrsi_760.py): the first 10 priced blocked signals Σ net > 0 → REVERT ALERT (operator decides) · else KEEP.
+    exhaustion_ddrsi_block_enabled: bool = False
+    exhaustion_ddrsi_btc_dd_max_pct: float = -20.0  # block when BTC is AT OR BELOW this % under its 30-day high …
+    exhaustion_ddrsi_btc_rsi_min: float = 60.0      # … AND BTC's closed-bar 5m RSI is AT OR ABOVE this
     # 🪫🌐 2026-11-18 EXHAUSTION WIDE universe (DECISION_LOG 585 — operator-approved PAPER run, DECLARED OVERRIDE: reports/LEADS_DEEP_2026-11-18.md
     # L4 stamped OBSERVE — it fails B1, 3 of 7 half-years < 0 after DL 582; the frozen cell is the plateau PEAK → 30–50 % haircut). An EXTENSION of
     # EXHAUSTION_SHORT, not a new sleeve: its own detector also tracks spikes by the SAME bar rule at a volume multiple ≥ this (15×, not 20×) on

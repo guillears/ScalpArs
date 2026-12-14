@@ -107,6 +107,9 @@ ENTRY_SNAPSHOT = {
     'exhaustion_e2_block_enabled': True,   # 🕯 (DL 747, 12-12) ARMED (declared override) — no RECHECK, as DL 694: HOLDOUT EXH rows before the deploy were judged without it
     'exhaustion_e2_high_age_min_h': 1.0,
     'exhaustion_e2_runup_max_pct': 5.0,
+    'exhaustion_ddrsi_block_enabled': True,   # 📉 (DL 760, 12-14) ARMED (declared override) — no RECHECK, as DL 694 / 747: HOLDOUT EXH rows before the deploy were judged without it
+    'exhaustion_ddrsi_btc_dd_max_pct': -20.0,
+    'exhaustion_ddrsi_btc_rsi_min': 60.0,
     'exhaustion_bear_pct_max': 80.0,
     'exhaustion_early_spike_block_enabled': True,
     'exhaustion_min_hours_after_spike': 0.5,

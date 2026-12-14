@@ -1588,6 +1588,14 @@ def run():
     except Exception as _ee2_e:
         log(f"EXH_E2 line failed: {_ee2_e}")
         _rg_sec += ["## 🕯 EXH_E2", "", f"Unavailable this run ({str(_ee2_e)[:120]}).", ""]
+    try:                                               # 📉 Dec-14 EXH_BTC_DD30 watch line (DECISION_LOG 759; forward, booked, entry stamp, window units)
+        if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import scout_exh_btc_dd30_759 as _edd
+        _rg_sec += _edd.run(now_ms)
+    except Exception as _edd_e:
+        log(f"EXH_BTC_DD30 line failed: {_edd_e}")
+        _rg_sec += ["## 📉 EXH_BTC_DD30", "", f"Unavailable this run ({str(_edd_e)[:120]}).", ""]
     try:                                               # 🧨 Nov-30 EXH_SQUEEZE watch lines (DECISION_LOG 674; whole batch, today's filters, TP-7 exit)
         if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -1694,6 +1702,14 @@ def run():
     except Exception as _se2_e:
         log(f"EXH_E2 revert alert failed: {_se2_e}")
         _rg_sec += ["## 🕯 EXH_E2 (DL 747)", "", f"Unavailable this run ({str(_se2_e)[:120]}).", ""]
+    try:                                               # 📉 Dec-14 EXH_DD_BTCRSI revert alert (DECISION_LOG 760; the first 10 priced blocked signals, frozen once)
+        if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import scout_exh_ddrsi_760 as _sdr
+        _rg_sec += _sdr.run(now_ms)
+    except Exception as _sdr_e:
+        log(f"EXH_DD_BTCRSI revert alert failed: {_sdr_e}")
+        _rg_sec += ["## 📉 EXH_DD_BTCRSI (DL 760)", "", f"Unavailable this run ({str(_sdr_e)[:120]}).", ""]
     try:                                               # 🚫🔭 Nov-23 EXH_NO_SPOT forward watch (DECISION_LOG 630; refused no-spot setups priced, observe)
         if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

@@ -11668,6 +11668,21 @@ class TradingEngine:
             await self._exh_journal(pair, T, _exh_rules.ST_BLOCKED, _e2_code, _e2_why, sp, f=f, sig=sig, tp=tp, sl=sl, oi_usd=_oi_usd,
                                     oi_vol=_oi_vol, model_slip=_exh_rules.model_slip_pct(_sh_not, f.get('q5')), shadow_notional=_sh_not)
             return
+        # 📉 (DECISION_LOG 760, DECLARED OVERRIDE) EXH_DD_BTCRSI — FRENZY universe, after EXH_E2: BTC ≤ −20 % under its 30-day high (last CLOSED daily,
+        # the DIST crash read, cached per UTC day) AND BTC's 5m RSI on the last CLOSED bar ≥ 60 (stale → None) → BLOCKED, journaled with the shadow
+        # fields the revert scout prices (scripts/scout_exh_ddrsi_760.py). Unreadable → FAIL-OPEN (counted EXH_DD_BTCRSI_UNREAD). WIDE never blocked.
+        _dr_dd = await self._dist_btc_dd30() if _exh_rules.ddrsi_enabled(th) else None
+        _dr_rsi = (globals().get('_current_btc_rsi_closed')
+                   if _rh_rsi_fresh(globals().get('_current_btc_rsi_closed_bar_ts'), _leash_time.time() * 1000.0) else None)
+        _dr_code, _dr_unread, _dr_why = _exh_rules.ddrsi_block(_dr_dd, _dr_rsi, universe, th)
+        if _dr_unread:
+            self._exh_count(_exh_rules.B_DDRSI_UNREAD, pair)
+        if _dr_code:
+            self._exh_count(_dr_code, pair)
+            _sh_not = await self._exh_shadow_notional(db)
+            await self._exh_journal(pair, T, _exh_rules.ST_BLOCKED, _dr_code, _dr_why, sp, f=f, sig=sig, tp=tp, sl=sl, oi_usd=_oi_usd,
+                                    oi_vol=_oi_vol, model_slip=_exh_rules.model_slip_pct(_sh_not, f.get('q5')), shadow_notional=_sh_not)
+            return
         _sym = (info or {}).get('symbol') or pair.replace('USDT', '/USDT:USDT')
         try:
             _fr = await asyncio.wait_for(binance_service.fetch_funding_rate(_sym, max_age_s=300), 4.0)   # public premiumIndex (observe stamp)

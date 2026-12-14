@@ -67,5 +67,5 @@ def test_terminal_plays_only_live_rows_on_screen():
 
 def test_toggle_wired_and_cache_busted():
     assert HTML.count('id="trade-sound-btn"') == 1 and 'id="lt-sound"' not in HTML   # ONE switch, in the header (715)
-    assert '<script src="/static/trade_sounds.js?v=1"></script>\n    <script src="/static/lt_tape.js?v=20"></script>' in HTML
+    assert '<script src="/static/trade_sounds.js?v=2"></script>\n    <script src="/static/lt_tape.js?v=20"></script>' in HTML
     assert '/static/live_terminal.css?v=23' in HTML

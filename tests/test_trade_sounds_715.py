@@ -145,6 +145,6 @@ def test_dashboard_hooks():
 
 def test_engine_sounds_are_the_chosen_ones():
     assert "long:  c => { _tone(c, 659.3, 0, 0.25, 'triangle', 0.5); _tone(c, 987.8, 0.13, 0.45, 'triangle', 0.5); }" in SRC
-    assert "short: c => { _tone(c, 987.8, 0, 0.25, 'triangle', 0.5); _tone(c, 659.3, 0.13, 0.45, 'triangle', 0.5); }" in SRC
+    assert "short: c => { _tone(c, 659.3, 0, 0.25, 'triangle', 0.5); _tone(c, 987.8, 0.13, 0.45, 'triangle', 0.5); }" in SRC   # (756) same as long
     assert "_tone(c, 2093, 0.16, 1.4, 'sine', 0.75)" in SRC and "_tone(c, 330, 0, 0.7, 'triangle', 0.8, 220)" in SRC
     assert "d.addEventListener('pointerdown', unlock, true);" in SRC and "d.addEventListener('click', unlock, true);" in SRC

@@ -571,7 +571,7 @@
                         <button id="lt-nav-terminal" onclick="if(window.LiveTerminal)window.LiveTerminal.show()">Live Terminal</button>
                     </div>
 
-                    <!-- 🔔 (DECISION_LOG 714 / 715) trade sounds on / off — dashboard + Live Terminal: opened = 2 notes up (long) / down (short) · closed = coin (win) / knock (loss) -->
+                    <!-- 🔔 (DECISION_LOG 714 / 715) trade sounds on / off — dashboard + Live Terminal: opened = 2 rising notes (long or short, DL 756) · closed = coin (win) / knock (loss) -->
                     <button type="button" id="trade-sound-btn" class="scalpars-theme-btn" title="Trade sounds" aria-label="Trade sounds on or off" aria-pressed="true">🔔</button>
 
                     <!-- 🎨 (DECISION_LOG 345) light / dark -->
@@ -21032,7 +21032,7 @@
 
         // Load closed orders
         // 🔔 (DECISION_LOG 715) trade sounds on the DASHBOARD, from the order lists it already polls (no new request): a new open order
-        // → 2 notes (up = long, down = short), a new closed order → coin / knock. Only while the dashboard is the view on screen (the
+        // → 2 rising notes (long and short alike since DL 756), a new closed order → coin / knock. Only while the dashboard is the view on screen (the
         // Live Terminal plays its own from the live log) and only for orders < 2 min old (a page coming back / a reset never replays
         // old trades). The engine (static/trade_sounds.js) limits it to one sound per kind per 2 s and owns the 🔔 / 🔕 header switch.
         const _DASH_SOUND_MAX_AGE_MS = 120000;
@@ -26537,7 +26537,7 @@
     </script>
 
     <!-- Live Terminal — UI-only observability layer (additive, no trading impact) -->
-    <script src="/static/trade_sounds.js?v=1"></script>
+    <script src="/static/trade_sounds.js?v=2"></script>
     <script src="/static/lt_tape.js?v=20"></script>
     <script src="/static/live_terminal.js?v=23"></script>
     <script src="/static/trade_chart.js?v=3" defer></script><!-- 📈 (536) trade chart -->

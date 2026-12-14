@@ -1,6 +1,6 @@
 /* 🔔 Trade sounds (DECISION_LOG 714 terminal · 715 dashboard) — ONE engine for the Live Terminal and the dashboard.
  *
- *   order OPENED : two notes, rising = long, falling = short   (option 5)
+ *   order OPENED : two rising notes — the SAME sound for long and short (DECISION_LOG 756, operator 12-14; was falling = short)
  *   order CLOSED : coin = win (P&L ≥ 0) · low knock = loss      (B1)
  *
  * Web Audio oscillators, no files. Browsers allow audio only after a gesture: the first click / tap anywhere on the page
@@ -37,7 +37,7 @@
   }
   const SOUNDS = {
     long:  c => { _tone(c, 659.3, 0, 0.25, 'triangle', 0.5); _tone(c, 987.8, 0.13, 0.45, 'triangle', 0.5); },
-    short: c => { _tone(c, 987.8, 0, 0.25, 'triangle', 0.5); _tone(c, 659.3, 0.13, 0.45, 'triangle', 0.5); },
+    short: c => { _tone(c, 659.3, 0, 0.25, 'triangle', 0.5); _tone(c, 987.8, 0.13, 0.45, 'triangle', 0.5); },   // (756) = long
     win:   c => { _tone(c, 1567.98, 0, 0.18, 'square', 0.16); _tone(c, 2093, 0.16, 1.4, 'sine', 0.75); _tone(c, 4186, 0.16, 0.6, 'sine', 0.14); },
     loss:  c => { _tone(c, 330, 0, 0.7, 'triangle', 0.8, 220); _tone(c, 165, 0, 0.7, 'sine', 0.6, 120); },
   };
@@ -80,7 +80,7 @@
     const b = root.document && root.document.getElementById('trade-sound-btn');
     if (!b) return;
     b.textContent = on ? '🔔' : '🔕';
-    b.title = on ? 'Trade sounds ON — order opened: 2 notes up = long, down = short · closed: coin = win, knock = loss. '
+    b.title = on ? 'Trade sounds ON — order opened: 2 rising notes (long or short) · closed: coin = win, knock = loss. '
                  + 'Plays on the dashboard and the Live Terminal while this browser tab is visible (the browser needs one click on the page first). Click to mute.'
                  : 'Trade sounds OFF. Click to turn on.';
     b.setAttribute('aria-pressed', on ? 'true' : 'false');

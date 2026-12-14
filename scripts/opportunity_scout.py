@@ -1710,6 +1710,14 @@ def run():
     except Exception as _sdr_e:
         log(f"EXH_DD_BTCRSI revert alert failed: {_sdr_e}")
         _rg_sec += ["## 📉 EXH_DD_BTCRSI (DL 760)", "", f"Unavailable this run ({str(_sdr_e)[:120]}).", ""]
+    try:                                               # 📉 Dec-14 NOSPOT_DD_BTCRSI revert alert (DECISION_LOG 761; the first 10 priced blocked signals, frozen once)
+        if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import scout_nospot_ddrsi_761 as _snd
+        _rg_sec += _snd.run(now_ms)
+    except Exception as _snd_e:
+        log(f"NOSPOT_DD_BTCRSI revert alert failed: {_snd_e}")
+        _rg_sec += ["## 📉 NOSPOT_DD_BTCRSI (DL 761)", "", f"Unavailable this run ({str(_snd_e)[:120]}).", ""]
     try:                                               # 🚫🔭 Nov-23 EXH_NO_SPOT forward watch (DECISION_LOG 630; refused no-spot setups priced, observe)
         if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

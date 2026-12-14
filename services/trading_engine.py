@@ -11876,6 +11876,21 @@ class TradingEngine:
             await self._nsp_journal(pair, T, B.ST_BLOCKED, code, why2, sp, universe, f=f, sig=sig, tp=tp, sl=sl, gla=_gla, gla_chg=_gla_chg,
                                     gla_lag=_gla_lag, **ex)
             return
+        # 📉 (DECISION_LOG 761, DECLARED OVERRIDE) NOSPOT_DD_BTCRSI — EXH's DL 760 zone (same cuts), both universes, after every rule gate: BTC ≤ −20 %
+        # under its 30-day high (the cached daily read) AND BTC's closed-bar 5m RSI ≥ 60 (stale → None) → BLOCKED with the shadow fields
+        # (scripts/scout_nospot_ddrsi_761.py prices them). Unreadable → FAIL-OPEN (counted NOSPOT_DD_BTCRSI_UNREAD).
+        if B.ddrsi_enabled(th):
+            _dr_dd = await self._dist_btc_dd30()
+            _dr_rsi = (globals().get('_current_btc_rsi_closed')
+                       if _rh_rsi_fresh(globals().get('_current_btc_rsi_closed_bar_ts'), _leash_time.time() * 1000.0) else None)
+            _dr_code, _dr_unread, _dr_why = B.ddrsi_block(_dr_dd, _dr_rsi, th)
+            if _dr_unread:
+                self._exh_count(B.B_DDRSI_UNREAD, pair)
+            if _dr_code:
+                self._exh_count(_dr_code, pair)
+                await self._nsp_journal(pair, T, B.ST_BLOCKED, _dr_code, _dr_why, sp, universe, f=f, sig=sig, tp=tp, sl=sl, gla=_gla, gla_chg=_gla_chg,
+                                        gla_lag=_gla_lag, **ex)
+                return
         why = f"{why} · {why2}" + (f" · crowd row {_gla_lag:.0f}s before T" if _gla_lag else "")
         try:   # one position per coin — re-read after the reads (EXH's check ran before them)
             _held = (await db.execute(select(Order.entry_strategy, Order.direction).where(and_(

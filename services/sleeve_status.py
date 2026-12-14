@@ -29,13 +29,15 @@ RSI_MAX_AGE_MS = 30 * 60_000
 FB_STATE_TEXT = {"SHADOW": "shadow · turnover ≤ 1, no order", "MISSED": "missed · the S4 close was not judged",
                  "EXPIRED": "expired · no S4 signal in the window", "SKIPPED": "skipped", "REFUSED": "refused"}
 
-EXH_REASON = {"EXH_NO_SPOT": "no spot", "EXH_SSC_OIVOL": "OI filter", "EXH_SSC_OIVOL_UNREAD": "OI unread", "EXH_VOL_DECAY": "vol_decay",
+EXH_REASON = {"EXH_DD_BTCRSI": "BTC drawdown × RSI", "EXH_DD_BTCRSI_UNREAD": "BTC dd / RSI unread",   # 📉 (760)
+              "EXH_NO_SPOT": "no spot", "EXH_SSC_OIVOL": "OI filter", "EXH_SSC_OIVOL_UNREAD": "OI unread", "EXH_VOL_DECAY": "vol_decay",
               "EXH_SPOT_SHARE": "spot share", "EXH_VOL24_LOW": "24 h volume", "EXH_PAIR_HELD": "pair held", "EXH_NO_DATA": "no data",
               "EXH_NO_SIGNAL": "no cross", "EXH_LATE": "late", "EXH_BOOK_FULL": "book full", "EXH_READ_CAP": "read cap", "EXH_FAILED": "error",
               "EXH_OPEN_REFUSED": "open refused", "EXH_SPOT_MISMATCH": "spot mismatch",
               "EXH_BEAR80": "market too bearish", "EXH_BEAR80_UNREAD": "breadth unread", "EXH_EARLY_SPIKE": "too soon after spike"}   # 🔤 (589 re-review 5) · 🌡⏱ (650)
 # 🚫🔭 (DECISION_LOG 727) NOSPOT_SHORT — its journal (nospot_signals) blocks → the short label
-NSP_REASON = {"NOSPOT_NO_DATA": "no data", "NOSPOT_NO_SIGNAL": "no cross", "NOSPOT_VOL24_LOW": "24 h volume", "NOSPOT_VOL_DECAY": "vol_decay",
+NSP_REASON = {"NOSPOT_DD_BTCRSI": "BTC drawdown × RSI", "NOSPOT_DD_BTCRSI_UNREAD": "BTC dd / RSI unread",   # 📉 (761)
+              "NOSPOT_NO_DATA": "no data", "NOSPOT_NO_SIGNAL": "no cross", "NOSPOT_VOL24_LOW": "24 h volume", "NOSPOT_VOL_DECAY": "vol_decay",
               "NOSPOT_VOL_PEAK": "volume off its peak", "NOSPOT_CROWD": "crowd not adding longs", "NOSPOT_PAIR_HELD": "pair held",
               "NOSPOT_LATE": "late", "NOSPOT_BOOK_FULL": "book full", "NOSPOT_OPEN_REFUSED": "open refused", "NOSPOT_FAILED": "error"}
 # 🔁 (DECISION_LOG 686) ENCORE_LONG — the setup tracker's states (services/encore.py) → one line; a decided setup stays shown ENC_SHOW_MS

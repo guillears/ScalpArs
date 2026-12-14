@@ -899,6 +899,7 @@
     "nospot_lev_mult": 0.25,
     "nospot_vol_decay_min": 0.9685,
     "nospot_gla_chg1h_min": 0.0,
+    "nospot_ddrsi_block_enabled": true,
     "encore_long_enabled": true,
     "encore_include_refused": true,
     "encore_up_pct": 10.0,

@@ -25,7 +25,8 @@ BAR, M15, HOUR, MIN = 300_000, 900_000, 3_600_000, 60_000
 
 
 def _th(**kw):
-    d = dict(vars(_exth()), nospot_short_enabled=True, nospot_vol_decay_min=0.9685, nospot_gla_chg1h_min=0.0, nospot_invest_mult=0.5, nospot_lev_mult=0.25)
+    d = dict(vars(_exth()), nospot_short_enabled=True, nospot_vol_decay_min=0.9685, nospot_gla_chg1h_min=0.0, nospot_invest_mult=0.5, nospot_lev_mult=0.25,
+             nospot_ddrsi_block_enabled=False)   # 📉 (761) off here: tests/test_nospot_ddrsi_761.py drives it
     d.update(kw)
     return NS(**d)
 

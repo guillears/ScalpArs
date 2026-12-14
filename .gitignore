@@ -191,6 +191,7 @@ reports/SCOUT_MARKET_CRASH_693.json
 reports/SCOUT_EXH_CROWDED_694.json
 reports/SCOUT_EXH_E2_747.json
 reports/SCOUT_EXH_DDRSI_760.json
+reports/SCOUT_NOSPOT_DDRSI_761.json
 reports/SCOUT_WILLY_SIZE_669.json
 # Route B signal-level loader caches + datasets (scripts/route_b_signals, research only)
 reports/ROUTE_B_SIGNALS_data/

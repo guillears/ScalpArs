@@ -1837,7 +1837,7 @@ class SignalThresholds(BaseModel):
     # zone 23 · 30 % · −1.32 (16 days, 13 episodes) vs rest +1.20; blocking total +1,946 → +1,976, DCR +1.154 → +1.178 %/day, max DD −41.3 unchanged;
     # negative in every half-year with ≥ 5 zone fills; dose ≤ −25 % 10 · −3.91. 5 / 6 legs — misses only confidence (95 % day CI −3.54 … +1.60) →
     # declared override. B30 batch (in-sample): blocks 20 · −1.21, total +57.4 → +81.5, DCR +1.18 → +1.77, max DD −15.5 → −9.7. Round cuts, never
-    # refit. Unreadable → fail-open (EXH_DD_BTCRSI_UNREAD). WIDE never blocked; NOSPOT_SHORT not judged (untested there).
+    # refit. Unreadable → fail-open (EXH_DD_BTCRSI_UNREAD). WIDE never blocked. NOSPOT_SHORT has its own switch (DL 761) and reads THESE two cuts.
     # 🔒 Revert alert (scripts/scout_exh_ddrsi_760.py): the first 10 priced blocked signals Σ net > 0 → REVERT ALERT (operator decides) · else KEEP.
     exhaustion_ddrsi_block_enabled: bool = False
     exhaustion_ddrsi_btc_dd_max_pct: float = -20.0  # block when BTC is AT OR BELOW this % under its 30-day high …
@@ -1868,6 +1868,13 @@ class SignalThresholds(BaseModel):
     nospot_lev_mult: float = 0.25                 # × the STRONG_BUY leverage (20 × 0.25 = 5×); a fill holds a bot slot
     nospot_vol_decay_min: float = 0.9685          # KEEP when vol_decay ≥ this (the cell's frozen cut; on top of exhaustion_vol_decay_min)
     nospot_gla_chg1h_min: float = 0.0             # KEEP when the global long/short account ratio's 1 h % change ≥ this (unreadable → no trade)
+    # 📉 (DECISION_LOG 761, operator 2026-12-14 "apply it to non spot too !", DECLARED OVERRIDE, PAPER) NOSPOT_DD_BTCRSI — EXH's DL 760 block on NOSPOT:
+    # no NOSPOT_SHORT entry while BTC is ≤ exhaustion_ddrsi_btc_dd_max_pct under its 30-day high AND BTC's closed-bar 5m RSI ≥ exhaustion_ddrsi_btc_rsi_min
+    # (the SAME cuts — one place), both universes. Evidence BELOW the bar (reports/DIST_NOSPOT_DD_BTCRSI_2D_2026-12-14.md, PREREG Addendum 1): backtest
+    # 543 NOSPOT fills, zone 14 · 43 % · −0.31 vs +0.94 (15 needed — "too few to judge"), DCR +0.244 → +0.247, max DD unchanged, 3 / 6 legs;
+    # RSI ≥ 55 sensitivity 24 · −1.04; B30 2 zone fills both lost (−4.86). Unreadable → fail-open (NOSPOT_DD_BTCRSI_UNREAD).
+    # 🔒 Revert alert (scripts/scout_nospot_ddrsi_761.py): the first 10 priced blocked signals Σ net > 0 → REVERT ALERT (operator decides) · else KEEP.
+    nospot_ddrsi_block_enabled: bool = False
     # 🔁💰 2026-12-01 ENCORE_LONG (DECISION_LOG 677 — operator-approved PAPER run, DECLARED OVERRIDE). Pure rules: services/encore.py. A WILLY_HT setup (bought, or
     # refused by HT's own filters) that touched +6 net before −4 and then closes a 5m candle ≥ +10 % above HT's entry is bought AGAIN as its own sleeve when the coin
     # traded ≥ $130M in 24 h and is not in the CHURN zone (market buys ≤ 50.3 % ∧ 24 h volume > 1.613 × its week). −10 net stop, 5 × ATR(1h) trail, 5 days; the

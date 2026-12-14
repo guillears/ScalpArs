@@ -81,8 +81,9 @@ def nospot_config_errors(th, base_leverage=20.0) -> list:
     """PUT /api/config refusals for the NOSPOT fields (DECISION_LOG 727). Its stop is EXHAUSTION's widest stop (exhaustion_sl_cap_pct): the exchange
     backstop at NOSPOT's OWN leverage must still sit beyond it (its lev mult can differ from EXH's)."""
     errs = []
-    if not isinstance(getattr(th, 'nospot_short_enabled', False), bool):
-        errs.append("nospot_short_enabled must be true or false")
+    for _k in ('nospot_short_enabled', 'nospot_ddrsi_block_enabled'):
+        if not isinstance(getattr(th, _k, False), bool):
+            errs.append(f"{_k} must be true or false")
     vals = {}
     for k, (txt, ok) in _RANGES.items():
         v = _fin(getattr(th, FIELDS[k], DEFAULTS[k]))
@@ -210,6 +211,34 @@ def decide_klines(f: Dict, th, min_vol: float) -> Tuple[bool, Optional[str], str
         return True, None, f"RSI {_r(f.get('rsi_prev'))} → {_r(f.get('rsi'))} · vol_decay {_r(vd, 4)} · ATR {_r(f.get('atr_pct'), 2)} %"
     except Exception:
         return False, B_NO_DATA, "rule evaluation failed (fail-closed)"
+
+
+B_DDRSI, B_DDRSI_UNREAD = "NOSPOT_DD_BTCRSI", "NOSPOT_DD_BTCRSI_UNREAD"   # 📉 (DECISION_LOG 761) the block · the fail-open counter
+
+
+def ddrsi_enabled(th) -> bool:
+    """📉 (761) the NOSPOT_DD_BTCRSI switch (nospot_ddrsi_block_enabled); anything but True = off."""
+    return getattr(th, 'nospot_ddrsi_block_enabled', False) is True
+
+
+def ddrsi_block(btc_dd30, btc_rsi5, th) -> Tuple[Optional[str], bool, str]:
+    """📉 (DECISION_LOG 761, declared override) EXH's DL 760 zone on NOSPOT — the SAME cuts (exhaustion_ddrsi_btc_dd_max_pct / _btc_rsi_min, one
+    place), its own switch, BOTH universes (NOSPOT's backtest held both). (block code or None, unread, reason). Switch off → (None, False, "").
+    Unreadable → (None, True, why) — FAIL-OPEN (a missing BTC read never stops a trade the rest of the rule took). Never raises."""
+    try:
+        if not ddrsi_enabled(th):
+            return None, False, ""
+        d, r = _fin(btc_dd30), _fin(btc_rsi5)
+        if d is None or r is None:
+            return None, True, "BTC 30-day drawdown / BTC 5m RSI unreadable — NOSPOT_DD_BTCRSI skipped (fail-open)"
+        from services.exhaustion import exhaustion_params
+        p = exhaustion_params(th)
+        if d <= p['ddrsi_dd_max'] + 1e-12 and r >= p['ddrsi_rsi_min'] - 1e-12:
+            return B_DDRSI, False, (f"BTC {d:+.1f} % under its 30-day high (≤ {p['ddrsi_dd_max']:g} %) and BTC 5m RSI {r:.1f} ≥ {p['ddrsi_rsi_min']:g} — "
+                                    "a BTC bounce inside a deep drawdown (DL 761 declared override, shadow-priced)")
+        return None, False, ""
+    except Exception:
+        return None, True, "NOSPOT_DD_BTCRSI judge error (fail-open)"
 
 
 def decide_crowd(gla_chg1h, th) -> Tuple[bool, Optional[str], str]:

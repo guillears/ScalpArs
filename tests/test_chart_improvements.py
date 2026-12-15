@@ -51,10 +51,18 @@ def test_histogram_frame_and_breakeven_wr():
     import main
     orders = [_o(T0, 1, p) for p in (-15.1, -4.0, -3.0, -0.3, 0.2, 1.3, 5.0, 7.9, 8.0)]
     b = main._compute_pnl_distribution(orders)
-    assert b[0]["label_range"] == "< -5.00%" and b[0]["count"] == 1                 # only Flatbase's −15 overflows
-    assert b[-1]["label_range"] == "≥ +8.00%" and b[-1]["count"] == 1
-    assert len(b) == 26 + 2 and all(round(x["hi"] - x["lo"], 2) == 0.5 for x in b[1:-1])
+    assert b[0]["label_range"] == "< -12.00%" and b[0]["count"] == 1                # only the −15.1 overflows (DL 765 frame)
+    assert b[-1]["label_range"] == "≥ +12.00%" and b[-1]["count"] == 0
+    assert len(b) == 24 + 2 and all(round(x["hi"] - x["lo"], 2) == 1.0 for x in b[1:-1])
     assert sum(x["count"] for x in b) == len(orders)
+    assert [x["count"] for x in b if x["lo"] == 8.0][0] == 1                       # 8.0 is [8, 9)
+    sl = main._compute_pnl_distribution([_o(T0, 1, -6.1, "SHORT", "EXHAUSTION_SHORT"), _o(T0, 1, -6.5, "SHORT", "FLATBASE_SHORT"),
+                                         _o(T0, 1, 5.2, "LONG", "MOMENTUM"), _o(T0, 1, float("nan"), "LONG", "FRENZY_WILLY_HT")])
+    m7 = [x for x in sl if x["lo"] == -7.0][0]
+    assert m7["by_sleeve"] == {"EXHAUSTION_SHORT": 1, "FLATBASE_SHORT": 1} and m7["count_short"] == 2
+    assert [x for x in sl if x["lo"] == 5.0][0]["by_sleeve"] == {"OTHER": 1}
+    assert [x for x in sl if x["lo"] == 0.0][0]["by_sleeve"] == {"FRENZY_WILLY_HT": 1}          # NaN % → 0
+    assert all(sum(x["by_sleeve"].values()) == x["count"] for x in sl)
     st = main._compute_pnl_distribution_stats(orders)
     aw, al = st["avg_win"], st["avg_loss"]
     assert st["breakeven_wr"] == round(100 * abs(al) / (aw + abs(al)), 1)

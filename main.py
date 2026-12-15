@@ -5006,57 +5006,52 @@ def _equity_curve_stats(curve, start_balance=None):
             "final": round(float(curve[-1].get("cumulative") or 0.0), 2), "trades": len(curve)}
 
 
+# 📊 (DECISION_LOG 765) sleeve keys for the P&L histogram — FIXED order (the UI colours follow the key, never the rank); anything else → OTHER
+PNL_DIST_SLEEVES = ("EXHAUSTION_SHORT", "DISTRIBUTION_SHORT", "FLATBASE_SHORT", "NOSPOT_SHORT",
+                    "FRENZY_WILLY_HT", "FRENZY_WILLY", "ENCORE_LONG")
+
+
 def _compute_pnl_distribution(orders):
     """Histogram of trade P&L%.
 
-    Jul 1, 2026 rewrite (quant review of the chart):
-      • (DECISION_LOG 494: now UNIFORM 0.5 % bins over a FIXED −5 … +8 % frame — see the edges below)
-      • UNIFORM 0.25%-wide bins (was mixed 0.25/0.50 → equal-width bars distorted density).
-      • FIXED -2.0%..+3.0% frame so the axis is stable batch-to-batch (comparability). Cross-batch
-        the losses bottom near -1.24% and the runners reach +2.8%, so this frame contains the body
-        and shows the short-left / long-right asymmetry directly; empty end-bins are informative.
-      • Overflow bins ALWAYS present at both ends (<-2.0 / ≥+3.0) so the frame never changes width;
-        a rare fat tail lands there instead of silently clipping the shape.
-      • Each bucket carries BOTH a compact lower-edge `label` (axis) and a full `label_range`
-        (tooltip) so "which edge is this?" is unambiguous.
+    Dec 15, 2026 (DECISION_LOG 765, operator: "any ideas to improve this chart?"): UNIFORM 1 % bins over a FIXED −12 … +12 % frame
+    (was 0.5 % over −5 … +8, DL 494): today's stops sit at −4 … −6 (ATR-capped) and −10 (Flatbase / Encore), the TPs at +5 … +10 — the old
+    frame put 57 of B30's 169 trades in the "< −5" bar. Each bucket also carries `by_sleeve` {sleeve: count} (PNL_DIST_SLEEVES, else OTHER)
+    so the UI stacks by sleeve; count_long / count_short stay for older readers.
+      • Overflow bins ALWAYS present at both ends (< −12 / ≥ +12) so the frame never changes width; their counts are printed on top.
+      • Each bucket carries BOTH a compact lower-edge `label` (axis) and a full `label_range` (tooltip).
+      • Bins are [lo, hi); a NaN % counts as 0.
     """
     closed = [o for o in orders if o.pnl_percentage is not None]
     if not closed:
         return []
-    # 📊 (DECISION_LOG 494) −5 … +8 in 0.5 % bins (was −2 … +3 in 0.25): 27 % of B25's fills (WILLY −4, LITE −3, Flatbase −10 / −15,
-    # TPs at +5 / +8) sat in the two overflow bars — the frame now holds every sleeve's stop and target except Flatbase's widest
-    lo_edge, hi_edge, width = -5.0, 8.0, 0.5
+    lo_edge, hi_edge, width = -12.0, 12.0, 1.0
     n_bins = int(round((hi_edge - lo_edge) / width))
     edges = [round(lo_edge + i * width, 2) for i in range(n_bins + 1)]
 
-    def _split(rows):
-        return (sum(1 for o in rows if o.direction == "LONG"),
-                sum(1 for o in rows if o.direction == "SHORT"))
+    def _pct(o):
+        v = float(o.pnl_percentage or 0.0)
+        return 0.0 if v != v else v
 
-    buckets = []
+    def _sleeve(o):
+        s = str(getattr(o, "entry_strategy", "") or "")
+        return s if s in PNL_DIST_SLEEVES else "OTHER"
+
+    def _row(rows, lo, hi, label, label_range, overflow):
+        by = {}
+        for o in rows:
+            k = _sleeve(o)
+            by[k] = by.get(k, 0) + 1
+        return {"label": label, "label_range": label_range, "lo": lo, "hi": hi, "count": len(rows),
+                "count_long": sum(1 for o in rows if o.direction == "LONG"),
+                "count_short": sum(1 for o in rows if o.direction == "SHORT"),
+                "by_sleeve": by, "overflow": overflow}
+
+    buckets = [_row([o for o in closed if _pct(o) < lo_edge], -999, lo_edge, f"<{lo_edge:+.0f}", f"< {lo_edge:+.2f}%", True)]
     for i in range(len(edges) - 1):
         lo, hi = edges[i], edges[i + 1]
-        in_bucket = [o for o in closed if lo <= (o.pnl_percentage or 0) < hi]
-        cl, cs = _split(in_bucket)
-        buckets.append({
-            "label": f"{lo:+.2f}", "label_range": f"{lo:+.2f}% to {hi:+.2f}%",
-            "lo": lo, "hi": hi, "count": len(in_bucket),
-            "count_long": cl, "count_short": cs, "overflow": False,
-        })
-    below = [o for o in closed if (o.pnl_percentage or 0) < lo_edge]
-    above = [o for o in closed if (o.pnl_percentage or 0) >= hi_edge]
-    cl, cs = _split(below)
-    buckets.insert(0, {
-        "label": f"<{lo_edge:+.1f}", "label_range": f"< {lo_edge:+.2f}%",
-        "lo": -999, "hi": lo_edge, "count": len(below),
-        "count_long": cl, "count_short": cs, "overflow": True,
-    })
-    cl, cs = _split(above)
-    buckets.append({
-        "label": f"≥{hi_edge:+.1f}", "label_range": f"≥ {hi_edge:+.2f}%",
-        "lo": hi_edge, "hi": 999, "count": len(above),
-        "count_long": cl, "count_short": cs, "overflow": True,
-    })
+        buckets.append(_row([o for o in closed if lo <= _pct(o) < hi], lo, hi, f"{lo:+.0f}", f"{lo:+.2f}% to {hi:+.2f}%", False))
+    buckets.append(_row([o for o in closed if _pct(o) >= hi_edge], hi_edge, 999, f"≥{hi_edge:+.0f}", f"≥ {hi_edge:+.2f}%", True))
     return buckets
 
 
@@ -5067,6 +5062,7 @@ def _compute_pnl_distribution_stats(orders):
     precision). Returns None when there are no closed trades."""
     import statistics as _st
     vals = [o.pnl_percentage for o in orders if o.pnl_percentage is not None]
+    vals = [0.0 if v != v else v for v in vals]   # (DL 765) NaN % → 0, as the histogram (a NaN would poison the JSON)
     n = len(vals)
     if n == 0:
         return None

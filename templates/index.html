@@ -4602,7 +4602,7 @@
                     <!-- P&L Distribution -->
                     <div class="mt-6 pt-6 border-t border-white/10">
                         <h3 class="text-sm font-semibold text-gray-300 mb-4">P&L Distribution</h3>
-                        <p class="text-xs text-gray-500 mb-2">Histogram of trade P&L % — right tail longer than left = asymmetric payoff. Uniform 0.5%-wide bins over a fixed −5%…+8% frame that holds every sleeve's stop and target (lower edge labeled; hover for the exact range); the two end bars collect anything beyond, with their count printed on top. Loss/win zones tinted around the dashed 0% line. Breakeven WR = the win rate this payoff needs to break even.</p>
+                        <p class="text-xs text-gray-500 mb-2">Histogram of trade P&L %, stacked by sleeve. Uniform 1%-wide bins over a fixed −12%…+12% frame that holds every sleeve's stop and target (lower edge labeled; hover for the exact range); the two end bars collect anything beyond, with their count printed on top. Loss/win zones tinted around the dashed 0% line; thin dashed lines mark the average win and average loss. Breakeven WR = the win rate this payoff needs to break even.</p>
                         <!-- Jul 1, 2026 — summary strip substantiates the "asymmetric payoff" claim -->
                         <p id="pnl-distribution-stats" class="text-xs mb-3 text-gray-300" style="display:none;"></p>
                         <div style="height: 320px; position: relative;">
@@ -9751,7 +9751,12 @@
                 out.push(`  P&L distribution: N ${ds.n} · WR ${ds.wr}% · mean ${sg(ds.mean)} · median ${sg(ds.median)} · avg win ${sg(ds.avg_win)} · avg loss ${sg(ds.avg_loss)} · payoff ${ds.payoff != null ? ds.payoff.toFixed(2) + '×' : '—'}` +
                          (ds.breakeven_wr != null ? ` · breakeven WR ${ds.breakeven_wr.toFixed(1)}% (WR ${ds.wr >= ds.breakeven_wr ? 'above' : 'below'} it)` : ''));
                 const tails = (perf.pnl_distribution || []).filter(b => b.overflow && b.count);
-                if (tails.length) out.push(`  Beyond the −5 … +8 % frame: ${tails.map(b => `${b.label_range} ${b.count}`).join(' · ')}`);
+                if (tails.length) out.push(`  Beyond the −12 … +12 % frame: ${tails.map(b => `${b.label_range} ${b.count}`).join(' · ')}`);
+                // 📊 (DL 765) the bars themselves: every non-empty 1 % bin with its sleeve split (the chart's data on both text exports)
+                const _SN = {EXHAUSTION_SHORT: 'EXH', DISTRIBUTION_SHORT: 'DIST', FLATBASE_SHORT: 'FB', NOSPOT_SHORT: 'NOSPOT', FRENZY_WILLY_HT: 'HT', FRENZY_WILLY: 'WILLY', ENCORE_LONG: 'ENC', OTHER: 'other'};
+                const bins = (perf.pnl_distribution || []).filter(b => b.count);
+                if (bins.length) out.push('  Bins (lower edge: total [by sleeve]): ' + bins.map(b => `${b.label} ${b.count}` +
+                    (b.by_sleeve ? ` [${Object.entries(b.by_sleeve).map(([k, n]) => `${_SN[k] || k} ${n}`).join(' ')}]` : '')).join(' · '));
             }
             const mm = (perf && perf.mae_mfe) || [];
             if (mm.length) {
@@ -18526,7 +18531,7 @@
                     }
                 }
 
-                const distHash = JSON.stringify(distData || []);
+                const distHash = JSON.stringify([distData || [], dStats ? [dStats.avg_win, dStats.avg_loss] : null]);   // (DL 765) avg lines follow the stats too
                 if (distHash !== _lastDistHash) {
                     _lastDistHash = distHash;
                     if (window._distChart) { window._distChart.destroy(); window._distChart = null; }
@@ -18536,7 +18541,7 @@
                         // zero boundary = first bin whose lower edge is ≥ 0 (win side). Captured in a
                         // closure so the tint/zero-line plugin can place the divider between bars.
                         // zero divider index. NOTE: correct as long as the histogram frame straddles 0
-                        // (current −5…+8 always has a lo:-999 overflow at idx 0 and lo:0 mid-array). If the
+                        // (current −12…+12 always has a lo:-999 overflow at idx 0 and lo:0 mid-array). If the
                         // backend frame in _compute_pnl_distribution is ever shifted so the lowest bin is ≥0,
                         // the `_zeroIdx <= 0 → area.left` branch below would mis-tint — keep the frame straddling 0.
                         const _zeroIdx = distData.findIndex(d => d.lo >= 0);
@@ -18581,29 +18586,65 @@
                                 ctx.restore();
                             }
                         };
+                        // 📊 (DL 765) avg win / avg loss as thin dashed lines — x from the value by linear interpolation between bar centres
+                        // (bar i ≥ 1 covers [lo, lo + w) and is centred at lo + w/2; the overflow bars are left out of the mapping)
+                        const _xOfPct = (xs, v) => {
+                            const inner = distData.map((d, i) => [i, d]).filter(([, d]) => !d.overflow);
+                            if (!inner.length || v == null) return null;
+                            const c = inner.map(([i, d]) => [i, (d.lo + d.hi) / 2]);
+                            if (v <= c[0][1]) return xs.getPixelForValue(c[0][0]) - (c[0][1] - v) / (c[1] ? (c[1][1] - c[0][1]) : 1) * ((c[1] ? xs.getPixelForValue(c[1][0]) : 0) - xs.getPixelForValue(c[0][0]));
+                            for (let k = 1; k < c.length; k++) {
+                                if (v <= c[k][1]) {
+                                    const f = (v - c[k - 1][1]) / (c[k][1] - c[k - 1][1]);
+                                    const a = xs.getPixelForValue(c[k - 1][0]), b = xs.getPixelForValue(c[k][0]);
+                                    return a + f * (b - a);
+                                }
+                            }
+                            const n = c.length;   // beyond the last centre: extrapolate like the left side (the area check drops it off-chart)
+                            if (n < 2) return xs.getPixelForValue(c[0][0]);
+                            const a = xs.getPixelForValue(c[n - 2][0]), b = xs.getPixelForValue(c[n - 1][0]);
+                            return b + (v - c[n - 1][1]) / (c[n - 1][1] - c[n - 2][1]) * (b - a);
+                        };
+                        const avgLines = {
+                            id: 'pnlDistAvgLines',
+                            afterDatasetsDraw(chart) {
+                                const area = chart.chartArea, xs = chart.scales.x, ctx = chart.ctx;
+                                if (!area || !xs || !dStats) return;
+                                ctx.save(); ctx.lineWidth = 1; ctx.setLineDash([3, 3]); ctx.font = '10px sans-serif'; ctx.textAlign = 'center';
+                                [[dStats.avg_win, 'avg win', '#34d399'], [dStats.avg_loss, 'avg loss', '#f87171']].forEach(([v, lab, col]) => {
+                                    const x = _xOfPct(xs, v);
+                                    if (x == null || x < area.left || x > area.right) return;
+                                    ctx.strokeStyle = col; ctx.fillStyle = col;
+                                    ctx.beginPath(); ctx.moveTo(x, area.top + 12); ctx.lineTo(x, area.bottom); ctx.stroke();
+                                    ctx.fillText(`${lab} ${(v >= 0 ? '+' : '') + v.toFixed(2)}%`, x, area.top + 9);
+                                });
+                                ctx.restore();
+                            }
+                        };
+                        // 📊 (DL 765) one dataset per sleeve, FIXED colour per sleeve (follows the sleeve, never the rank); only sleeves present are drawn
+                        const _DIST_SLEEVES = [
+                            ['EXHAUSTION_SHORT', 'EXH', '#4e79a7'], ['DISTRIBUTION_SHORT', 'DIST', '#f28e2b'], ['FLATBASE_SHORT', 'Flatbase', '#e15759'],
+                            ['NOSPOT_SHORT', 'NOSPOT', '#76b7b2'], ['FRENZY_WILLY_HT', 'HT', '#59a14f'], ['FRENZY_WILLY', 'WILLY', '#edc948'],
+                            ['ENCORE_LONG', 'Encore', '#b07aa1'], ['OTHER', 'Other', '#9ca3af'],
+                        ];
+                        const _distSets = _DIST_SLEEVES
+                            .filter(([k]) => distData.some(d => ((d.by_sleeve || {})[k] || 0) > 0))
+                            .map(([k, lab, col]) => ({
+                                label: lab,
+                                data: distData.map(d => (d.by_sleeve || {})[k] || 0),
+                                backgroundColor: col + 'd9',
+                                borderColor: '#111827',
+                                borderWidth: 1,
+                            }));
                         window._distChart = new Chart(distCanvas, {
                             type: 'bar',
-                            plugins: [zonesPlugin, overflowLabels],
+                            plugins: [zonesPlugin, overflowLabels, avgLines],
                             data: {
                                 labels: distData.map(d => d.label),
-                                datasets: [
-                                    {
-                                        label: 'LONG',
-                                        data: distData.map(d => d.count_long),
-                                        backgroundColor: 'rgba(52, 211, 153, 0.7)',
-                                        borderColor: 'rgba(52, 211, 153, 1)',
-                                        borderWidth: 1,
-                                    },
-                                    {
-                                        label: 'SHORT',
-                                        data: distData.map(d => d.count_short),
-                                        backgroundColor: 'rgba(248, 113, 113, 0.7)',
-                                        borderColor: 'rgba(248, 113, 113, 1)',
-                                        borderWidth: 1,
-                                    }
-                                ]
+                                datasets: _distSets
                             },
                             options: {
+                                interaction: { mode: 'index', intersect: false },   // (DL 765) hover shows the bin's sleeve split + total
                                 responsive: true,
                                 maintainAspectRatio: false,
                                 plugins: {
@@ -18614,11 +18655,16 @@
                                         bodyColor: '#d1d5db',
                                         borderColor: 'rgba(255,255,255,0.1)',
                                         borderWidth: 1,
+                                        filter: (it) => it.raw > 0,
                                         callbacks: {
                                             // full range in the tooltip title so "which edge?" is unambiguous
                                             title: (items) => {
                                                 const i = items[0].dataIndex;
                                                 return (distData[i] && distData[i].label_range) || items[0].label;
+                                            },
+                                            footer: (items) => {
+                                                const i = items[0].dataIndex;
+                                                return distData[i] ? `${distData[i].count} trades` : '';
                                             }
                                         }
                                     }

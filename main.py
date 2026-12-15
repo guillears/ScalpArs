@@ -7524,29 +7524,10 @@ async def _compute_performance(db: AsyncSession, regime: str = None, window_hour
             "avg_entry_gap": conf_avg_gap
         }
     
-    # Outcome Distribution - trades grouped by P&L percentage ranges
-    outcome_ranges = [
-        ("> +1.0%", lambda pct: pct > 1.0),
-        ("+0.5% to +1.0%", lambda pct: 0.5 < pct <= 1.0),
-        ("+0.3% to +0.5%", lambda pct: 0.3 < pct <= 0.5),
-        ("+0.15% to +0.3%", lambda pct: 0.15 < pct <= 0.3),
-        ("0% to +0.15%", lambda pct: 0 < pct <= 0.15),
-        ("-0.25% to 0%", lambda pct: -0.25 < pct <= 0),
-        ("-0.40% to -0.25%", lambda pct: -0.40 < pct <= -0.25),
-        ("< -0.40%", lambda pct: pct <= -0.40)
-    ]
-    
-    outcome_distribution = []
-    for range_name, condition in outcome_ranges:
-        matching_orders = [o for o in orders if condition(o.pnl_percentage or 0)]
-        count = len(matching_orders)
-        avg_pnl_usd = sum(o.pnl or 0 for o in matching_orders) / count if count > 0 else 0
-        outcome_distribution.append({
-            "range": range_name,
-            "count": count,
-            "avg_pnl_usd": round(avg_pnl_usd, 2)
-        })
-    
+    # Outcome Distribution - trades grouped by P&L percentage ranges (services/outcome_distribution.py — ranges set 2026-12-15)
+    from services.outcome_distribution import build as _outcome_build
+    outcome_distribution = _outcome_build((o.pnl_percentage, o.pnl) for o in orders)
+
     # Performance by Entry Gap / RSI / ADX (split by direction)
     gap_performance = []
     ema58_gap_performance = []

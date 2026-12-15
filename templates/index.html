@@ -1471,11 +1471,12 @@
                                         <tr class="text-gray-400 text-left border-b border-white/10">
                                             <th class="px-2 py-2 font-medium">Return Range</th>
                                             <th class="px-2 py-2 font-medium text-center"># Trades</th>
+                                            <th class="px-2 py-2 font-medium text-right">Avg %</th>
                                             <th class="px-2 py-2 font-medium text-right">Avg P&L</th>
                                         </tr>
                                     </thead>
                                     <tbody id="outcome-distribution-body" class="divide-y divide-white/5">
-                                        <tr><td colspan="3" class="px-3 py-4 text-center text-gray-500">No data</td></tr>
+                                        <tr><td colspan="4" class="px-3 py-4 text-center text-gray-500">No data</td></tr>
                                     </tbody>
                                 </table>
                             </div>
@@ -12033,9 +12034,10 @@
 
             lines.push(`\n${hr2}`);
             lines.push('## Trade Outcome Distribution\n');
-            lines.push(`${'Range'.padEnd(18)} ${'#'.padEnd(5)} ${'Avg P&L'.padEnd(10)}`);
+            lines.push(`${'Range'.padEnd(18)} ${'#'.padEnd(5)} ${'Avg %'.padEnd(9)} ${'Avg P&L'.padEnd(10)}`);
             for (const o of (perf.outcome_distribution || [])) {
-                lines.push(`${o.range.padEnd(18)} ${String(o.count).padEnd(5)} $${(o.avg_pnl_usd||0).toFixed(2)}`);
+                const _op = o.count > 0 ? (((o.avg_pnl_pct||0) >= 0 ? '+' : '') + (o.avg_pnl_pct||0).toFixed(2) + '%') : '-';
+                lines.push(`${o.range.padEnd(18)} ${String(o.count).padEnd(5)} ${_op.padEnd(9)} ${o.count > 0 ? '$' + (o.avg_pnl_usd||0).toFixed(2) : '-'}`);
             }
 
             lines.push(`\n${hr2}`);
@@ -13953,9 +13955,10 @@
                 // --- OUTCOME DISTRIBUTION ---
                 lines.push(`\n${hr2}`);
                 lines.push('## Trade Outcome Distribution\n');
-                lines.push(`${'Range'.padEnd(18)} ${'#'.padEnd(5)} ${'Avg P&L'.padEnd(10)}`);
+                lines.push(`${'Range'.padEnd(18)} ${'#'.padEnd(5)} ${'Avg %'.padEnd(9)} ${'Avg P&L'.padEnd(10)}`);
                 for (const o of (perf.outcome_distribution || [])) {
-                    lines.push(`${o.range.padEnd(18)} ${String(o.count).padEnd(5)} $${(o.avg_pnl_usd||0).toFixed(2)}`);
+                    const _op = o.count > 0 ? (((o.avg_pnl_pct||0) >= 0 ? '+' : '') + (o.avg_pnl_pct||0).toFixed(2) + '%') : '-';
+                    lines.push(`${o.range.padEnd(18)} ${String(o.count).padEnd(5)} ${_op.padEnd(9)} ${o.count > 0 ? '$' + (o.avg_pnl_usd||0).toFixed(2) : '-'}`);
                 }
 
                 // --- STOP LOSS DEEP DIVE ---
@@ -15386,12 +15389,13 @@
                             <tr class="hover:bg-white/5">
                                 <td class="px-2 py-2 font-medium">${item.range}</td>
                                 <td class="px-2 py-2 text-center ${countClass}">${item.count}</td>
+                                <td class="px-2 py-2 text-right ${item.count > 0 ? ((item.avg_pnl_pct || 0) >= 0 ? 'text-emerald-400' : 'text-red-400') : 'text-gray-500'}">${item.count > 0 ? ((item.avg_pnl_pct || 0) >= 0 ? '+' : '') + (item.avg_pnl_pct || 0).toFixed(2) + '%' : '-'}</td>
                                 <td class="px-2 py-2 text-right ${item.count > 0 ? avgClass : 'text-gray-500'}">${item.count > 0 ? formatUSD(item.avg_pnl_usd) : '-'}</td>
                             </tr>
                         `;
                     }).join('');
                 } else {
-                    outcomeBody.innerHTML = '<tr><td colspan="3" class="px-3 py-4 text-center text-gray-500">No data</td></tr>';
+                    outcomeBody.innerHTML = '<tr><td colspan="4" class="px-3 py-4 text-center text-gray-500">No data</td></tr>';
                 }
                 
                 // Closing Reason Summary

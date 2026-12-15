@@ -13011,3 +13011,8 @@ DCR +0.356 → +0.399 %/day. Blocked per half-year (N · WR · avg): 2023-H2 50 
 - **The 4 B30 NOSPOT fills vs today's filters:** MOG −6.18 and FIGHT −3.54 are DL 761 blocks; SKYAI +6.97 and O −6.73 kept (BTC RSI 45 / 41) → 2 · +0.12 on today's stack. Theory read: crash stops slightly more often (53 vs 46 %), not faster (25 vs 27 min).
 - **Prior study disclosed:** B29_SHORT_CRASH_PAUSE (12-11, DL 724) ran the same pause on Flatbase + DIST → OBSERVE lines; not cited in the first prior-study table (miss, corrected in the report).
 - Report: reports/NOSPOT_EXH_CRASH_PAUSE_2026-12-15.md · scripts: scripts/NOSPOT_CRASH_PAUSE_2026-12-15.py, scripts/EXH_CRASH_PAUSE_2026-12-15.py. Re-open only with a NEW pre-registered state (e.g. ≥ 3 new crash episodes of forward fills).
+
+## 764 · 2026-12-15 · 📊 Trade Outcome Distribution — new ranges + Avg % column (operator: "update this table ranges, they fitted old trades" · "yes build it, with the Avg % column" · "reviews, commit and push"; dashboard / reports only, no trading change)
+- **Why:** the old ±0.15 … 1 % scalping ranges put 165 of B30's 169 closed trades in the two outer rows (> +1 % 72 · < −0.40 % 93).
+- **New ranges (services/outcome_distribution.py, (lo, hi]):** > +8 % · +5 … +8 % · +2 … +5 % · 0 … +2 % · −2 … 0 % · −5 … −2 % · −8 … −5 % · < −8 % (≤ −8) — symmetric, where today's exits land (TPs +5 … +10, ATR stops −4 … −6, Flatbase / Encore −10). B30 (12-15 export): 13 · 41 · 13 · 9 · 0 · 36 · 42 · 15.
+- **Avg % column** (simple mean of the trades' booked %, the cross-batch unit) beside Avg $ — dashboard table + BOTH text exports (D12). main.py builds the list through the pure helper; tests/test_outcome_distribution.py (edges, coverage, averages).

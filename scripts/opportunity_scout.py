@@ -1596,6 +1596,14 @@ def run():
     except Exception as _edd_e:
         log(f"EXH_BTC_DD30 line failed: {_edd_e}")
         _rg_sec += ["## 📉 EXH_BTC_DD30", "", f"Unavailable this run ({str(_edd_e)[:120]}).", ""]
+    try:                                               # 🐋 Dec-17 EXH_TOPPOS_CUT watch line (DECISION_LOG 771; forward, booked, Route B top-trader positioning)
+        if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import scout_exh_toppos_771 as _etp
+        _rg_sec += _etp.run(now_ms)
+    except Exception as _etp_e:
+        log(f"EXH_TOPPOS_CUT line failed: {_etp_e}")
+        _rg_sec += ["## 🐋 EXH_TOPPOS_CUT", "", f"Unavailable this run ({str(_etp_e)[:120]}).", ""]
     try:                                               # 🧨 Nov-30 EXH_SQUEEZE watch lines (DECISION_LOG 674; whole batch, today's filters, TP-7 exit)
         if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

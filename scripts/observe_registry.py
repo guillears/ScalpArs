@@ -240,6 +240,9 @@ BOOKED = {   # booked P&L — `era` = drops fills by WILLY exit era (registered 
     # 📉 (759) EXH_BTC_DD30 judges booked EXHAUSTION fills (BTC ≤ −30 % under its 30-day high at entry vs the rest) under today's TP-7 exit → same pins
     "scout_exh_btc_dd30_759.py": {"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5,
                                   "exhaustion_sl_cap_pct": 6.0, "exhaustion_max_hold_hours": 24.0},
+    # 🐋 (771) EXH_TOPPOS_CUT judges booked EXHAUSTION fills (top traders cutting longs 30 min before vs the rest) under today's TP-7 exit → same pins
+    "scout_exh_toppos_771.py": {"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5,
+                                "exhaustion_sl_cap_pct": 6.0, "exhaustion_max_hold_hours": 24.0},
     # 🧨 (674) EXH_SQUEEZE judges EXHAUSTION fills at the TP-7 exit (booked, or re-walked for the TP-10 era) against the frozen 43.3 % breakeven → same pins
     "scout_exh_squeeze_674.py": {"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5,
                                  "exhaustion_sl_cap_pct": 6.0, "exhaustion_max_hold_hours": 24.0},

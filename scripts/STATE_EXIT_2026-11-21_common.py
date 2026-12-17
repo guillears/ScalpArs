@@ -71,10 +71,42 @@ def _csv_rows(raw):
     return [ln.split(",") for ln in lines if ln]
 
 
+RECENT = 3 * DAY   # a day this close to now may still be partial (in progress, or not yet on vision) → never trusted as final
+
+
+def _recent(ds, now=None):
+    now = int(time.time() * 1000) if now is None else now
+    return int(pd.Timestamp(ds).value // 10**6) > now - RECENT
+
+
+WRITTEN_AFTER = 3_600_000   # a non-full file counts as final only if written ≥ 1 h after its day ended (then it was a complete read)
+
+
+def _npz_len(f):
+    with np.load(f) as z:
+        return len(z["t"])
+
+
+def kday_complete(f, ds, now=None):
+    """an existing k1m day file is final when its last bar is the day's 23:59 bar, or — for an OLD day (> RECENT) — when it was written ≥ 1 h
+    after the day ended (a complete read of a listing / delisting / no-trade day). A recent non-full file, or an old one written while its day
+    was still running, is NOT final → re-fetched (fixes the 12-16 truncated OUSDT / CLOUSDT days; deep review: no lock-in after 3 days)."""
+    if not os.path.exists(f):
+        return False
+    d0 = int(pd.Timestamp(ds).value // 10**6)
+    with np.load(f) as z:
+        if len(z["t"]) > 0 and int(z["t"].max()) >= d0 + DAY - MIN:
+            return True
+    if _recent(ds, now):
+        return False
+    return os.path.getmtime(f) * 1000 >= d0 + DAY + WRITTEN_AFTER
+
+
 def fetch_kday(p, ds):
     f = os.path.join(K1, p, ds + ".npz")
-    if os.path.exists(f):
+    if kday_complete(f, ds):
         return 0
+    _KC.pop((p, ds), None)                                 # a re-fetched day must not be served from the in-memory cache
     os.makedirs(os.path.dirname(f), exist_ok=True)
     z = _get(f"{VIS}/daily/klines/{p}/1m/{p}-1m-{ds}.zip")
     rows = None
@@ -83,7 +115,7 @@ def fetch_kday(p, ds):
         rows = _csv_rows(zz.open(zz.namelist()[0]).read())
     else:
         t0 = int(pd.Timestamp(ds).value // 10**6)
-        if t0 > int(time.time() * 1000) - 3 * DAY:          # recent day not yet on vision → fapi (weight 5 per ≤ 1,000 bars)
+        if t0 > int(time.time() * 1000) - RECENT:          # recent day not yet on vision → fapi (weight 5 per ≤ 1,000 bars)
             rows = []; t = t0; now = int(time.time() * 1000)
             while t < min(t0 + DAY, now - MIN):
                 x = _fapi(f"/fapi/v1/klines?symbol={p}&interval=1m&startTime={t}&endTime={t0 + DAY - 1}&limit=1000")
@@ -95,7 +127,9 @@ def fetch_kday(p, ds):
                     break
             rows = [r for r in rows if int(r[0]) + MIN <= now]          # closed bars only
     if not rows:
-        np.savez_compressed(f, t=np.array([], "int64")); return 0
+        if not _recent(ds):                                # an old day with no data is final; a recent empty read is retried next run
+            np.savez_compressed(f, t=np.array([], "int64"))
+        return 0
     a = np.array([[float(r[k]) for k in (0, 1, 2, 3, 4, 5, 7, 10)] for r in rows])
     if a[:, 0].max() > 1e14:
         a[:, 0] //= 1000
@@ -106,12 +140,14 @@ def fetch_kday(p, ds):
 
 def fetch_mday(p, ds):
     f = os.path.join(MET, p, ds + ".npz")
-    if os.path.exists(f):
-        return 0
+    if os.path.exists(f) and (not _recent(ds) or _npz_len(f)):
+        return 0                                           # a recent EMPTY metrics day (not yet on vision) is retried, never final
     os.makedirs(os.path.dirname(f), exist_ok=True)
     z = _get(f"{VIS}/daily/metrics/{p}/{p}-metrics-{ds}.zip")
     if not z:
-        np.savez_compressed(f, t=np.array([], "int64")); return 0
+        if not _recent(ds):
+            np.savez_compressed(f, t=np.array([], "int64"))
+        return 0
     zz = zipfile.ZipFile(io.BytesIO(z))
     x = pd.read_csv(zz.open(zz.namelist()[0]))
     t = (pd.to_datetime(x.create_time) - pd.Timestamp("1970-01-01")) // pd.Timedelta(milliseconds=1)

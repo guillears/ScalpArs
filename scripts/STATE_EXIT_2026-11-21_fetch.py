@@ -29,7 +29,7 @@ def main():
             md.add((r.pair, ds))
         months.setdefault(r.pair, set()).update(pd.date_range(pd.Timestamp(a, unit="ms").normalize().replace(day=1),
                                                                pd.Timestamp(b, unit="ms"), freq="MS").strftime("%Y-%m"))
-    kd = sorted(x for x in kd if not os.path.exists(os.path.join(C.K1, x[0], x[1] + ".npz")))
+    kd = sorted(x for x in kd if not C.kday_complete(os.path.join(C.K1, x[0], x[1] + ".npz"), x[1]))   # (DL 772) a non-final day is re-fetched
     md = sorted(x for x in md if not os.path.exists(os.path.join(C.MET, x[0], x[1] + ".npz")))
     print(time.strftime("%H:%M:%S"), "kline days", len(kd), "metric days", len(md), "pairs", len(months), flush=True)
     for name, fn, need in (("klines", C.fetch_kday, kd), ("metrics", C.fetch_mday, md)):

@@ -1854,7 +1854,7 @@ class SignalThresholds(BaseModel):
     exhaustion_wide_enabled: bool = False
     exhaustion_wide_spike_vol_mult: float = 15.0   # WIDE spike: last-hour quote volume ≥ this × the pair's normal hour (FRENZY: frenzy_spike_vol_mult 20)
     exhaustion_wide_min_vol_usd: float = 5e6       # WIDE: 24 h quote volume floor at the signal (and for the WIDE read shortlist) — FRENZY: exhaustion_min_vol_usd
-    # 🚫🔭 2026-12-11 NOSPOT_SHORT (DECISION_LOG 727 — operator-approved PAPER sleeve, "yes build it"; size operator 12-11: 0.5 inv × 0.25 lev, same as EXH, independent config). Pure rules: services/nospot.py.
+    # 🚫🔭 2026-12-11 NOSPOT_SHORT (DECISION_LOG 727 — operator-approved PAPER sleeve, "yes build it"; size operator 12-11: 0.5 inv × 0.25 lev, same as EXH, independent config; 12-17 DL 770: 0.2 inv = Flatbase's). Pure rules: services/nospot.py.
     # The EXHAUSTION signal on a coin EXH refuses with EXH_NO_SPOT (no Binance spot market; EXH's row + counter unchanged) is judged as its OWN short when
     # vol_decay ≥ exhaustion_vol_decay_min AND ≥ nospot_vol_decay_min (0.9685: the last hour still at its post-spike volume peak) AND the global long/short
     # ACCOUNT ratio rose over the last hour (glA_chg1h ≥ nospot_gla_chg1h_min, 0 %: the crowd is adding longs); 24 h volume ≥ the EXH universe floor, one position
@@ -1864,7 +1864,7 @@ class SignalThresholds(BaseModel):
     # 🔒 ALERT-ONLY gates (scripts/scout_nospot_short_727.py): REVERT at the first 20 closed fills if WR ≤ 45 % or avg ≤ 0 · GO-LIVE READ at ≥ 30 fills on ≥ 8 days.
     # Runs only while exhaustion_short_enabled is on (it rides EXH's signal). Code default OFF; trading_config.json ON.
     nospot_short_enabled: bool = False
-    nospot_invest_mult: float = 0.5               # absolute-assign margin share — EXH's value today (operator 12-11), its OWN field (never read from exhaustion_*)
+    nospot_invest_mult: float = 0.2               # absolute-assign margin share, its OWN field (never read from exhaustion_*) — 12-11 EXH's 0.5 → 0.2 = Flatbase's size (operator 12-17, DL 770: batch 6 fills · 17 % WR · −3.43 %, today's stack 4 · −2.71)
     nospot_lev_mult: float = 0.25                 # × the STRONG_BUY leverage (20 × 0.25 = 5×); a fill holds a bot slot
     nospot_vol_decay_min: float = 0.9685          # KEEP when vol_decay ≥ this (the cell's frozen cut; on top of exhaustion_vol_decay_min)
     nospot_gla_chg1h_min: float = 0.0             # KEEP when the global long/short account ratio's 1 h % change ≥ this (unreadable → no trade)
@@ -1954,7 +1954,7 @@ class SignalThresholds(BaseModel):
     # 30 closed days ending with it AND the coin's funding at the decision ≥ distribution_crash_funding_min (+0.005 %: longs still pay). Evidence
     # reports/DIST_DEEP_DIVE_2026-11-27.md: backtest blocked 43 · 23 % (BE 35.6 %) · −2.01 %/fill, DESIGN −2.30 / HOLDOUT −2.00, 8 / 9 crash
     # episodes negative, family-wise luck p 0.026, sleeve DCR 0.56 → 0.61 %/day, max DD −61.9 → −56.9 %; live batch 11-19 → 11-27 (out of
-    # sample): 4 blocked, all losers (−5.65 avg), kept 6 · +2.08 %/fill. Unreadable inputs → trade (DIST_CRASH_FUNDING_UNREAD). 🔒 REVERT
+    # sample): 4 blocked, all losers (−5.65 avg), kept 6 · +2.08 %/fill. BTC drawdown unreadable → trade; crash known + funding unreadable after the retry / ≤ 1 h cache → BLOCKED fail-closed (both counted DIST_CRASH_FUNDING_UNREAD, DL 770). 🔒 REVERT
     # (scripts/scout_dist_crash_funding_651.py, alert only, frozen once): the first 15 priced blocked signals on ≥ 3 UTC days, Exit B →
     # blocked mean ≥ 0 → flag REVERT. Code default OFF; trading_config.json ON.
     distribution_crash_funding_block_enabled: bool = False

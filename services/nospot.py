@@ -17,7 +17,7 @@ FROZEN DEFINITION (reports/NOSPOT_CELL_2026-12-11.md · reports/NOSPOT_SLEEVE2_2
             (scripts/NOSPOT_SLEEVE2_2026-12-11_real.py `chg`).
   exit      EXACTLY the EXHAUSTION exit, read from the EXH fields (no exit config of its own): TP min(tp_atr × ATR15 %, tp_cap) resting row TP,
             SL min(sl_atr × ATR, sl_cap), exhaustion_max_hold_hours, the backstop, the 5m-bar start timing, the depth + funding guards.
-  size      nospot_invest_mult 0.5 × nospot_lev_mult 0.25 (= EXH's values today, operator — its OWN fields, never read from exhaustion_*),
+  size      nospot_invest_mult 0.2 (Flatbase's size, DL 770; was EXH's 0.5) × nospot_lev_mult 0.25 (its OWN fields, never read from exhaustion_*),
             absolute-assign, a bot slot (only the shared book binds).
 Evidence (in-sample, read the caveats): the top REAL 2D cell 12 setups · 75 % · +3.71 %/trade (picked on them) · BACKTEST HOLDOUT 483 · 52.8 % ·
 +0.90 (window CI +0.34 … +1.46), luck test p 0.006 · in the BTC bear crash 49 · +0.09 (≈ breakeven) · DESIGN Kelly@floor < 0 · capacity ≈ $8k / setup.
@@ -35,7 +35,7 @@ GLA_TOL_MS = 15 * MIN_MS                   # the T − 1 h row must be ≤ 15 mi
 GLA_STALE_MS = 5 * MIN_MS                  # the 'now' row must be ≤ 5 min older than T (else unreadable)
 GLA_RETRY_S = 7.0                          # the T row is published ≤ ~10 s after the boundary → ONE re-read after this wait (budget allowing)
 
-DEFAULTS = dict(vol_decay_min=0.9685, gla_chg1h_min=0.0, invest=0.5, lev=0.25)
+DEFAULTS = dict(vol_decay_min=0.9685, gla_chg1h_min=0.0, invest=0.2, lev=0.25)   # invest 0.5 → 0.2 (DL 770)
 FIELDS = dict(vol_decay_min='nospot_vol_decay_min', gla_chg1h_min='nospot_gla_chg1h_min', invest='nospot_invest_mult', lev='nospot_lev_mult')
 _RANGES = dict(vol_decay_min=("a number ≥ 0 and ≤ 1 (share of the episode's peak hourly volume)", lambda x: 0 <= x <= 1.0),
                gla_chg1h_min=("a number ≥ −100 and ≤ 100 (% change of the global long/short account ratio over 1 h)", lambda x: -100.0 <= x <= 100.0),

@@ -1414,7 +1414,7 @@ EXH_SPOT_WEIGHT_STOP = 3000     # 🪫 (578) … spot API used weight (its own 6
 EXH_SPOT_INFO_TTL_S = 6 * 3600  # 🪫 (578) the spot-market list (exchangeInfo, weight 20) is re-read at most this often
 DIST_FAST_CONC = 8              # ⚡ (DECISION_LOG 599) DIST fast path: concurrent 15m kline reads at the start of a 15m-close pass
 DIST_FAST_READ_S = 6.0          # ⚡ (599) per-read timeout — an unread coin falls back to the in-pass pre-screen (today's path)
-DIST_READ_RESERVE_S = 28        # 📉 (586 I4) seconds of the 300 s entry budget the reads + the order need — less left → DIST_LATE before any read (651 review: 20 → 28, the BTC 1d read adds ≤ 4 s)
+DIST_READ_RESERVE_S = 32        # 📉 (586 I4) seconds of the 300 s entry budget the reads + the order need — less left → DIST_LATE before any read (651 review: 20 → 28, the BTC 1d read adds ≤ 4 s; DL 770: 28 → 32, the crash-state funding retry adds ≤ 4 s)
 EXH_WIDE_READS_MAX = 30         # 🌐 (585) WIDE-shortlist coins read per 15m close beyond the FRENZY read (biggest move first; the rest → EXH_WIDE_READ_CAP)
 
 
@@ -11083,10 +11083,12 @@ class TradingEngine:
                 _mc = None
             route, R = turnover_route(scan.get('vol24'), _mc, th)
         _sym = (info or {}).get('symbol') or pair.replace('USDT', '/USDT:USDT')
-        try:
-            _fr = await asyncio.wait_for(binance_service.fetch_funding_rate(_sym, max_age_s=300), 4.0)   # public premiumIndex (observe stamp)
+        try:   # 🛡 (DECISION_LOG 770) FLATBASE_FUNDING_ABOVE_BASE decides on this read: read → premiumIndex retry → cached rate ≤ 1 h old
+            _fr, _fr_src = await binance_service.fetch_funding_for_guard(_sym, max_age_s=300, timeout_s=4.0, stale_max_s=3600)
         except Exception:
-            _fr = None
+            _fr, _fr_src = None, 'unread'
+        if _fr_src not in ('live', 'unread'):
+            logger.warning(f"[FLATBASE_SHORT] {pair}: funding read via {_fr_src} ({_fr * 100:+.4f} %) — the first read failed (DL 770)")
         feats.update(mcap_usd=_mc, turnover=R, funding_rate=_fr)
         if route == ROUTE_SHADOW:
             self._fbs_count("FLATBASE_TURNOVER_SHADOW", pair)
@@ -12234,22 +12236,42 @@ class TradingEngine:
         if _rw:
             why = f"{why} · {_rw}"
         _sym = (info or {}).get('symbol') or pair.replace('USDT', '/USDT:USDT')
+        # 🛡 (DECISION_LOG 770) the BTC drawdown first: only when the crash state is known does the funding DECIDE (read → premiumIndex retry
+        # → cached rate ≤ 1 h old, then fail-closed); outside a crash funding only feeds the stamp → one read as before (deep review: the
+        # retry's +4 s stays out of the entry budget unless it matters).
+        _cdd = await self._dist_btc_dd30() if _dist_rules.crash_funding_enabled(th) else None
         try:
-            _fr = await asyncio.wait_for(binance_service.fetch_funding_rate(_sym, max_age_s=300), 4.0)
-        except Exception:
-            _fr = None
+            _in_crash = _cdd is not None and float(_cdd) <= float(distribution_params(th)['crash_dd'])
+        except (TypeError, ValueError):
+            _in_crash = False
+        _fr_src = 'live'
+        if _in_crash:
+            try:
+                _fr, _fr_src = await binance_service.fetch_funding_for_guard(_sym, max_age_s=300, timeout_s=4.0, stale_max_s=3600)
+            except Exception:
+                _fr, _fr_src = None, 'unread'
+            if _fr_src not in ('live', 'unread'):
+                logger.warning(f"[DISTRIBUTION_SHORT] {pair}: funding read via {_fr_src} ({_fr * 100:+.4f} %) — the first read failed (DL 770)")
+        else:
+            try:
+                _fr = await asyncio.wait_for(binance_service.fetch_funding_rate(_sym, max_age_s=300), 4.0)
+            except Exception:
+                _fr = None
         # 📉🌡 (DECISION_LOG 651) DIST_CRASH_FUNDING — after every rule gate incl. the RSI1h filter: BTC ≤ −20 % below its 30-day high (last
         # closed day, one read per UTC day) AND funding ≥ +0.005 % → BLOCKED (journaled with the funding + exit levels the revert scout
-        # prices with). Unreadable drawdown / funding → FAIL-OPEN, counted DIST_CRASH_FUNDING_UNREAD.
+        # prices with). Unreadable drawdown → FAIL-OPEN, counted DIST_CRASH_FUNDING_UNREAD. 🛡 (DECISION_LOG 770) crash state known but funding
+        # unreadable after the retry + cache → FAIL-CLOSED: journaled BLOCKED under DIST_CRASH_FUNDING_UNREAD (the revert scout prices only
+        # DIST_CRASH_FUNDING rows — an unread block has no funding to judge), counted once as UNREAD.
         if _dist_rules.crash_funding_enabled(th):
-            _cdd = await self._dist_btc_dd30()
             _cb, _cu, _cw = _dist_rules.crash_funding_block(_cdd, _fr, th)
             if _cu:
                 self._dist_count(_dist_rules.B_CRASH_FUND_UNREAD, pair)
                 logger.warning(f"[DISTRIBUTION_SHORT] {pair}: {_cw}")
             if _cb:
-                self._dist_count(_dist_rules.B_CRASH_FUND, pair)
-                await self._dist_journal(pair, T, _dist_rules.ST_BLOCKED, _dist_rules.B_CRASH_FUND, _cw, sp, f=f, chg=chg, ratio=ratio,
+                _ccode = _dist_rules.B_CRASH_FUND_UNREAD if _cu else _dist_rules.B_CRASH_FUND
+                if not _cu:
+                    self._dist_count(_dist_rules.B_CRASH_FUND, pair)
+                await self._dist_journal(pair, T, _dist_rules.ST_BLOCKED, _ccode, _cw, sp, f=f, chg=chg, ratio=ratio,
                                          lags=(_plag, _pspan), tp=tp, sl=sl, funding=_fr)
                 return
         try:
@@ -17428,7 +17450,7 @@ class TradingEngine:
                 _fbp = flatbase_params(_th_sg)
                 _sg_inv, _sg_lev = _fbp['invest'], _fbp['lev']
             if _exh:   # 🪫 (578) the values the engine USES (a bad value → the study's 0.5 / 0.25, never a wider size)
-                _exp = nospot_params(_th_sg) if _nsp else exhaustion_params(_th_sg)   # 🚫🔭 (727) NOSPOT: its own nospot_invest_mult / nospot_lev_mult (0.5 / 0.25; a bad value → 0.5 / 0.25)
+                _exp = nospot_params(_th_sg) if _nsp else exhaustion_params(_th_sg)   # 🚫🔭 (727) NOSPOT: its own nospot_invest_mult / nospot_lev_mult (0.2 / 0.25; a bad value → 0.2 / 0.25, DL 770)
                 _sg_inv, _sg_lev = _exp['invest'], _exp['lev']
             if _dsh:   # 📉 (586) the values the engine USES (a bad value → 0.5 / 0.25, never a wider size)
                 _dsp = distribution_params(_th_sg)

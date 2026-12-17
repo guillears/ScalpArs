@@ -105,9 +105,9 @@ def test_decide_order_and_thresholds():
 
 
 def test_params_fallbacks_switch_and_config_errors():
-    assert N.nospot_params(NS()) == dict(vol_decay_min=0.9685, gla_chg1h_min=0.0, invest=0.5, lev=0.25)
+    assert N.nospot_params(NS()) == dict(vol_decay_min=0.9685, gla_chg1h_min=0.0, invest=0.2, lev=0.25)
     bad = NS(nospot_vol_decay_min=1.5, nospot_gla_chg1h_min="x", nospot_invest_mult=0, nospot_lev_mult=float("nan"))
-    assert N.nospot_params(bad) == dict(vol_decay_min=0.9685, gla_chg1h_min=0.0, invest=0.5, lev=0.25)   # a bad value never widens
+    assert N.nospot_params(bad) == dict(vol_decay_min=0.9685, gla_chg1h_min=0.0, invest=0.2, lev=0.25)   # a bad value never widens
     assert N.nospot_params(NS(nospot_vol_decay_min=0.9, nospot_gla_chg1h_min=-1, nospot_invest_mult=0.3, nospot_lev_mult=1.0)) == \
         dict(vol_decay_min=0.9, gla_chg1h_min=-1.0, invest=0.3, lev=1.0)
     assert N.nospot_enabled(NS(nospot_short_enabled=True)) and not N.nospot_enabled(NS(nospot_short_enabled="yes")) and not N.nospot_enabled(NS())
@@ -357,7 +357,7 @@ def test_config_defaults_json_ui_and_exports():
     import config
     mf = config.SignalThresholds.model_fields
     cfg = json.load(open(os.path.join(ROOT, "trading_config.json")))["thresholds"]
-    for k, d, j in (("nospot_short_enabled", False, True), ("nospot_invest_mult", 0.5, 0.5), ("nospot_lev_mult", 0.25, 0.25),
+    for k, d, j in (("nospot_short_enabled", False, True), ("nospot_invest_mult", 0.2, 0.2), ("nospot_lev_mult", 0.25, 0.25),
                     ("nospot_vol_decay_min", 0.9685, 0.9685), ("nospot_gla_chg1h_min", 0.0, 0.0)):
         assert mf[k].default == d and cfg[k] == j, k
     assert "DECISION_LOG 727" in open(os.path.join(ROOT, "config.py")).read()
@@ -469,7 +469,7 @@ def test_scout_registered_and_hooked():
     src = open(os.path.join(ROOT, "scripts", "opportunity_scout.py")).read()
     assert "import scout_nospot_short_727 as _nsl" in src and "_nsl.report(now_ms=now_ms)" in src
     for f, s in (("build_master_pool.py", "why = 'NOSPOT_SLEEVE'"), ("screen_pool.py", "== 'NOSPOT_SHORT': return None"),
-                 ("path_labels.py", '"NOSPOT_SHORT": "exhaustion_sl_cap_pct"'), ("book_capacity.py", '"NOSPOT_SHORT": ("nospot_invest_mult", 0.5)')):
+                 ("path_labels.py", '"NOSPOT_SHORT": "exhaustion_sl_cap_pct"'), ("book_capacity.py", '"NOSPOT_SHORT": ("nospot_invest_mult", 0.2)')):
         assert s in open(os.path.join(ROOT, "scripts", f)).read(), f
 
 

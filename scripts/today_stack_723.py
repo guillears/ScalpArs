@@ -278,8 +278,8 @@ def dist_today_stack(a, btc_daily, cfg_path=None):
             continue
         t_ms = int(pd.Timestamp(r.o).value // 10**6)
         b2, un, _ = DI.crash_funding_block(dd30_at(btc_daily, t_ms), getattr(r, "entry_funding_rate", None), th)
-        if b2:
-            blocked.append((r.pair, r.o, DI.B_CRASH_FUND))
+        if b2 and not un:   # 🛡 (DL 770) the live rule now fails CLOSED on unreadable funding in a crash; a historical fill with no
+            blocked.append((r.pair, r.o, DI.B_CRASH_FUND))   # funding STAMP is a missing record, not a failed live read → kept + counted unread
             continue
         unread += 1 if un else 0
         keep.append(i)

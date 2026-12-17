@@ -2426,6 +2426,42 @@ class BinanceService:
             logger.warning(f"[BINANCE] Error fetching funding rate for {symbol}: {e}")
             return None
 
+    async def fetch_funding_for_guard(self, symbol: str, max_age_s: float = 300.0, timeout_s: float = 4.0,
+                                      stale_max_s: float = 3600.0) -> Tuple[Optional[float], str]:
+        """🛡 (DECISION_LOG 770) the funding rate an entry GUARD decides on → (rate decimal or None, source). One slow request must not switch
+        a filter off (CLO 12-17 01:45 UTC: the single 4 s read timed out, DIST_CRASH_FUNDING failed open, a coin at +0.0725 % funding was
+        shorted and stopped −6.32 %; the post-fill stamp read it 8 s later).
+          ① the usual read (fetch_funding_rate, ≤ max_age_s fresh, ≤ timeout_s)            → 'live'
+          ② a second premiumIndex read (fetch_funding_next — its own request, weight 1; the SAME throttled ccxt client, so a backed-up
+             request queue can delay it too — ③ covers that)                                  → 'premium'
+          ③ the newest rate either cache holds when ≤ stale_max_s old                      → 'cache'
+          else (None, 'unread'). Both reads return premiumIndex lastFundingRate (ccxt maps it to fundingRate). Never raises."""
+        try:
+            r = await asyncio.wait_for(self.fetch_funding_rate(symbol, max_age_s=max_age_s), timeout_s)
+            if r is not None and math.isfinite(float(r)):
+                return float(r), 'live'
+        except Exception:
+            pass
+        try:
+            n = await asyncio.wait_for(self.fetch_funding_next(symbol, max_age_s=60.0), timeout_s)
+            if n and n[0] is not None and math.isfinite(float(n[0])):
+                return float(n[0]), 'premium'
+        except Exception:
+            pass
+        try:
+            now, best = time.time(), None
+            c = self._funding_rate_cache.get(symbol)
+            if c and c[0] is not None and math.isfinite(float(c[0])) and 0 <= now - c[1] <= stale_max_s:
+                best = (c[1], float(c[0]))
+            c2 = (getattr(self, '_funding_next_cache', None) or {}).get(symbol)
+            if c2 and c2[0] is not None and math.isfinite(float(c2[0])) and 0 <= now - c2[2] <= stale_max_s and (best is None or c2[2] > best[0]):
+                best = (c2[2], float(c2[0]))   # (deep review) a non-finite entry never wins the 'newest' pick over a valid one
+            if best is not None:
+                return best[1], 'cache'
+        except Exception:
+            pass
+        return None, 'unread'
+
     async def fetch_funding_next(self, symbol: str, max_age_s: float = 60.0):
         """💸 (DECISION_LOG 566) → (rate decimal, next settlement ms) from the public premiumIndex (lastFundingRate + nextFundingTime), cached
         per symbol ≤ max_age_s (one request per pair per minute at most; weight 1). None on any error / missing field (the guard fails open)."""

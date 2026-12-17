@@ -70,7 +70,7 @@ ST_OPENED, ST_BLOCKED, ST_REFUSED = "OPENED", "BLOCKED", "REFUSED"
 B_NO_DATA, B_NOT_VSW, B_VOL24, B_POS_CHG, B_POS_UNREAD = "DIST_NO_DATA", "DIST_NOT_VSW", "DIST_VOL24_LOW", "DIST_POS_CHG", "DIST_POS_UNREAD"
 B_PAIR_HELD, B_OPEN_REFUSED, B_FAILED, B_LATE, B_BOOK_FULL = "DIST_PAIR_HELD", "DIST_OPEN_REFUSED", "DIST_FAILED", "DIST_LATE", "DIST_BOOK_FULL"
 B_RSI1H, B_RSI1H_UNREAD = "DIST_RSI1H", "DIST_RSI1H_UNREAD"   # 🔒 (DECISION_LOG 586, declared override) the RSI1h ≥ 74.07 keep filter · its FAIL-CLOSED counter
-B_CRASH_FUND, B_CRASH_FUND_UNREAD = "DIST_CRASH_FUNDING", "DIST_CRASH_FUNDING_UNREAD"   # 📉🌡 (DECISION_LOG 651) the block · its fail-OPEN counter
+B_CRASH_FUND, B_CRASH_FUND_UNREAD = "DIST_CRASH_FUNDING", "DIST_CRASH_FUNDING_UNREAD"   # 📉🌡 (DECISION_LOG 651) the block · its unread counter (drawdown unread → fail-open · DL 770: funding unread in a crash → fail-closed)
 TP_REASON = "FRENZY_TP"
 
 
@@ -367,7 +367,10 @@ def rsi1h_block(rsi1h, th) -> Tuple[bool, Optional[str], str]:
 # "prior-day close vs the 30-day high", known at the start of the day) — AND the coin's funding at the decision (premiumIndex, the same read
 # stamped entry_funding_rate) is ≥ crash_fund_min (+0.005 % = the 4 h-coin base; 8 h coins at the 0.01 % base are ≥ it too: longs still pay). Evidence: reports/DIST_DEEP_DIVE_2026-11-27.md
 # (backtest 43 · 23 % · −2.01 %/fill, both blocks, 8 / 9 episodes negative, family-wise p 0.026; live batch 4 / 4 blocked were losers).
-# Either input unreadable → FAIL-OPEN (trade, counted DIST_CRASH_FUNDING_UNREAD): the filter removes a loser cohort, it does not define DIST.
+# Drawdown unreadable → FAIL-OPEN (trade, counted DIST_CRASH_FUNDING_UNREAD): without it the crash state is unknown.
+# 🛡 (DECISION_LOG 770) Crash state known but funding still unreadable after binance_service.fetch_funding_for_guard (retry on premiumIndex,
+# then a cached rate ≤ 1 h old) → FAIL-CLOSED: BLOCKED, journaled + counted DIST_CRASH_FUNDING_UNREAD (CLO 12-17: one 4 s timeout let a
+# +0.0725 % coin through, stopped −6.32 %). A judge error stays fail-open.
 
 def crash_funding_enabled(th) -> bool:
     """the DIST_CRASH_FUNDING switch (distribution_crash_funding_block_enabled); anything but True = off."""
@@ -406,7 +409,8 @@ def crash_funding_block(dd_pct, funding, th) -> Tuple[bool, bool, str]:
         if d > p['crash_dd']:
             return False, False, ""
         if fr is None:
-            return False, True, f"BTC {d:.1f} % below its 30 d high but funding unreadable — DIST_CRASH_FUNDING skipped (fail-open)"
+            return True, True, (f"BTC {d:.1f} % below its 30 d high (≤ {p['crash_dd']:g} %) and funding unreadable after the retry and the "
+                                f"≤ 1 h cache — BLOCKED (fail-closed, DECISION_LOG 770)")
         if fr >= p['crash_fund_min'] - 1e-12:
             return True, False, (f"BTC {d:.1f} % below its 30 d high (≤ {p['crash_dd']:g} %) and funding {fr * 100:+.4f} % ≥ "
                                  f"{p['crash_fund_min'] * 100:+.4f} % (longs still pay) — DL 651 crash-funding filter")

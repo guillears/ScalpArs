@@ -3,7 +3,8 @@
 
 RULE (engine)   services/distribution.crash_funding_block: a DISTRIBUTION_SHORT signal that passed every rule incl. the RSI1h filter is
                 BLOCKED when BTC's last closed daily close is ≤ −20 % below the max daily high of the 30 closed days ending with it AND the
-                coin's funding at the decision ≥ +0.005 % (longs still pay). Unreadable → trade (DIST_CRASH_FUNDING_UNREAD).
+                coin's funding at the decision ≥ +0.005 % (longs still pay). Drawdown unreadable → trade; funding unreadable in a crash → BLOCKED under
+                DIST_CRASH_FUNDING_UNREAD (DL 770, fail-closed — never priced here: no funding to judge).
 EVIDENCE        reports/DIST_DEEP_DIVE_2026-11-27.md: backtest blocked 43 · 23 % · −2.01 %/fill (both blocks, 8 / 9 crash episodes negative,
                 family-wise p 0.026); live 11-19 → 11-27 out of sample: 4 blocked, all losers.
 COHORT          BLOCKED DIST_CRASH_FUNDING journal rows (decisions exports, e = DISTRIBUTION), signal time ≥ the DL 651 commit + 10 min.

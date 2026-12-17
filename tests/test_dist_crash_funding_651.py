@@ -42,11 +42,11 @@ def test_rule_cuts_switch_and_fail_open():
     assert D.crash_funding_block(-30.0, 0.0000499, ON)[0] is False             # below base (a squeeze) → kept
     assert D.crash_funding_block(-30.0, -0.002, ON)[0] is False
     assert D.crash_funding_block(None, 0.01, ON)[:2] == (False, True)          # drawdown unread → fail-open, flagged
-    assert D.crash_funding_block(-30.0, None, ON)[:2] == (False, True)         # crash but funding unread → fail-open, flagged
+    assert D.crash_funding_block(-30.0, None, ON)[:2] == (True, True)          # crash but funding unread → FAIL-CLOSED, flagged (DL 770)
     assert D.crash_funding_block(-10.0, None, ON)[:2] == (False, False)        # no crash → funding not needed
     assert D.crash_funding_block(-30.0, 0.01, NS()) == (False, False, "")      # code default OFF
     assert D.crash_funding_block("x", object(), ON)[0] is False                # never raises
-    assert D.crash_funding_block(-30.0, object(), ON)[:2] == (False, True)     # an odd input → fail-open, counted
+    assert D.crash_funding_block(-30.0, object(), ON)[:2] == (True, True)      # crash + an unusable funding value → fail-closed (DL 770)
     p = D.distribution_params(NS(distribution_crash_btc_dd_pct=5, distribution_crash_funding_min=1))
     assert p["crash_dd"] == -20.0 and p["crash_fund_min"] == 0.00005           # a bad value → the study cut
     errs = " ".join(D.distribution_config_errors(NS(**dict(TD._th().__dict__, distribution_crash_btc_dd_pct=3,
@@ -54,10 +54,14 @@ def test_rule_cuts_switch_and_fail_open():
     assert "distribution_crash_btc_dd_pct" in errs and "distribution_crash_funding_block_enabled" in errs
 
 
-def _go(dd_rows, funding, th_kw=None):
+def _go(dd_rows, funding, th_kw=None, guard=None):
     import services.trading_engine as TE
     mp = pytest.MonkeyPatch()
     try:
+        if guard is not None:   # 🛡 (DL 770) the engine reads funding through fetch_funding_for_guard
+            async def _g(sym, max_age_s=300, timeout_s=4.0, stale_max_s=3600):
+                return guard
+            mp.setattr(TE.binance_service, "fetch_funding_for_guard", _g)
         async def ohlcv(sym, tf="5m", limit=100):
             assert sym == "BTC/USDT:USDT" and tf == "1d"
             return dd_rows
@@ -92,6 +96,64 @@ def test_engine_keeps_outside_a_crash_and_when_off(monkeypatch):
 def test_engine_unreadable_drawdown_fails_open_and_counts(monkeypatch):
     e, opens, sig, calls, _ = _go([], None)
     assert len(opens) == 1 and "DIST_CRASH_FUNDING_UNREAD" in e.blocks
+
+
+def test_engine_crash_with_unreadable_funding_fails_closed(monkeypatch):
+    """🛡 (DL 770, CLO 12-17) crash state known, funding unreadable after the retry + cache → BLOCKED, journaled as UNREAD, no order."""
+    pair, T, *_ = TD._row(0)
+    e, opens, sig, calls, _ = _go(_crash_rows(T), None, guard=(None, 'unread'))
+    assert opens == [] and sig[0].block == "DIST_CRASH_FUNDING_UNREAD" and "fail-closed" in sig[0].reason
+    assert "DIST_CRASH_FUNDING_UNREAD" in e.blocks and "DIST_CRASH_FUNDING" not in e.blocks   # counted once, never priced as a funding block
+    e, opens, sig, calls, _ = _go(_crash_rows(T, dd=-5.0), None, guard=(None, 'unread'))    # no crash → funding not needed → trades
+    assert len(opens) == 1 and "DIST_CRASH_FUNDING_UNREAD" not in e.blocks
+
+
+def test_engine_uses_the_fallback_funding(monkeypatch):
+    pair, T, *_ = TD._row(0)
+    e, opens, sig, calls, _ = _go(_crash_rows(T), None, guard=(0.000725, 'premium'))       # CLO's rate from the retry → the normal block
+    assert opens == [] and sig[0].block == "DIST_CRASH_FUNDING" and "longs still pay" in sig[0].reason
+    e, opens, sig, calls, _ = _go(_crash_rows(T), None, guard=(-0.001, 'cache'))           # a squeeze read from the cache → kept
+    assert len(opens) == 1
+
+
+def test_fetch_funding_for_guard_order(monkeypatch):
+    """🛡 (DL 770) live → premiumIndex → cache ≤ 1 h → unread; a slow / failing read falls through, never raises."""
+    import asyncio
+    import time as _t
+    import services.binance_service as BS
+    svc = BS.binance_service
+    st = dict(live=0.0003, nxt=(0.0002, 9e15), slow=False)
+
+    async def live(sym, max_age_s=None):
+        if st["slow"]:
+            await asyncio.sleep(1.0)
+        if st["live"] == "boom":
+            raise RuntimeError("x")
+        return st["live"]
+
+    async def nxt(sym, max_age_s=60.0):
+        return st["nxt"]
+    monkeypatch.setattr(svc, "fetch_funding_rate", live)
+    monkeypatch.setattr(svc, "fetch_funding_next", nxt)
+    monkeypatch.setattr(svc, "_funding_rate_cache", {})
+    monkeypatch.setattr(svc, "_funding_next_cache", {}, raising=False)
+    run = lambda **k: asyncio.run(svc.fetch_funding_for_guard("CLO/USDT:USDT", **k))
+    assert run() == (0.0003, 'live')
+    st["slow"] = True
+    assert run(timeout_s=0.05) == (0.0002, 'premium')                             # the CLO case: the first read times out
+    st.update(slow=False, live=None, nxt=None)
+    assert run() == (None, 'unread')
+    now = _t.time()
+    svc._funding_rate_cache["CLO/USDT:USDT"] = (0.0007, now - 1800)
+    svc._funding_next_cache["CLO/USDT:USDT"] = (0.0004, 1, now - 600)          # newer of the two caches wins
+    assert run() == (0.0004, 'cache')
+    svc._funding_next_cache.clear()
+    assert run() == (0.0007, 'cache')
+    svc._funding_rate_cache["CLO/USDT:USDT"] = (0.0007, now - 7200)             # > 1 h old → not used
+    st["live"] = "boom"
+    assert run() == (None, 'unread')
+    st["live"] = float("nan")
+    assert run() == (None, 'unread')                                            # a non-finite read is never a rate
 
 
 def test_config_json_ui_wiring():

@@ -306,6 +306,12 @@ def _run_bars(monkeypatch, rows, on, ks, *, flat=0.04, mcap=10e6, open_ok=True, 
             raise funding
         return funding
     monkeypatch.setattr(TE.binance_service, "fetch_funding_rate", fr)
+
+    async def _no_next(sym, max_age_s=60.0):   # 🛡 (DL 770) the guard's premiumIndex retry: no network in tests
+        return None
+    monkeypatch.setattr(TE.binance_service, "fetch_funding_next", _no_next)
+    monkeypatch.setattr(TE.binance_service, "_funding_rate_cache", {})
+    monkeypatch.setattr(TE.binance_service, "_funding_next_cache", {}, raising=False)
     opens = []
 
     async def go():

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""🚫🔭 Scout — NOSPOT_SHORT booked fills (DECISION_LOG 727, 2026-12-11, operator "yes build it"; size 0.5 inv × 0.25 lev, same as EXH, its own fields).
+"""🚫🔭 Scout — NOSPOT_SHORT booked fills (DECISION_LOG 727, 2026-12-11, operator "yes build it"; size 0.5 inv × 0.25 lev, same as EXH, its own fields; 0.2 × 0.25 since DL 770).
 OBSERVE / ALERT only: never changes config, never calls the bot API; writes only reports/SCOUT_NOSPOT_SHORT_727.json (the frozen verdicts, gitignored).
 
 COHORT   NOSPOT_SHORT fills from the orders exports, OPEN and CLOSED (dedup (opened_at, pair, direction), CLOSED wins, operator-closed out), opened-
@@ -43,7 +43,7 @@ from services.nospot import (NOSPOT_SHORT, revert_gate, gate_prefix, REVERT_N, G
 DL = 727
 STATE = os.path.join(_R, "reports", "SCOUT_NOSPOT_SHORT_727.json")
 LB_Q, BOOT_N, BOOT_SEED = 0.80, 2000, 727
-ONE_SIZE_X = 0.61      # notional ÷ equity of one fill at today's size (0.5 × 5×, EXH's / DIST's size — the DL 586 ruler 0.5 × 5× ≈ 0.61 × equity); shown, never deciding
+ONE_SIZE_X = 0.244     # notional ÷ equity of one fill at today's size (0.2 × 5× since DL 770 = 0.2 × 0.24375 × 5; was 0.61 at 0.5 × 5×); shown, never deciding
 COLS = ("opened_at", "closed_at", "pair", "direction", "status", "entry_strategy", "pnl_percentage", "close_reason", "entry_nospot_gla_chg1h",
         "entry_exh_vol_decay", "entry_exh_model_slip_pct", "entry_exh_q5_usd", "notional_value", "entry_depth_mode", "entry_depth_walk_pct", "entry_nospot_gla_ts_lag_s")
 

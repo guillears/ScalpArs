@@ -474,7 +474,7 @@
         :root .bg-white\/5 { background-color: var(--surface-2); }
         :root .bg-white\/10 { background-color: color-mix(in srgb, var(--fg) 7%, var(--surface-2)); }
         :root .hover\:bg-white\/5:hover, :root .hover\:bg-white\/10:hover, :root .hover\:bg-white\/20:hover { background-color: color-mix(in srgb, var(--fg) 8%, transparent); }
-        /* operator 10-22: arbitrary white tints (the highlighted LINKUSDT row, faint panels) were invisible on the light theme */
+        /* operator 10-22: arbitrary white tints (the highlighted LINKUSDT / WLDUSDT rows, faint panels) were invisible on the light theme */
         :root .bg-white\/\[0\.02\] { background-color: color-mix(in srgb, var(--fg) 2.5%, transparent); }
         :root .bg-white\/\[0\.03\] { background-color: color-mix(in srgb, var(--fg) 3.5%, transparent); }
         :root .bg-white\/\[0\.07\] { background-color: color-mix(in srgb, var(--fg) 7%, transparent); }
@@ -20340,9 +20340,9 @@
                             + ((_brSafe && !_brSafe.startsWith('Awaiting') && !_momAllOff) ? `<div class="whitespace-nowrap text-yellow-400/80" data-momentum-gate="1">momentum: ${_brSafe}</div>` : '')   // (review 7) the momentum gate stays visible, last
                             + '</div>';
                     }
-                    // 🔗 Oct-5 (operator): LINKUSDT row always shaded light grey, so it stands out in the list
+                    // 🔗 Oct-5 (operator): LINKUSDT row always shaded light grey, so it stands out in the list · 12-17 (operator): WLDUSDT too
                     return `
-                        <tr class="${!_fz && p.pair === 'LINKUSDT' ? 'bg-white/[0.07] hover:bg-white/10' : 'hover:bg-white/5'} transition${_fz ? ' bg-orange-500/[0.05] frenzy-group-row' + (_frenzyGroupExpanded === true ? '' : ' hidden') : ''}">
+                        <tr class="${!_fz && (p.pair === 'LINKUSDT' || p.pair === 'WLDUSDT') ? 'bg-white/[0.07] hover:bg-white/10' : 'hover:bg-white/5'} transition${_fz ? ' bg-orange-500/[0.05] frenzy-group-row' + (_frenzyGroupExpanded === true ? '' : ' hidden') : ''}">
                             <td class="px-3 py-3 font-medium">${_fz   // 🔥 Oct-5 (operator): the badge stays whole, the NAME truncates like every other row — the column width no longer jumps when the FRENZY group opens
                                 ? `<div class="flex items-center max-w-[5rem]"><span class="shrink-0">${_fzBadge}</span><span class="truncate min-w-0 cursor-copy-icon hover:text-orange-300" data-copy-pair="${_escAttr(p.pair)}" title="${_escAttr(p.pair)} — click to copy">${p.pair}</span>${alphaMark(_fz.alpha, false)}</div>`
                                 : `<div class="truncate max-w-[5rem] cursor-copy-icon hover:text-orange-300" data-copy-pair="${_escAttr(p.pair)}" title="${_escAttr(p.pair)} — click to copy">${p.pair}</div>`}</td>

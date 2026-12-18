@@ -35,6 +35,13 @@
         /* Sep-30: toggle knob slide — the knob is a CHILD of the peer's sibling, which Tailwind's peer-checked: never reaches
            (every toggle's knob stayed left; only the track colour changed). One rule fixes all of them. */
         input.peer:checked + div > div.rounded-full { transform: translateX(1rem); }
+        /* 📱 (DECISION_LOG 786, operator 12-18) phones: Open / Closed Orders cells 0.5 rem side padding (was 1 rem) and the pair without its
+           USDT ending, kept on one line, so Time · Pair · P&L fit a 375 px screen without sideways scrolling. */
+        @media (max-width: 767px) {
+            #content-open th, #content-open td, #content-closed th, #content-closed td { padding-left: 0.5rem; padding-right: 0.5rem; }
+            #content-open .oo-quote, #content-closed .oo-quote { display: none; }
+            #content-open .oo-pair, #content-closed .oo-pair { white-space: nowrap; }
+        }
         /* Aug-22 (operator): instant hover tooltips for the regime-bar gauges — native title= needs a
            ~1 s still mouse and dies on any movement. Shown below the element, wraps at 22rem. */
         [data-tip] { position: relative; }
@@ -20758,13 +20765,19 @@
         })();
         // 📱 (DECISION_LOG 785, operator 12-18: "just in mobile, the column of P&L and Flag are after the Time and Pair column … so i dont have to
         // lateral scroll to see the P&L") — on a narrow screen (< 768 px) the Open / Closed Orders cells are MOVED (not re-rendered) so the money
-        // columns come right after Time and Pair; the rest keep their order. Columns are found by header label, so a new column never breaks it.
+        // columns come right after Time and Pair (Closed Orders: after Opened · Closed · Pair, operator 12-18); the rest keep their order. Columns are found by header label, so a new column never breaks it.
         // Each cell carries data-ci = its desktop index; widening the screen puts every cell back. Rows whose cell count differs from the header
         // (the "No open orders" colspan row) are left alone. Display-only: the render strings and _lastHTML are untouched (DOM moves only).
         var _MOBILE_COL_FIRST = {
-            'open-orders-table-body': ['Time', 'Pair', 'P&L', 'Flag', 'Peak P&L %', 'Worst P&L %'],
-            'closed-orders-table-body': ['Opened', 'Pair', 'P&L', 'Peak P&L %', 'Worst P&L %'],
+            'open-orders-table-body': ['Time', 'Pair', 'P&L', 'Flag', 'Strategy', 'Peak P&L %', 'Worst P&L %'],   // Strategy after Flag: operator 12-18 (DL 786)
+            'closed-orders-table-body': ['Opened', 'Closed', 'Pair', 'P&L', 'Peak P&L %', 'Worst P&L %'],
         };
+        // 📱 (786) Pair cell: the USDT quote ending sits in its own span, hidden on phones (CSS .oo-quote) — "1000FLOKI" instead of
+        // "1000FLOKIUSDT" (the full name stays in the cell's tooltip); desktop shows the full name, unchanged.
+        function _pairShortHtml(p) {
+            const m = /^(.+?)(USDT)$/.exec(String(p || ''));   // USDT only: a USDC pair keeps its ending (never confused with the USDT one)
+            return m ? `${m[1]}<span class="oo-quote">${m[2]}</span>` : String(p || '');
+        }
         var _mobileColMQ = null;
         try { _mobileColMQ = window.matchMedia ? window.matchMedia('(max-width: 767px)') : null; } catch (e) {}
         function _mobileColPerm(tb) {
@@ -21087,7 +21100,7 @@
                     return `
                         <tr class="hover:bg-white/5 transition">
                             <td class="px-4 py-3 text-sm">${formatTime(o.opened_at)}</td>
-                            <td class="px-4 py-3 font-medium">${o.pair}${alphaMark(o.entry_pair_alpha, true)}</td>
+                            <td class="px-4 py-3 font-medium oo-pair" title="${o.pair}">${_pairShortHtml(o.pair)}${alphaMark(o.entry_pair_alpha, true)}</td>
                             <td class="px-4 py-3 ${confClass}">${o.confidence || '-'}</td>
                             <td class="px-4 py-3 ${dirClass} font-medium">${o.direction}</td>
                             <td class="px-4 py-3 text-center"><span class="px-1.5 py-0.5 rounded text-[10px] font-semibold whitespace-nowrap ${_stratColor}" title="${manualBadgeTitle(o)}">${_stratLabel}</span>${doorBadgeHtml(o)}${importBadgeHtml(o)}${depthCapBadgeHtml(o)}</td>
@@ -21261,7 +21274,7 @@
                         <tr class="hover:bg-white/5 transition cursor-pointer" data-order-id="${o.id}"><!-- 📈 (536) trade chart: click → candles -->
                             <td class="px-4 py-3 text-sm">${formatTime(o.opened_at)}</td>
                             <td class="px-4 py-3 text-sm">${formatTime(o.closed_at)}</td>
-                            <td class="px-4 py-3 font-medium">${o.pair}${alphaMark(o.entry_pair_alpha, true)}</td>
+                            <td class="px-4 py-3 font-medium oo-pair" title="${o.pair}">${_pairShortHtml(o.pair)}${alphaMark(o.entry_pair_alpha, true)}</td>
                             <td class="px-4 py-3 ${confClass}">${o.confidence || '-'}</td>
                             <td class="px-4 py-3 ${dirClass} font-medium">${o.direction}</td>
                             <td class="px-4 py-3 text-center"><span class="px-1.5 py-0.5 rounded text-[10px] font-semibold whitespace-nowrap ${_stratColor}" title="${manualBadgeTitle(o)}">${_stratLabel}</span>${doorBadgeHtml(o)}${importBadgeHtml(o)}${depthCapBadgeHtml(o)}</td>

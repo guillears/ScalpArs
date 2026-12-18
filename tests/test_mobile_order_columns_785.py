@@ -21,14 +21,14 @@ def _first(tbody_id):
 def test_open_orders_mobile_labels_exist():
     h = _headers("open-orders-table-body")
     first = _first("open-orders-table-body")
-    assert first[:4] == ["Time", "Pair", "P&L", "Flag"]
+    assert first[:5] == ["Time", "Pair", "P&L", "Flag", "Strategy"]   # Strategy after Flag: operator 12-18 (DL 786)
     assert all(x in h for x in first), (first, h)
 
 
 def test_closed_orders_mobile_labels_exist():
     h = _headers("closed-orders-table-body")
     first = _first("closed-orders-table-body")
-    assert first[:3] == ["Opened", "Pair", "P&L"]
+    assert first[:4] == ["Opened", "Closed", "Pair", "P&L"]   # operator 12-18: Opened · Closed · Pair stay first on phones
     assert all(x in h for x in first), (first, h)
 
 
@@ -36,3 +36,11 @@ def test_mobile_only_and_wired():
     assert "matchMedia('(max-width: 767px)')" in HTML
     assert "new MutationObserver(() => _mobileColApply(tb))" in HTML
     assert "window.addEventListener('resize'" in HTML
+
+
+def test_pair_short_on_phones_only():
+    # both order tables render the pair through _pairShortHtml (USDT ending in .oo-quote, full name in the tooltip)
+    assert HTML.count('oo-pair" title="${o.pair}">${_pairShortHtml(o.pair)}${alphaMark(o.entry_pair_alpha, true)}') == 2
+    css = HTML[HTML.index("DECISION_LOG 786, operator 12-18"):][:900]
+    assert "#content-open .oo-quote, #content-closed .oo-quote { display: none; }" in css
+    assert "padding-left: 0.5rem; padding-right: 0.5rem;" in css and ".oo-pair { white-space: nowrap; }" in css

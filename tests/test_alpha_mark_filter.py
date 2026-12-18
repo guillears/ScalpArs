@@ -58,7 +58,7 @@ def test_order_apis_and_frenzy_rows_carry_the_flag(monkeypatch):
 def test_ui_mark_and_filter_on_every_surface():
     h = T._html()
     assert "function alphaMark(flag, atEntry)" in h
-    assert h.count("${o.pair}${alphaMark(o.entry_pair_alpha, true)}</td>") == 2                       # open + closed tables
+    assert h.count("${_pairShortHtml(o.pair)}${alphaMark(o.entry_pair_alpha, true)}</td>") == 2       # open + closed tables (DL 786: pair via _pairShortHtml)
     assert "${alphaMark(_fz.alpha, false)}" in h                                                       # FRENZY pairs rows
     assert '<select id="alpha-filter"' in h
     assert "params.push(`alpha=${encodeURIComponent(alphaFilter)}`)" in h                              # on screen

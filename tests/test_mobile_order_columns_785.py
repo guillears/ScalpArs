@@ -28,7 +28,7 @@ def test_open_orders_mobile_labels_exist():
 def test_closed_orders_mobile_labels_exist():
     h = _headers("closed-orders-table-body")
     first = _first("closed-orders-table-body")
-    assert first[:4] == ["Opened", "Closed", "Pair", "P&L"]   # operator 12-18: Opened · Closed · Pair stay first on phones
+    assert first[:5] == ["Opened", "Closed", "Pair", "P&L", "Strategy"]   # operator 12-18: Opened · Closed · Pair stay first on phones
     assert all(x in h for x in first), (first, h)
 
 

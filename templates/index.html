@@ -20770,7 +20770,7 @@
         // (the "No open orders" colspan row) are left alone. Display-only: the render strings and _lastHTML are untouched (DOM moves only).
         var _MOBILE_COL_FIRST = {
             'open-orders-table-body': ['Time', 'Pair', 'P&L', 'Flag', 'Strategy', 'Peak P&L %', 'Worst P&L %'],   // Strategy after Flag: operator 12-18 (DL 786)
-            'closed-orders-table-body': ['Opened', 'Closed', 'Pair', 'P&L', 'Peak P&L %', 'Worst P&L %'],
+            'closed-orders-table-body': ['Opened', 'Closed', 'Pair', 'P&L', 'Strategy', 'Peak P&L %', 'Worst P&L %'],   // Strategy after P&L: operator 12-18 (DL 788)
         };
         // 📱 (786) Pair cell: the USDT quote ending sits in its own span, hidden on phones (CSS .oo-quote) — "1000FLOKI" instead of
         // "1000FLOKIUSDT" (the full name stays in the cell's tooltip); desktop shows the full name, unchanged.

@@ -1862,7 +1862,7 @@ class SignalThresholds(BaseModel):
     # (no exit config of its own). Evidence reports/NOSPOT_CELL_2026-12-11.md: picked on 12 REAL in-sample setups (75 % · +3.71) · BACKTEST HOLDOUT 483 · 52.8 % ·
     # +0.90 (CI +0.34 … +1.46, luck p 0.006) · BTC-crash backtest ≈ breakeven (+0.09 on 49) · DESIGN Kelly@floor < 0 · capacity ≈ $8k / setup.
     # 🔒 ALERT-ONLY gates (scripts/scout_nospot_short_727.py): REVERT at the first 20 closed fills if WR ≤ 45 % or avg ≤ 0 · GO-LIVE READ at ≥ 30 fills on ≥ 8 days.
-    # Runs only while exhaustion_short_enabled is on (it rides EXH's signal). Code default OFF; trading_config.json ON.
+    # Runs only while exhaustion_short_enabled is on (it rides EXH's signal). Code default OFF; trading_config.json OFF since 2026-12-18 (DL 779, operator: first 8 fills 1 win · −3.85 % net; the 20-fill revert needs 9 of the next 12 to win, ≈ 7 % at a 50 % WR).
     nospot_short_enabled: bool = False
     nospot_invest_mult: float = 0.2               # absolute-assign margin share, its OWN field (never read from exhaustion_*) — 12-11 EXH's 0.5 → 0.2 = Flatbase's size (operator 12-17, DL 770: batch 6 fills · 17 % WR · −3.43 %, today's stack 4 · −2.71)
     nospot_lev_mult: float = 0.25                 # × the STRONG_BUY leverage (20 × 0.25 = 5×); a fill holds a bot slot

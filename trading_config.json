@@ -894,7 +894,7 @@
     "exhaustion_wide_enabled": true,
     "exhaustion_wide_spike_vol_mult": 15.0,
     "exhaustion_wide_min_vol_usd": 5000000.0,
-    "nospot_short_enabled": true,
+    "nospot_short_enabled": false,
     "nospot_invest_mult": 0.2,
     "nospot_lev_mult": 0.25,
     "nospot_vol_decay_min": 0.9685,

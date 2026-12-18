@@ -357,7 +357,7 @@ def test_config_defaults_json_ui_and_exports():
     import config
     mf = config.SignalThresholds.model_fields
     cfg = json.load(open(os.path.join(ROOT, "trading_config.json")))["thresholds"]
-    for k, d, j in (("nospot_short_enabled", False, True), ("nospot_invest_mult", 0.2, 0.2), ("nospot_lev_mult", 0.25, 0.25),
+    for k, d, j in (("nospot_short_enabled", False, False), ("nospot_invest_mult", 0.2, 0.2), ("nospot_lev_mult", 0.25, 0.25),
                     ("nospot_vol_decay_min", 0.9685, 0.9685), ("nospot_gla_chg1h_min", 0.0, 0.0)):
         assert mf[k].default == d and cfg[k] == j, k
     assert "DECISION_LOG 727" in open(os.path.join(ROOT, "config.py")).read()

@@ -918,7 +918,7 @@
     "market_crash_btc_ema": 50.0,
     "market_crash_panic_mult": 2.0,
     "market_crash_eth_drop_pct": 5.0,
-    "encore_invest_mult": 0.5,
+    "encore_invest_mult": 0.75,
     "encore_lev_mult": 0.25,
     "distribution_short_enabled": true,
     "distribution_pos_chg_4h_max": -0.01097,

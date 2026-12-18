@@ -1913,7 +1913,7 @@ class SignalThresholds(BaseModel):
     market_crash_btc_ema: float = 50.0
     market_crash_panic_mult: float = 2.0
     market_crash_eth_drop_pct: float = 5.0
-    encore_invest_mult: float = 0.5                 # 📈 DL 751 operator 12-14 (declared, PAPER; 0.3 from DL 681, 0.2 from DL 677): 0.5 × 5× (notional ≈ 61 % of the account, a −10 stop ≈ 6.1 %)
+    encore_invest_mult: float = 0.75                # 📈 DL 783 operator 12-18 (declared, PAPER; 0.5 from DL 751, 0.3 from DL 681, 0.2 from DL 677): 0.75 × 5× (notional ≈ 91 % of the account, a −10 stop ≈ 9.1 %); backtest 2025–26 at 0.75 × 5×: +0.99 %/day, max DD −54 %, worst day −18.5 % (0.5: +0.77 / −39 / −12); leverage kept at 5× (8× puts liquidation ≈ 1.5 pts past the −10 stop, DL 716 cap 7.7×)
     encore_lev_mult: float = 0.25
     # 📉 2026-11-18 DISTRIBUTION_SHORT (DECISION_LOG 586 — operator-approved PAPER run, DECLARED OVERRIDE: reports/LEADS_DEEP_2026-11-18.md L1
     # stamped OBSERVE — fails B1 (26-H1 −0.01), B2 best-5 %-out −0.08 and B4 Kelly −0.010 at T5A). Pure rules: services/distribution.py.

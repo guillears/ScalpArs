@@ -31,7 +31,7 @@ SLEEVE_KEY = {
 # missing or outside (0, 1]), then max(0.1, min(value, cap)). EXHAUSTION / DISTRIBUTION (682) and ENCORE (681) were read as full 1.0 tickets.
 PARAM_KEY = {
     "FLATBASE_SHORT": ("flatbase_invest_mult", 0.2), "EXHAUSTION_SHORT": ("exhaustion_invest_mult", 0.5),
-    "DISTRIBUTION_SHORT": ("distribution_invest_mult", 0.5), "ENCORE_LONG": ("encore_invest_mult", 0.5),
+    "DISTRIBUTION_SHORT": ("distribution_invest_mult", 0.5), "ENCORE_LONG": ("encore_invest_mult", 0.75),
     "NOSPOT_SHORT": ("nospot_invest_mult", 0.2),   # 🚫🔭 (727) services.nospot.nospot_params (0.5 → 0.2, DL 770)
 }
 OWN_KEY = {

@@ -51,7 +51,7 @@ def test_account_pct_and_fit():
 def test_live_values_and_wiring():
     th = json.load(open(os.path.join(ROOT, "trading_config.json")))["thresholds"]
     assert (th["momentum_long_lev_mult"], th["frenzy_lite_retry_lev_mult"], th["frenzy_willy_lev_mult"], th["flatbase_lev_mult"],
-            th["frenzy_willy_ht_size_frac"], th["frenzy_lite_lev_mult"], th["ml_risk_cap_pct"]) == (0.05, 0.5, 0.25, 0.25, 1.0, 0.4, 10.0)   # Flatbase 0.25: DL 544 early revert · WILLY 0.25 (5×): DECISION_LOG 581 (was 0.05, DL 578)
+            th["frenzy_willy_ht_size_frac"], th["frenzy_lite_lev_mult"], th["ml_risk_cap_pct"]) == (0.05, 0.5, 0.25, 0.05, 1.0, 0.4, 10.0)   # Flatbase 0.05 = 1×: DL 780 (was 0.25, DL 544 early revert) · WILLY 0.25 (5×): DECISION_LOG 581 (was 0.05, DL 578)
     from config import SignalThresholds
     assert SignalThresholds().ml_risk_cap_pct == 0.0
     html = open(os.path.join(ROOT, "templates", "index.html")).read()
@@ -153,9 +153,9 @@ def test_flatbase_operator_revert_544(tmp_path):
     assert "| Flatbase | 8× | 16 | **REVERTED (operator)** | DECISION_LOG 544" in out and "⛔ Flatbase" not in out
     assert not stp.exists() or "Flatbase" not in json.load(open(stp))
     from config import SignalThresholds
-    assert SignalThresholds().flatbase_lev_mult == 0.25
-    assert json.load(open(os.path.join(ROOT, "trading_config.json")))["thresholds"]["flatbase_lev_mult"] == 0.25
+    assert SignalThresholds().flatbase_lev_mult == 0.05   # DL 780 (12-18): 1× (was 0.25 = 5×, DL 544)
+    assert json.load(open(os.path.join(ROOT, "trading_config.json")))["thresholds"]["flatbase_lev_mult"] == 0.05
     html = open(os.path.join(ROOT, "templates", "index.html")).read()
-    assert "['config-fbs-lev-mult', 'flatbase_lev_mult', 0.25]" in html
+    assert "['config-fbs-lev-mult', 'flatbase_lev_mult', 0.05]" in html
     i = html.index('id="config-fbs-lev-mult"')
-    assert 'value="0.25"' in html[i:i + 300]
+    assert 'value="0.05"' in html[i:i + 300]

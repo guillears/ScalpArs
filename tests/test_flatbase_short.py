@@ -659,7 +659,7 @@ def test_exit_and_protection_sites_wired():
 
 FIELDS = {"flatbase_confirm_hours": 24.0, "flatbase_max_open": 0, "flatbase_shares_bot_slots": True, "flatbase_short_enabled": True, "flatbase_flat_max": 0.444, "flatbase_min_vol_usd": 20e6, "flatbase_turnover_min": 1.0,
           "flatbase_tp_pct": 5.0, "flatbase_stop_pct": 10.0, "flatbase_max_hold_hours": 72.0, "flatbase_min_hours_after_spike": 4.0,
-          "flatbase_max_hours_after_spike": 96.0, "flatbase_invest_mult": 0.2, "flatbase_lev_mult": 0.25, "resting_tp_flatbase_enabled": True, "flatbase_min_dist_above_base_pct": None}   # 0.2: DL 668 (was 0.5 DL 577) · lev 0.25 = 5×: DL 544 (DL 533 8× reverted early)
+          "flatbase_max_hours_after_spike": 96.0, "flatbase_invest_mult": 0.2, "flatbase_lev_mult": 0.05, "resting_tp_flatbase_enabled": True, "flatbase_min_dist_above_base_pct": None}   # 0.2: DL 668 (was 0.5 DL 577) · lev 0.05 = 1×: DL 780 (was 0.25 = 5× DL 544; DL 533 8× reverted early)
 
 
 def test_config_defaults_json_ui_and_exports():
@@ -1689,3 +1689,13 @@ def test_flatbase_stop_counts_funding_607():
         NT.live_stop_counts_funding = sv_live
     src = open(os.path.join(ROOT, "scripts", "scout_flatbase_confirm_watch.py"), encoding="utf-8").read()
     assert '("FB funding stop", lambda: fs_lines(allc, now_ms' in src and W.FS_DL == 607 and W.FS_REVERT_DL == 685
+
+
+def test_flatbase_opens_at_1x_dl780():
+    """🩳⬇ (DECISION_LOG 780) flatbase_lev_mult 0.05 × STRONG_BUY 20 (or 10) composes to exactly 1× — never below the ≥ 1 floor."""
+    from services.trading_engine import compose_leverage
+    from services.flatbase import flatbase_params
+    from config import SignalThresholds
+    lev = flatbase_params(SignalThresholds())["lev"]
+    assert lev == 0.05
+    assert compose_leverage(20, lev) == 1 and compose_leverage(10, lev) == 1

@@ -17446,7 +17446,7 @@ class TradingEngine:
                 if _sg_strong > 0:
                     _sg_lev = _sg_strong
                     logger.info(f"[FRENZY_LONG] {pair}: ADX rising ∧ +DI above −DI → lev mult {_sg_strong:g} (normal {getattr(_th_sg, 'frenzy_long_lev_mult', 1.0)})")
-            if _fbs:   # 🩳 (348) the values the engine USES (a hand-edited bad value → the momentum-long mults, never a wider size)
+            if _fbs:   # 🩳 (348) the values the engine USES (a hand-edited bad value → services/flatbase.DEFAULTS 0.2 × 0.05 = 1× since DL 780, never a wider size)
                 _fbp = flatbase_params(_th_sg)
                 _sg_inv, _sg_lev = _fbp['invest'], _fbp['lev']
             if _exh:   # 🪫 (578) the values the engine USES (a bad value → the study's 0.5 / 0.25, never a wider size)

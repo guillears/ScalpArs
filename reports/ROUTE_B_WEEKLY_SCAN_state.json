@@ -1,0 +1,267 @@
+{
+ "verdicts": {
+  "Q2|S1c": {
+   "nA": 26,
+   "nB": 101,
+   "daysA": 10,
+   "daysB": 11,
+   "eff": 0.11462300076161469,
+   "ci": [
+    -0.05958341801922128,
+    0.27376764539808
+   ],
+   "loo_pair": 0.5001960339241867,
+   "loo_day": 0.6842550973877914,
+   "net_eff": 0.06562956046241414,
+   "why": [
+    "CI includes 0"
+   ],
+   "status": "FAILED",
+   "frozen_at": "2026-12-18 12:00:00+00:00"
+  },
+  "Q2|S2b": {
+   "nA": 63,
+   "nB": 26,
+   "daysA": 11,
+   "daysB": 10,
+   "eff": 0.07448107448107444,
+   "ci": [
+    -0.061544540229885064,
+    0.23972247685008344
+   ],
+   "loo_pair": 0.5283870967741933,
+   "loo_day": 0.0355191256830605,
+   "net_eff": 0.09608079311161322,
+   "why": [
+    "< 50 % of DESIGN",
+    "CI includes 0",
+    "NET disagrees",
+    "leave-one-out",
+    "one pair / day carries \u2265 50 %",
+    "wrong sign"
+   ],
+   "status": "CONTRADICTED",
+   "frozen_at": "2026-12-18 12:00:00+00:00"
+  },
+  "Q3|H3_imb_ask_heavy_thin": {
+   "N": 561,
+   "days": 11,
+   "windows": 417,
+   "mean": -0.46410587671676334,
+   "ci": [
+    -0.6247517176734119,
+    -0.28875201163267566
+   ],
+   "delta": -0.11275461565939021,
+   "delta_ci": [
+    -0.3013914713560302,
+    0.08893981793335105
+   ],
+   "kelly_floor": -0.3957151501136814,
+   "loo_pair_min": -0.48762375280936665,
+   "loo_day_min": -0.5142501303401446,
+   "top_pair_share": null,
+   "top_day_share": null,
+   "no_unwalkable": {
+    "N": 139,
+    "mean": -0.45644449096088835,
+    "ci": [
+     -0.7886079931211407,
+     -0.16181092736112698
+    ],
+    "delta": 2.5815686581664998e-05,
+    "delta_ci": [
+     -0.37105590926659726,
+     0.3387412885906162
+    ],
+    "kelly_floor": -0.49062146460406864,
+    "why": [
+     "mean / CI",
+     "\u0394 vs control CI",
+     "Kelly@floor",
+     "one pair / day carries \u2265 50 %",
+     "leave-one-out"
+    ]
+   },
+   "capacity_median_book_usd_05": {
+    "bid": 2590.110107421875,
+    "ask": 10281.6103515625
+   },
+   "why": [
+    "mean / CI",
+    "\u0394 vs control CI",
+    "Kelly@floor",
+    "one pair / day carries \u2265 50 %",
+    "leave-one-out",
+    "fails without book_unwalkable rows"
+   ],
+   "status": "FAILED",
+   "frozen_at": "2026-12-18 12:00:00+00:00"
+  },
+  "Q3|H3_imb_bid_heavy_thin": {
+   "N": 423,
+   "days": 11,
+   "windows": 337,
+   "mean": -0.27560536569919464,
+   "ci": [
+    -0.4845778840921919,
+    -0.08566263174010084
+   ],
+   "delta": 0.030078063293054458,
+   "delta_ci": [
+    -0.2099238516702058,
+    0.27616737260244334
+   ],
+   "kelly_floor": -0.26109370890088107,
+   "loo_pair_min": -0.3073322289101992,
+   "loo_day_min": -0.3219069944124589,
+   "top_pair_share": null,
+   "top_day_share": null,
+   "no_unwalkable": {
+    "N": 68,
+    "mean": -0.7239025891422497,
+    "ci": [
+     -1.4990877924664892,
+     -0.0854175498726892
+    ],
+    "delta": -0.08577571440323617,
+    "delta_ci": [
+     -0.9500497741966654,
+     0.6151360182520736
+    ],
+    "kelly_floor": -0.749777435153751,
+    "why": [
+     "mean / CI",
+     "\u0394 vs control CI",
+     "Kelly@floor",
+     "one pair / day carries \u2265 50 %",
+     "leave-one-out"
+    ]
+   },
+   "capacity_median_book_usd_05": {
+    "bid": 10958.6103515625,
+    "ask": 2612.1298828125
+   },
+   "why": [
+    "mean / CI",
+    "\u0394 vs control CI",
+    "Kelly@floor",
+    "one pair / day carries \u2265 50 %",
+    "leave-one-out",
+    "fails without book_unwalkable rows"
+   ],
+   "status": "FAILED",
+   "frozen_at": "2026-12-18 12:00:00+00:00"
+  },
+  "Q3|H5_taker_buy_climax": {
+   "N": 1281,
+   "days": 11,
+   "windows": 735,
+   "mean": -0.5402106184280356,
+   "ci": [
+    -0.658119029030175,
+    -0.4175412715719301
+   ],
+   "delta": -0.0036714659647776315,
+   "delta_ci": [
+    -0.144041097753153,
+    0.1369941052208716
+   ],
+   "kelly_floor": -0.37295534749268566,
+   "loo_pair_min": -0.5557977026675347,
+   "loo_day_min": -0.5793029843925617,
+   "top_pair_share": null,
+   "top_day_share": null,
+   "no_unwalkable": {
+    "N": 731,
+    "mean": -0.5244097040037249,
+    "ci": [
+     -0.695122432979011,
+     -0.3601325447352393
+    ],
+    "delta": 0.07430033916567647,
+    "delta_ci": [
+     -0.11693702366835901,
+     0.26044929726585797
+    ],
+    "kelly_floor": -0.3864711655186149,
+    "why": [
+     "mean / CI",
+     "\u0394 vs control CI",
+     "Kelly@floor",
+     "one pair / day carries \u2265 50 %",
+     "leave-one-out"
+    ]
+   },
+   "capacity_median_book_usd_05": {
+    "bid": 10023.4599609375,
+    "ask": 10712.5595703125
+   },
+   "why": [
+    "mean / CI",
+    "\u0394 vs control CI",
+    "Kelly@floor",
+    "one pair / day carries \u2265 50 %",
+    "leave-one-out",
+    "fails without book_unwalkable rows"
+   ],
+   "status": "FAILED",
+   "frozen_at": "2026-12-18 12:00:00+00:00"
+  },
+  "Q3|H5_taker_sell_climax": {
+   "N": 1932,
+   "days": 11,
+   "windows": 846,
+   "mean": -0.406367686194656,
+   "ci": [
+    -0.5012823852434818,
+    -0.31390262570216426
+   ],
+   "delta": 0.009484618394426658,
+   "delta_ci": [
+    -0.11225769303456966,
+    0.1282440315172598
+   ],
+   "kelly_floor": -0.28143518324492633,
+   "loo_pair_min": -0.4223070975058366,
+   "loo_day_min": -0.4384904654946577,
+   "top_pair_share": null,
+   "top_day_share": null,
+   "no_unwalkable": {
+    "N": 1048,
+    "mean": -0.4281381882410579,
+    "ci": [
+     -0.5566642458895115,
+     -0.3018330419947766
+    ],
+    "delta": -0.024399700040325822,
+    "delta_ci": [
+     -0.17795610679434548,
+     0.13247954806169918
+    ],
+    "kelly_floor": -0.3120675744536752,
+    "why": [
+     "mean / CI",
+     "\u0394 vs control CI",
+     "Kelly@floor",
+     "one pair / day carries \u2265 50 %",
+     "leave-one-out"
+    ]
+   },
+   "capacity_median_book_usd_05": {
+    "bid": 9488.97998046875,
+    "ask": 10137.169921875
+   },
+   "why": [
+    "mean / CI",
+    "\u0394 vs control CI",
+    "Kelly@floor",
+    "one pair / day carries \u2265 50 %",
+    "leave-one-out",
+    "fails without book_unwalkable rows"
+   ],
+   "status": "FAILED",
+   "frozen_at": "2026-12-18 12:00:00+00:00"
+  }
+ }
+}

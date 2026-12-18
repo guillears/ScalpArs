@@ -20756,6 +20756,59 @@
             };
             if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watch); else watch();
         })();
+        // 📱 (DECISION_LOG 785, operator 12-18: "just in mobile, the column of P&L and Flag are after the Time and Pair column … so i dont have to
+        // lateral scroll to see the P&L") — on a narrow screen (< 768 px) the Open / Closed Orders cells are MOVED (not re-rendered) so the money
+        // columns come right after Time and Pair; the rest keep their order. Columns are found by header label, so a new column never breaks it.
+        // Each cell carries data-ci = its desktop index; widening the screen puts every cell back. Rows whose cell count differs from the header
+        // (the "No open orders" colspan row) are left alone. Display-only: the render strings and _lastHTML are untouched (DOM moves only).
+        var _MOBILE_COL_FIRST = {
+            'open-orders-table-body': ['Time', 'Pair', 'P&L', 'Flag', 'Peak P&L %', 'Worst P&L %'],
+            'closed-orders-table-body': ['Opened', 'Pair', 'P&L', 'Peak P&L %', 'Worst P&L %'],
+        };
+        var _mobileColMQ = null;
+        try { _mobileColMQ = window.matchMedia ? window.matchMedia('(max-width: 767px)') : null; } catch (e) {}
+        function _mobileColPerm(tb) {
+            const table = tb && tb.closest('table'); const head = table && table.tHead && table.tHead.rows[0];
+            if (!head) return null;
+            const ths = Array.from(head.cells);
+            ths.forEach((th, i) => { if (th.dataset.ci == null) th.dataset.ci = String(i); });
+            const n = ths.length;
+            const idx = Array.from({ length: n }, (_, i) => i);
+            if (!(_mobileColMQ && _mobileColMQ.matches)) return { head, n, perm: idx };
+            const lab = new Array(n);
+            ths.forEach(th => { lab[Number(th.dataset.ci)] = th.textContent.trim(); });
+            const first = _MOBILE_COL_FIRST[tb.id].map(t => lab.indexOf(t)).filter(i => i >= 0);
+            return { head, n, perm: first.concat(idx.filter(i => !first.includes(i))) };
+        }
+        function _mobileColRow(tr, n, perm) {
+            const cells = Array.from(tr.children);
+            if (cells.length !== n) return;
+            cells.forEach((c, i) => { if (c.dataset.ci == null) c.dataset.ci = String(i); });
+            const by = new Array(n); cells.forEach(c => { by[Number(c.dataset.ci)] = c; });
+            if (by.some(c => !c)) return;
+            if (perm.every((ci, pos) => cells[pos] === by[ci])) return;   // already in place
+            perm.forEach(ci => tr.appendChild(by[ci]));
+        }
+        function _mobileColApply(tb) {
+            try {
+                const p = _mobileColPerm(tb); if (!p) return;
+                _mobileColRow(p.head, p.n, p.perm);
+                Array.from(tb.rows).forEach(tr => _mobileColRow(tr, p.n, p.perm));
+            } catch (e) {}
+        }
+        (function _initMobileColumns() {
+            const init = () => {
+                Object.keys(_MOBILE_COL_FIRST).forEach(id => {
+                    const tb = document.getElementById(id); if (!tb) return;
+                    _mobileColApply(tb);
+                    if (typeof MutationObserver !== 'undefined') new MutationObserver(() => _mobileColApply(tb)).observe(tb, { childList: true });
+                });
+                const re = () => Object.keys(_MOBILE_COL_FIRST).forEach(id => { const tb = document.getElementById(id); if (tb) _mobileColApply(tb); });
+                if (_mobileColMQ) { if (_mobileColMQ.addEventListener) _mobileColMQ.addEventListener('change', re); else if (_mobileColMQ.addListener) _mobileColMQ.addListener(re); }
+                let _rzT = null; window.addEventListener('resize', () => { clearTimeout(_rzT); _rzT = setTimeout(re, 150); }, { passive: true });   // rotation / width change (some browsers skip the media-query event)
+            };
+            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+        })();
         let _closedShowAll = false;  // closed-orders table renders latest 200 until expanded
         async function loadOpenOrders() {
             try {

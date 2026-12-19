@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """🔁💰 Scout — ENCORE_LONG booked fills (DECISION_LOG 677): the revert alert (services.encore.revert_gate: average ≤ 0 at 15 fills, or Σ ≤ −60 % earlier → operator
 review, alert only), HT sold at +6 vs HT's filters refused, with / without the best fill; the setups tally from the decisions exports (why setups did not trade: volume,
-CHURN, held, late …); and the 20 % trail as a SHADOW on the same fills (the watch line's walk, public 1m klines) beside what was booked — never deciding.
+CHURN, held, late …); ⏰ the PRESETTLE watch line (DL 789); and the 20 % trail as a SHADOW on the same fills (the watch line's walk, public 1m klines) beside what was booked — never deciding.
 Booked % = the bot's own result (fees + funding). Operator-closed fills are out.
 Usage: venv/bin/python -I scripts/scout_encore_long_677.py"""
 import os
@@ -28,6 +28,13 @@ from services.encore import ENCORE_LONG, R_FADE, revert_gate     # noqa: E402
 # → operator review (alert only).
 ERA_689_MS = 1796335200000               # 2026-12-03 22:00 UTC (the DL 689 deploy is after it; no ENCORE fill opened in between)
 FADE_N, FADE_CUT = 5, -30.0
+# ⏰ (DL 789) ENCORE_PRESETTLE watch line (reports/ENCORE_PRESETTLE_2026-12-18{_PREREG,}.md): a re-buy whose last SETTLED funding ≤ −0.3 % and that opened
+# ≤ 30 min before the next settlement (frozen). Backtest 5 / 5 stops but NOT TESTABLE (0 in 2021-24); the OUSDT 12-18 23:55 fill (the idea) is excluded —
+# fresh matches count from 2026-12-19 01:00 UTC. At 8 fresh matches: avg < 0 and below the other fresh fills → FILTER CANDIDATE (judged on the locked
+# filter bar, operator decides) · else RETIRE. Alert only, never blocks a trade. Funding history from the public fapi (weight 1 per fill).
+PS_FROM_MS = 1797642000000               # 2026-12-19 01:00 UTC
+PS_N, PS_FUND, PS_MIN = 8, -0.3, 30.0
+_H9 = 9 * 3_600_000
 
 COLS = ("opened_at", "closed_at", "pair", "direction", "status", "entry_strategy", "pnl_percentage", "close_reason", "entry_price", "entry_enc_kind", "encore_oi_shadow_pnl")
 
@@ -103,7 +110,106 @@ def fade_gate(deltas):
     return "COLLECTING", f"⏳ {len(d)}/{FADE_N} priced fade sales" + (f" · Σ vs the trail {sum(d):+.1f}" if d else "") + (f" · {len(deltas) - len(d)} pending (path < 5 days)" if len(deltas) > len(d) else "")
 
 
-def report(frame=None, dec=None, now_ms=None, bars_fn=None):
+def presettle_timing(pair, ent_ms, fund_fn=None):
+    """(f_last %, minutes to the next settlement) at the entry; NaN when unreadable / the next settlement is not in the history yet.
+    fund_fn(pair, start_ms, end_ms) → [(settle ms, rate as a fraction)] (default: public fapi)."""
+    try:
+        rows = (fund_fn or _fapi_funding)(pair, int(ent_ms) - 10 * 3_600_000, int(ent_ms) + 10 * 3_600_000)
+        ft = np.array([int(t) for t, _ in rows], "int64") // 1000 * 1000      # Binance stamps can sit a few ms after the second
+        fr = np.array([float(r) for _, r in rows])
+        o = np.argsort(ft, kind="stable")
+        ft, fr = ft[o], fr[o]
+    except Exception:
+        return float("nan"), float("nan")
+    z = int(np.searchsorted(ft, int(ent_ms), "right")) - 1          # last settlement at or before the entry (an entry ON the stamp = after it)
+    f_last = fr[z] * 100 if z >= 0 and int(ent_ms) - ft[z] < _H9 else float("nan")
+    n = z + 1
+    m_next = (ft[n] - int(ent_ms)) / 60_000 if n < len(ft) and ft[n] - int(ent_ms) <= _H9 else float("nan")
+    return float(f_last), float(m_next)
+
+
+def _fapi_funding(pair, a, b):
+    import json
+    import urllib.request
+    u = f"https://fapi.binance.com/fapi/v1/fundingRate?symbol={pair}&startTime={int(a)}&endTime={int(b)}&limit=100"
+    return [(int(x["fundingTime"]), float(x["fundingRate"])) for x in json.load(urllib.request.urlopen(u, timeout=20))]
+
+
+def presettle_match(f_last, m_next):
+    """the frozen DL 789 rule. Pure."""
+    return bool(np.isfinite(f_last) and np.isfinite(m_next) and f_last <= PS_FUND and m_next <= PS_MIN)
+
+
+def presettle_gate(match, rest):
+    """match / rest = booked % of the fresh fills in open order, rest already cut at the 8th match's open → (state, text). Judged on the FIRST PS_N
+    matches only, so the verdict never moves after the 8th (deep review). Pure; alert only."""
+    match = list(match)[:PS_N]
+    if len(match) < PS_N:
+        return "COLLECTING", f"⏳ {len(match)}/{PS_N} fresh matches · {txt(match)} | other fresh fills {txt(rest)}"
+    a = float(np.mean(match))
+    b = float(np.mean(rest)) if len(rest) else float("nan")
+    if a < 0 and (not np.isfinite(b) or a < b):
+        return "FILTER_CANDIDATE", (f"⚠ {txt(match)} vs other fresh fills {txt(rest)} → judge on the locked filter bar (operator decides; nothing is blocked)")
+    return "RETIRE", f"✅ {txt(match)} vs other fresh fills {txt(rest)} → no edge, retire the line"
+
+
+_PS_CACHE = os.path.join(_R, "reports", ".encore_presettle_cache.json")
+
+
+def _cache_load():
+    try:
+        import json
+        return json.load(open(_PS_CACHE))
+    except Exception:
+        return {}
+
+
+def _cache_save(c):
+    try:
+        import json
+        json.dump(c, open(_PS_CACHE, "w"))
+    except Exception:
+        pass
+
+
+def presettle_lines(frame, fund_fn=None, cache=None):
+    """the ⏰ line on booked ENCORE fills opened from PS_FROM_MS (alert only). Resolved timings are cached (one fapi read per fill, ever);
+    cache=None → the reports/ JSON (a dict passed in = used and not written)."""
+    if not len(frame):
+        return [f"  ⏰ PRESETTLE (DL 789): **COLLECTING** — ⏳ 0/{PS_N} fresh matches"]
+    disk = cache is None
+    C = _cache_load() if disk else cache
+    F = frame.assign(ps_ms=pd.to_datetime(frame.o).map(lambda x: x.value // 1_000_000).values,
+                     ps_p=pd.to_numeric(frame.pnl_percentage, errors="coerce").values).sort_values("ps_ms", kind="stable")
+    match, rest, pend, cut = [], [], 0, None
+    for r in F.itertuples():
+        if r.ps_ms < PS_FROM_MS or not np.isfinite(r.ps_p) or (cut is not None and r.ps_ms > cut):
+            continue
+        k = f"{r.pair}|{int(r.ps_ms)}"
+        if k in C:
+            fl, mn = C[k]
+        else:
+            fl, mn = presettle_timing(r.pair, int(r.ps_ms), fund_fn)
+            if np.isfinite(mn) or (np.isfinite(fl) and fl > PS_FUND):
+                C[k] = [fl, mn]
+        if np.isfinite(fl) and fl > PS_FUND:
+            rest.append(float(r.ps_p))                  # out of the rule whatever the timing
+        elif not np.isfinite(mn) or not np.isfinite(fl):
+            pend += 1
+        elif presettle_match(fl, mn):
+            match.append(float(r.ps_p))
+            if len(match) == PS_N:
+                cut = r.ps_ms                           # the verdict is frozen at the 8th match: later fills are not read
+        else:
+            rest.append(float(r.ps_p))
+    if disk:
+        _cache_save(C)
+    g = presettle_gate(match, rest)
+    return [f"  ⏰ PRESETTLE (DL 789; last funding ≤ {PS_FUND:g} % ∧ ≤ {PS_MIN:g} min before the settlement): **{g[0]}** — {g[1]}"
+            + (f" · {pend} pending / unreadable (next settlement not yet in the history, or the read failed)" if pend else "")]
+
+
+def report(frame=None, dec=None, now_ms=None, bars_fn=None, fund_fn=None):
     now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
     f = _W.load(sleeve=ENCORE_LONG, cols=COLS) if frame is None else frame
     L = ["## 🔁💰 DL 677 ENCORE_LONG — booked fills (paper, declared override; exit = 5 × ATR trail + 🫗 buyers-fade exit from +30, DL 689; the alerts never switch anything)", ""]
@@ -136,6 +242,7 @@ def report(frame=None, dec=None, now_ms=None, bars_fn=None):
         m = oi.notna().values & p.notna().values
         L.append(f"     shadow open-interest exit (OFF; the study: unseen +0.57 per trade, 9 of 9 better; EVAA 11-29 +149 instead of riding): fired on {int(m.sum())} fills"
                  + (f": shadow {txt(oi[m])} | booked there {txt(p[m])} | fills it would have improved {int((oi[m].values > p[m].values).sum())}" if m.any() else ""))
+    L += presettle_lines(fa, fund_fn)
     d = setups() if dec is None else dec
     if len(d):
         c = d.enc_block.fillna(d.enc_status).value_counts().to_dict()

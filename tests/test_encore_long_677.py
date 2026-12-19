@@ -584,3 +584,68 @@ def test_scout_reads_booked_fills_and_shadow():
     sc = open(os.path.join(ROOT, "scripts", "opportunity_scout.py"), encoding="utf-8").read()
     assert "scout_encore_long_677" in sc
     assert "== 'ENCORE_LONG': return None" in open(os.path.join(ROOT, "scripts", "screen_pool.py"), encoding="utf-8").read()
+
+
+# ⏰ (DL 789) ENCORE_PRESETTLE watch line — frozen rule, fresh count, alert only
+def _sc677():
+    import sys
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
+    import scout_encore_long_677 as S
+    return S
+
+
+def test_presettle_timing_and_rule_on_the_o_fill():
+    import numpy as np
+    S = _sc677()
+    H = 3_600_000
+    t00 = 1797638400000                                           # 2026-12-19 00:00 UTC settlement (−2 %)
+    hist = [(t00 - 4 * H, -0.0113), (t00, -0.02), (t00 + H, -0.02)]
+    fl, mn = S.presettle_timing("OUSDT", t00 - 5 * 60_000 + 7_000, lambda p, a, b: hist)
+    assert abs(fl - (-1.13)) < 1e-9 and abs(mn - (5 - 7 / 60)) < 1e-9
+    assert S.presettle_match(fl, mn)
+    assert not S.presettle_match(-0.29, 5) and not S.presettle_match(-1.0, 31) and not S.presettle_match(float("nan"), 5)
+    # a settlement older than 9 h is not "last funding"; no next settlement yet → NaN (pending)
+    assert np.isnan(S.presettle_timing("X", t00, lambda p, a, b: [(t00 - 10 * H, -0.02)])[0])
+    assert np.isnan(S.presettle_timing("X", t00 + 10, lambda p, a, b: hist[:2])[1])
+    assert np.isnan(S.presettle_timing("X", t00, lambda p, a, b: 1 / 0)[1])       # a failed read never raises
+
+
+def test_presettle_gate_states():
+    S = _sc677()
+    assert S.presettle_gate([-5.0] * 7, [3.0])[0] == "COLLECTING"
+    assert S.presettle_gate([-5.0] * 8, [3.0])[0] == "FILTER_CANDIDATE"
+    assert S.presettle_gate([-5.0] * 8, [-9.0])[0] == "RETIRE"            # below 0 but not below the rest
+    assert S.presettle_gate([1.0] * 8, [3.0])[0] == "RETIRE"
+
+
+def test_presettle_counts_fresh_fills_only():
+    S = _sc677()
+    import pandas as pd
+    H = 3_600_000
+    def ms(x):
+        return pd.Timestamp(x, unit="ms")
+    old = S.PS_FROM_MS - H                                          # the O fill era: excluded
+    new = S.PS_FROM_MS + 10 * H
+    f = pd.DataFrame(dict(o=[ms(old), ms(new), ms(new + H)], pair=["A", "B", "C"], pnl_percentage=[-8.0, -7.0, 4.0]))
+    fund = lambda p, a, b: [(new - 3 * H, -0.01 if p == "B" else 0.0001), (new + 20 * 60_000, -0.02), (new + 2 * H, 0.0001)]
+    out = S.presettle_lines(f, fund, cache={})[0]
+    assert "COLLECTING" in out and "1/8" in out and "avg -7.00" in out and "avg +4.00" in out
+
+
+def test_presettle_verdict_frozen_at_the_8th_match_and_cache_used():
+    S = _sc677()
+    import pandas as pd
+    H = 3_600_000
+    t = [S.PS_FROM_MS + i * 10 * H for i in range(11)]
+    f = pd.DataFrame(dict(o=[pd.Timestamp(x, unit="ms") for x in t], pair=[f"P{i}" for i in range(11)],
+                          pnl_percentage=[-5.0] * 8 + [50.0, 50.0, 2.0]))
+    def fund(p, a, b):                                   # P0..P7 and P8..P9 match, P10 does not
+        e = t[int(p[1:])]
+        return [(e - H, -0.01 if p != "P10" else 0.001), (e + 10 * 60_000, -0.02)]
+    c = {}
+    out = S.presettle_lines(f, fund, cache=c)[0]
+    assert "FILTER_CANDIDATE" in out and "+50" not in out       # matches 9–10 (+50) never move the frozen verdict
+    assert len(c) == 8                                           # fills after the 8th match are not read
+    out2 = S.presettle_lines(f, lambda p, a, b: 1 / 0, cache=c)[0]   # second run reads the cache only
+    assert out2 == out
+    assert S.presettle_timing("X", t[0], lambda p, a, b: [(t[0] + 7, -0.02)])[0] == -2.0   # a stamp a few ms late = the entry minute's own stamp

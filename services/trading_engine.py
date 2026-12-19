@@ -62,6 +62,7 @@ from services.exhaustion import (EXHAUSTION_SHORT, EXHAUSTION_CLASS, exhaustion_
                                  max_hold_minutes as exhaustion_max_hold_minutes, ENTRY_MAX_LATE_S as EXH_ENTRY_MAX_LATE_S)
 from services import distribution as _dist_rules   # 📉 (DECISION_LOG 586) DISTRIBUTION_SHORT pure rules
 from services import market_crash as _mkt_crash   # 🌋 (DECISION_LOG 693) MARKET_CRASH long guard, pure rule
+from services.distribution import distribution_trail_k_for   # 🪢 (DECISION_LOG 792) DIST trail k at the open
 from services.distribution import (DISTRIBUTION_SHORT, DISTRIBUTION_CLASS, distribution_enabled, distribution_params, distribution_exit_for,   # 📉 (586)
                                    max_hold_minutes as distribution_max_hold_minutes, ENTRY_MAX_LATE_S as DIST_ENTRY_MAX_LATE_S)
 from services import encore as _enc_rules   # 🔁💰 (DECISION_LOG 677) ENCORE_LONG pure rules
@@ -18569,6 +18570,12 @@ class TradingEngine:
                 _ff_tp = round(_ff_v, 4) if (math.isfinite(_ff_v) and 0 < _ff_v <= 5.0) else None
         except Exception:
             _ff_tp = None
+        _dtrail_k = None
+        if _dsh:   # 🪢 (DECISION_LOG 792) DIST trail — decided ONCE here, stored on the row (NULL = Exit B with its resting TP)
+            _dtrail_k = distribution_trail_k_for(config.trading_config.thresholds, entry_atr_pct)
+            if _dtrail_k is None and getattr(config.trading_config.thresholds, 'distribution_trail_enabled', False) is True:
+                self._dist_count("DIST_TRAIL_UNREAD", pair)   # a trail fill lost to a missing ATR stamp → Exit B (counted, never silent; the fill opened — not a filter block)
+                logger.warning(f"[DISTRIBUTION_SHORT] {pair}: trail ON but entry ATR unreadable → Exit B for this fill")
         _wrun_k = None
         if _frenzy and _fz_es == "FRENZY_WILLY":
             _wrun_k = frenzy_willy_runner_k_for(config.trading_config.thresholds, _fz_es, _z_pair_gap, entry_atr_pct)
@@ -18788,6 +18795,7 @@ class TradingEngine:
             entry_frenzy_burst_read_ms=(entry_frenzy_burst_read_ms if (_frenzy and _fz_es == FRENZY_WILLY_HT) else None),
             frenzy_willy_tp_target_pct=_wv2_tp,   # 🎲² (356) the WILLY TP decided at entry (NULL = pre-V2 row → config TP)
             frenzy_willy_runner_k=_wrun_k,   # 🏃 (541) WILLY runner k (NULL = today's exit)
+            distribution_trail_k=_dtrail_k,   # 🪢 (792) DIST trail k (NULL = Exit B)
             flip_fan_tp_pct=_ff_tp,   # 🎯 (563) FAN flip fixed TP (NULL = the trail)
             entry_willy_ht_size_frac=_ht_frac_stamp,   # 📈 (365) HT only: the size fraction it opened at (the HT re-size ladder)
             entry_alt_corr24=_ac_stamp.get('entry_alt_corr24'), entry_alt_beta24=_ac_stamp.get('entry_alt_beta24'),   # 📈 (DECISION_LOG 383) OBS-R1 / R1b
@@ -19131,6 +19139,7 @@ class TradingEngine:
                 'entry_exh_tp_pct': (entry_exh_tp_pct if _exh else None), 'entry_exh_sl_pct': (entry_exh_sl_pct if _exh else None),   # 🪫 (578) the row's exit levels
                 'entry_dist_tp_pct': (entry_dist_tp_pct if _dsh else None), 'entry_dist_sl_pct': (entry_dist_sl_pct if _dsh else None),   # 📉 (586) the row's exit levels
                 'frenzy_willy_runner_k': _wrun_k,   # 🏃 (541) WILLY runner (row-derived exit)
+                'distribution_trail_k': _dtrail_k,   # 🪢 (792) DIST trail (row-derived exit)
                 'flip_fan_tp_pct': _ff_tp,   # 🎯 (563) FAN flip fixed TP (row-derived exit)
             }
             if pair not in _open_orders_cache:
@@ -23782,7 +23791,8 @@ class TradingEngine:
                                                                           taker_rate=getattr(config.trading_config, 'taker_fee', config.trading_config.trading_fee))
                     elif (order.entry_strategy or "") in DISTRIBUTION_CLASS:   # 📉 (586) its OWN exit on PRICE levels (Exit B): the row's TP (resting maker) / SL · 24 h
                         _br_close, _br_reason, _br_stop = distribution_exit_for(order.entry_price, current_price, _held_minutes(order.opened_at),
-                                                                                config.trading_config.thresholds, row=order, resting_tp=_rtp_on_m)
+                                                                                config.trading_config.thresholds, row=order, resting_tp=_rtp_on_m,
+                                                                                pnl=_br_pnl, peak=_br_peak)   # 🪢 (792) the trail reads net P&L / best
                     elif (order.entry_strategy or "") in EXHAUSTION_CLASS:   # 🪫 (578) its OWN exit on PRICE levels: the row's TP (resting maker limit) / SL · 24 h
                         _br_close, _br_reason, _br_stop = exhaustion_exit_for(order.entry_price, current_price, _held_minutes(order.opened_at),
                                                                               config.trading_config.thresholds, row=order, resting_tp=_rtp_on_m)
@@ -27806,7 +27816,8 @@ class TradingEngine:
                                                                           taker_rate=getattr(config.trading_config, 'taker_fee', config.trading_config.trading_fee))
                     elif (order_info.get('entry_strategy') or '') in DISTRIBUTION_CLASS:   # 📉 (586) its OWN exit on every tick (the row's price levels) · 24 h
                         _br_close, _br_reason, _br_stop = distribution_exit_for(entry_price, current_price, _held_minutes(order_info.get('opened_at')),
-                                                                                config.trading_config.thresholds, row=order_info, resting_tp=_rtp_on_rt)
+                                                                                config.trading_config.thresholds, row=order_info, resting_tp=_rtp_on_rt,
+                                                                                pnl=pnl_pct, peak=_br_peak_rt)   # 🪢 (792) the trail reads net P&L / best
                     elif (order_info.get('entry_strategy') or '') in EXHAUSTION_CLASS:   # 🪫 (578) its OWN exit on every tick (the row's price levels) · 24 h
                         _br_close, _br_reason, _br_stop = exhaustion_exit_for(entry_price, current_price, _held_minutes(order_info.get('opened_at')),
                                                                               config.trading_config.thresholds, row=order_info, resting_tp=_rtp_on_rt)
@@ -29924,6 +29935,7 @@ class TradingEngine:
                 'entry_exh_tp_pct': getattr(order, 'entry_exh_tp_pct', None), 'entry_exh_sl_pct': getattr(order, 'entry_exh_sl_pct', None),   # 🪫 (578) restart-proof
                 'entry_dist_tp_pct': getattr(order, 'entry_dist_tp_pct', None), 'entry_dist_sl_pct': getattr(order, 'entry_dist_sl_pct', None),   # 📉 (586) restart-proof
                 'frenzy_willy_runner_k': getattr(order, 'frenzy_willy_runner_k', None),   # 🏃 (541) WILLY runner — restart-proof
+                'distribution_trail_k': getattr(order, 'distribution_trail_k', None),   # 🪢 (792) DIST trail — restart-proof
                 'flip_fan_tp_pct': getattr(order, 'flip_fan_tp_pct', None),   # 🎯 (563) FAN flip fixed TP — restart-proof
             }
 

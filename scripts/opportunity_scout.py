@@ -1815,6 +1815,14 @@ def run():
     except Exception as _dtp605_e:
         log(f"DL 605 DIST_TP_SHADOW failed: {_dtp605_e}")
         _rg_sec += ["## 🎯👁 DL 605 DIST_TP_SHADOW", "", f"Unavailable this run ({str(_dtp605_e)[:120]}).", ""]
+    try:   # 🪢 (DECISION_LOG 792) DIST_TRAIL revert gate — trail fills booked vs the Exit B walk (alert only)
+        _sd = os.path.dirname(os.path.abspath(__file__))
+        _sd in sys.path or sys.path.insert(0, _sd)
+        import scout_dist_trail_792 as _dtr792
+        _rg_sec += _dtr792.run(now_ms=now_ms)
+    except Exception as _dtr792_e:
+        log(f"DL 792 DIST_TRAIL failed: {_dtr792_e}")
+        _rg_sec += ["## 🪢 DL 792 DIST_TRAIL", "", f"Unavailable this run ({str(_dtr792_e)[:120]}).", ""]
     try:   # ⚡👁 (DECISION_LOG 721) FB_QUICK_TP — FLATBASE +1.5 % within 2 min vs the booked exit (ticks) — observe only
         _sd = os.path.dirname(os.path.abspath(__file__))
         _sd in sys.path or sys.path.insert(0, _sd)

@@ -56,7 +56,7 @@ EXIT = {
     # 📉🌡 (651) DIST_CRASH_FUNDING revert gate prices blocked DIST signals with Exit B → STALE on a DIST exit change
     "scout_dist_crash_funding_651.py": dict(dl="651", sleeves="DISTRIBUTION_SHORT (blocked DIST_CRASH_FUNDING signals)", walks={"distribution_tp_atr_mult": 20.0,
                                             "distribution_tp_cap_pct": 10.0, "distribution_sl_atr_mult": 1.5, "distribution_sl_cap_pct": 6.0,
-                                            "distribution_max_hold_hours": 24.0}),
+                                            "distribution_max_hold_hours": 24.0, "distribution_trail_enabled": False}),   # 🪢 (792) priced with Exit B
     # 🌡⏱ (650) EXH_BEAR80 + EXH_EARLY_SPIKE shadow revert gates price every blocked signal with the live EXHAUSTION exit → STALE on a change
     # 🫂 (694) EXH_CROWDED_SHORTS revert alert: blocked signals priced on the live EXHAUSTION exit → STALE on an exit change
     "scout_exh_crowded_694.py": dict(dl="694", sleeves="EXHAUSTION_SHORT (blocked EXH_CROWDED_SHORTS signals)", walks={"exhaustion_tp_atr_mult": 20.0,
@@ -151,7 +151,14 @@ EXIT = {
 # 🎯👁 (605) DIST_TP_SHADOW walks real DIST fills at TP 5 / 8 vs today's Exit B TP with the fill's own stop, 24 h → pinned to Exit B
 # 🪢 (647) DIST_TRAIL_SHADOW (Exit B + the +2 % / 0.5 × ATR trail) rides the same file and the same Exit B pins
 # 4️⃣ (728) DIST_TP4_SHADOW (TP 4 % vs Exit B) rides the same file and the same Exit B pins
+# 🪢 (792) every Exit B DIST line also pins the trail OFF: the DL 792 trail replaces Exit B's TP on new fills → these lines go ⚠ STALE at that
+# deploy (their forward cohorts are Exit B fills; re-base on trail fills or retire — operator decides)
 EXIT["scout_dist_tp_shadow.py"] = dict(dl="605 · 647 · 728", sleeves="DISTRIBUTION_SHORT", walks={"distribution_tp_atr_mult": 20.0, "distribution_tp_cap_pct": 10.0,
+                                       "distribution_sl_atr_mult": 1.5, "distribution_sl_cap_pct": 6.0, "distribution_max_hold_hours": 24.0,
+                                       "distribution_trail_enabled": False})
+# 🪢 (792) DIST_TRAIL revert gate: trail fills booked vs the Exit B walk at the row's own levels → pinned to the trail exit (another change → ⚠ STALE)
+EXIT["scout_dist_trail_792.py"] = dict(dl="792", sleeves="DISTRIBUTION_SHORT (trail rows)", walks={"distribution_trail_enabled": True,
+                                       "distribution_trail_arm_pct": 0.4, "distribution_trail_atr_mult": 1.0, "distribution_trail_floor_pct": 0.1,
                                        "distribution_sl_atr_mult": 1.5, "distribution_sl_cap_pct": 6.0, "distribution_max_hold_hours": 24.0})
 # ⚡👁 (721) quick take-profit lines: a fired fill books +X − 0.07, every other fill keeps its BOOKED % under today's exit → Δ is measured
 # against the live exit; a change of the sleeve's TP / stop / hold makes the comparison stale → ⚠ STALE (re-base or retire the same day)
@@ -256,7 +263,8 @@ BOOKED = {   # booked P&L — `era` = drops fills by WILLY exit era (registered 
     # 📉 (586) the DISTRIBUTION_SHORT revert gate (booked, re-priced) + the 🔒 RSI1h filter's two gates (kept fills booked · blocked signals
     # priced with Exit B on 1m klines) → pinned to Exit B AND the filter cut (a change to either → ⚠ STALE)
     "scout_distribution_586.py": {"distribution_tp_atr_mult": 20.0, "distribution_tp_cap_pct": 10.0, "distribution_sl_atr_mult": 1.5,
-                                  "distribution_sl_cap_pct": 6.0, "distribution_max_hold_hours": 24.0, "distribution_rsi1h_min": 74.07},
+                                  "distribution_sl_cap_pct": 6.0, "distribution_max_hold_hours": 24.0, "distribution_rsi1h_min": 74.07,
+                                  "distribution_trail_enabled": False},   # 🪢 (792) kept fills booked under Exit B · blocked priced with Exit B
     "scout_b1h_negflank.py": None, "scout_fade_watch.py": None,
     # review M5: booked WR judged against TODAY's breakeven over FRENZY fills spanning exit eras (LONG −3 → −4, LITE pre-C)
     "scout_frenzy_entry_lines.py": {**_FZ_STOP3}, "scout_frenzy_wl_lines.py": {**_FZ_STOP3, **_NO_LITE_C}, "scout_lite_ob_thin.py": None, "scout_lite_off30.py": None,

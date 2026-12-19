@@ -1939,8 +1939,22 @@ class SignalThresholds(BaseModel):
     # history shows max DD −65 %, worst day −22 %, Kelly/day +0.056; in-sample Kelly notional 1.15 × / 0.71 × (30 % haircut) / 0.43 × (50 %
     # haircut) (reports/DIST_WL_2026-11-18.md). Unfiltered L1 fills at Exit B: Kelly at the 95 % Wilson WR floor +0.0016; per-stop % equity =
     # stop × 0.61 = 2.2 % at the median stop (3.67 %), 3.7 % at the 6 % cap.
-    distribution_invest_mult: float = 0.5
-    distribution_lev_mult: float = 0.25             # × the STRONG_BUY leverage (20 × 0.25 = 5×); a fill holds a bot slot (only the shared book binds)
+    distribution_invest_mult: float = 0.5           # (DECISION_LOG 792) trading_config.json 0.75 with the trail below — HT's size, declared override
+    distribution_lev_mult: float = 0.25             # × the STRONG_BUY leverage (20 × 0.25 = 5×; JSON 0.4 = 8× since DL 792); a fill holds a bot slot (only the shared book binds)
+    # 🪢 DIST TRAIL (DECISION_LOG 792, operator 12-19 "build it", DECLARED OVERRIDE in PAPER — reports/DIST_TRAIL_HT_2026-12-19.md): a NEW
+    # DISTRIBUTION_SHORT fill (switch on, entry ATR stamp readable) stores k on the row (distribution_trail_k) and runs the momentum-long trail
+    # mirrored for a short instead of Exit B's TP: no take profit (no resting limit) · arms once its best net P&L ≥ distribution_trail_arm_pct ·
+    # line = max(best − k × entry_atr_pct, distribution_trail_floor_pct) net → DIST_TRAIL (market exit) when P&L ≤ line · its own price stop
+    # (row's entry_dist_sl_pct) and 24 h unchanged. Rows opened before / without k keep Exit B. Evidence: whole-account backtest book
+    # (2025-02 → 2026-11, 4 positions) +2.78 → +3.21 %/day, max DD −64 → −55 %; batch +6.24 → +7.11 %/day, worst day −23.8 → −19.9 % — at
+    # HT size (0.75 × 8×). FAILS two pre-registered legs (equal-risk half-years 3 / 7; depth fills the full HT notional on 19 % of DIST fills
+    # at a $10k account — the entry depth guard shrinks the rest) and was framed after the DIST-alone read (30–50 % haircut). 🔒 REVERT (alert
+    # only, scripts/scout_dist_trail_792.py, frozen once): the first 20 trail fills on ≥ 8 UTC days, booked − the Exit B walk on the same
+    # path: one-sided 90 % UPPER bound of the mean Δ (day-block bootstrap) < 0 → flag REVERT (operator decides). Code default OFF.
+    distribution_trail_enabled: bool = False
+    distribution_trail_arm_pct: float = 0.40        # arms once the best net P&L ≥ this % (momentum-long runner arm)
+    distribution_trail_atr_mult: float = 1.0        # line = best − this × entry_atr_pct (the fill's 5m ATR %)
+    distribution_trail_floor_pct: float = 0.10      # once armed the line never sits below this net % (0 ≤ floor < arm)
     # 🔒 RSI1h ENTRY FILTER (DECISION_LOG 586, operator 11-18, DECLARED OVERRIDE — reports/DIST_WL_2026-11-18.md): KEEP a DISTRIBUTION signal only
     # when the 1h RSI(14) at entry (the last closed 1h bar; = entry_dist_rsi1h) ≥ this; unreadable → BLOCKED (DIST_RSI1H_UNREAD, fail-closed).
     # Evidence: DESIGN +1.05 vs base +0.38 · HOLDOUT kept +0.79 vs blocked −0.00 (Δ +0.53, 95 % CI +0.20…+0.86) · 7/7 half-years · both BTC

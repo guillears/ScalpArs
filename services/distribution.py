@@ -48,12 +48,14 @@ ENTRY_MAX_LATE_S = 300
 
 DEFAULTS = dict(pos_chg_max=-0.01097, vsw_mult=5.0, min_vol=20e6, max_h=72.0, tp_atr=20.0, tp_cap=10.0, sl_atr=1.5, sl_cap=6.0,
                 max_hold_h=24.0, invest=0.5, lev=0.25, rsi1h_min=74.07,
-                crash_dd=-20.0, crash_fund_min=0.00005)   # 📉🌡 (DECISION_LOG 651) DIST_CRASH_FUNDING cuts   # 🔒 (586 review I1) a missing / bad value → the armed cut, never off
+                crash_dd=-20.0, crash_fund_min=0.00005,
+                trail_arm=0.40, trail_k=1.0, trail_floor=0.10)   # 🪢 (DECISION_LOG 792) the DIST trail (momentum-long runner, mirrored)   # 📉🌡 (DECISION_LOG 651) DIST_CRASH_FUNDING cuts   # 🔒 (586 review I1) a missing / bad value → the armed cut, never off
 FIELDS = dict(pos_chg_max='distribution_pos_chg_4h_max', vsw_mult='distribution_vsw_vol_mult', min_vol='distribution_min_vol_usd',
               max_h='distribution_max_hours_after_spike', tp_atr='distribution_tp_atr_mult', tp_cap='distribution_tp_cap_pct',
               sl_atr='distribution_sl_atr_mult', sl_cap='distribution_sl_cap_pct', max_hold_h='distribution_max_hold_hours',
               invest='distribution_invest_mult', lev='distribution_lev_mult', rsi1h_min='distribution_rsi1h_min',
-              crash_dd='distribution_crash_btc_dd_pct', crash_fund_min='distribution_crash_funding_min')
+              crash_dd='distribution_crash_btc_dd_pct', crash_fund_min='distribution_crash_funding_min',
+              trail_arm='distribution_trail_arm_pct', trail_k='distribution_trail_atr_mult', trail_floor='distribution_trail_floor_pct')
 _RANGES = dict(pos_chg_max=("a number ≥ −1 and < 0 (a fall of the top-trader position ratio)", lambda x: -1.0 <= x < 0),
                vsw_mult=("a number ≥ 1 and ≤ 50 (× the 20-candle mean)", lambda x: 1.0 <= x <= 50.0),
                min_vol=("a number ≥ 0 (USD)", lambda x: x >= 0),
@@ -64,7 +66,10 @@ _RANGES = dict(pos_chg_max=("a number ≥ −1 and < 0 (a fall of the top-trader
                invest=("a number > 0 and ≤ 1", lambda x: 0 < x <= 1.0), lev=("a number > 0 and ≤ 1", lambda x: 0 < x <= 1.0),
                rsi1h_min=("a number ≥ 0 and < 100 (0 = off)", lambda x: 0 <= x < 100),
                crash_dd=("a number ≥ −90 and ≤ −1 (BTC % below its 30-day high)", lambda x: -90.0 <= x <= -1.0),
-               crash_fund_min=("a number ≥ −0.01 and ≤ 0.01 (funding rate per settlement, a fraction: 0.00005 = 0.005 %)", lambda x: -0.01 <= x <= 0.01))
+               crash_fund_min=("a number ≥ −0.01 and ≤ 0.01 (funding rate per settlement, a fraction: 0.00005 = 0.005 %)", lambda x: -0.01 <= x <= 0.01),
+               trail_arm=("a number > 0 and ≤ 10 (net %)", lambda x: 0 < x <= 10.0),
+               trail_k=("a number > 0 and ≤ 10 (× the fill's ATR %)", lambda x: 0 < x <= 10.0),
+               trail_floor=("a number ≥ 0 and ≤ 10 (net %, below the arm)", lambda x: 0 <= x <= 10.0))
 
 ST_OPENED, ST_BLOCKED, ST_REFUSED = "OPENED", "BLOCKED", "REFUSED"
 B_NO_DATA, B_NOT_VSW, B_VOL24, B_POS_CHG, B_POS_UNREAD = "DIST_NO_DATA", "DIST_NOT_VSW", "DIST_VOL24_LOW", "DIST_POS_CHG", "DIST_POS_UNREAD"
@@ -99,7 +104,7 @@ def distribution_config_errors(th, base_leverage=20.0) -> list:
     """📉 PUT /api/config refusals for the DISTRIBUTION_SHORT fields (DECISION_LOG 586) — the stop cap's backstop at the sleeve's leverage
     must sit ≥ MANUAL_BACKSTOP_MIN_GAP_PCT beyond the widest stop."""
     errs = []
-    for k in ('distribution_short_enabled', 'resting_tp_distribution_enabled', 'distribution_crash_funding_block_enabled'):
+    for k in ('distribution_short_enabled', 'resting_tp_distribution_enabled', 'distribution_crash_funding_block_enabled', 'distribution_trail_enabled'):
         if not isinstance(getattr(th, k, True), bool):
             errs.append(f"{k} must be true or false")
     vals = {}
@@ -108,6 +113,8 @@ def distribution_config_errors(th, base_leverage=20.0) -> list:
         if v is None or not ok(v):
             errs.append(f"{FIELDS[k]} must be {txt}")
         vals[k] = v
+    if not errs and vals['trail_floor'] >= vals['trail_arm']:   # 🪢 (792) the floor must sit below the arm (else the line fires at the arm)
+        errs.append(f"distribution_trail_floor_pct {vals['trail_floor']:g} must be below distribution_trail_arm_pct {vals['trail_arm']:g}")
     if not errs:
         try:
             from services.trading_engine import order_backstop_pct, MANUAL_BACKSTOP_MIN_GAP_PCT
@@ -444,16 +451,67 @@ def row_levels(row, th) -> Tuple[float, float]:
     return tp, sl
 
 
-def distribution_exit_for(entry_px, price, held_minutes, th, row=None, resting_tp=False) -> Tuple[bool, str, Optional[float]]:
+TRAIL_REASON = "DIST_TRAIL"
+
+
+def distribution_trail_on(th) -> bool:
+    return getattr(th, 'distribution_trail_enabled', False) is True
+
+
+def distribution_trail_k_for(th, atr_pct) -> Optional[float]:
+    """🪢 (DECISION_LOG 792) the k a NEW DIST fill stores (None = Exit B): switch on · the fill's entry ATR % known and > 0. Never raises."""
+    try:
+        a = _fin(atr_pct)
+        if not distribution_trail_on(th) or a is None or a <= 0:
+            return None
+        return float(distribution_params(th)['trail_k'])
+    except Exception:
+        return None
+
+
+def distribution_trail_params(row, th) -> Optional[Tuple[float, float, float, float]]:
+    """(k, atr %, arm %, floor %) for a row that runs the trail (k and entry_atr_pct read from the ROW — restart-proof; arm / floor from the
+    config), else None (= Exit B). Never raises."""
+    try:
+        g = (lambda k: row.get(k)) if isinstance(row, dict) else (lambda k: getattr(row, k, None))
+        k, a = _fin(g('distribution_trail_k')), _fin(g('entry_atr_pct'))
+        if k is None or k <= 0 or a is None or a <= 0:
+            return None
+        p = distribution_params(th)
+        return k, a, p['trail_arm'], min(p['trail_floor'], p['trail_arm'] * 0.5)   # (review) a hand-edited floor ≥ arm can never fire at arming
+    except Exception:
+        return None
+
+
+def distribution_trail_line(peak_pnl, k, atr, arm, floor) -> Optional[float]:
+    """the trail's exit line (net %) once armed (best net ≥ arm): max(best − k × atr, floor); None while not armed. Pure."""
+    pk = _fin(peak_pnl)
+    if pk is None or pk < arm - 1e-12:
+        return None
+    return max(pk - float(k) * float(atr), float(floor))
+
+
+def distribution_exit_for(entry_px, price, held_minutes, th, row=None, resting_tp=False, pnl=None, peak=None) -> Tuple[bool, str, Optional[float]]:
     """(close, reason, line) on PRICE levels from the fill, stop first: price ≥ fill × (1 + SL) → STOP_LOSS · price ≤ fill × (1 − TP) →
-    FRENZY_TP (resting_tp=True → the maker limit books it) · held ≥ max hold → MAX_HOLD_TIME."""
+    FRENZY_TP (resting_tp=True → the maker limit books it) · held ≥ max hold → MAX_HOLD_TIME.
+    🪢 (DECISION_LOG 792) a row with distribution_trail_k: no TP — once its best net P&L (peak) ≥ the arm, P&L (net, the engine's taker-net %)
+    ≤ max(peak − k × entry ATR %, floor) → DIST_TRAIL; the price stop and the max hold unchanged. pnl / peak unknown → stop + time only."""
     from services.exhaustion import short_move_pct
     p = distribution_params(th)
     tp, sl = row_levels(row or {}, th)
+    tr = distribution_trail_params(row or {}, th)
     try:
         mv = short_move_pct(entry_px, price)
         if mv is not None and mv <= -sl + 1e-9:
             return True, "STOP_LOSS", -sl
+        if tr is not None:
+            best = [v for v in (_fin(peak), _fin(pnl)) if v is not None]
+            line = distribution_trail_line(max(best), *tr) if best else None
+            if line is not None and _fin(pnl) is not None and float(pnl) <= line + 1e-12:
+                return True, TRAIL_REASON, line
+            if held_minutes is not None and float(held_minutes) >= p['max_hold_h'] * 60.0:
+                return True, "MAX_HOLD_TIME", (mv if mv is not None else -sl)
+            return False, (TRAIL_REASON if line is not None else "MAX_HOLD_TIME"), (line if line is not None else -sl)
         if mv is not None and mv >= tp - 1e-9 and not resting_tp:
             return True, TP_REASON, tp
         if held_minutes is not None and float(held_minutes) >= p['max_hold_h'] * 60.0:

@@ -185,6 +185,8 @@ def _distribution_row_target(th, row) -> Optional[Tuple[float, str]]:
     try:
         if not rtp_enabled(th, "DISTRIBUTION_SHORT"):
             return None
+        if _f(getattr(row, 'distribution_trail_k', None)) and _f(getattr(row, 'entry_atr_pct', None)):   # 🪢 (DECISION_LOG 792) a trail row (= distribution_trail_params) has no take profit — no resting limit
+            return None
         e, q, f = _f(getattr(row, 'entry_price', None)), _f(getattr(row, 'quantity', None)), _f(getattr(row, 'entry_fee', None))
         if not (e and e > 0 and q and q > 0) or f is None:
             return None

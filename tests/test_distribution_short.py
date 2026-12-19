@@ -372,7 +372,7 @@ def test_cache_rebuild_reloads_the_row_exit_levels(monkeypatch):
 FIELDS = {"distribution_short_enabled": (False, True), "distribution_pos_chg_4h_max": (-0.01097, -0.01097), "distribution_vsw_vol_mult": (5.0, 5.0),
           "distribution_min_vol_usd": (20e6, 20e6), "distribution_max_hours_after_spike": (72.0, 72.0), "distribution_tp_atr_mult": (20.0, 20.0),
           "distribution_tp_cap_pct": (10.0, 10.0), "distribution_sl_atr_mult": (1.5, 1.5), "distribution_sl_cap_pct": (6.0, 6.0),
-          "distribution_max_hold_hours": (24.0, 24.0), "distribution_invest_mult": (0.5, 0.5), "distribution_lev_mult": (0.25, 0.25),
+          "distribution_max_hold_hours": (24.0, 24.0), "distribution_invest_mult": (0.5, 0.75), "distribution_lev_mult": (0.25, 0.4),   # 🪢 (792) JSON = HT size
           "resting_tp_distribution_enabled": (True, True)}
 
 

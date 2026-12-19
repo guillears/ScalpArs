@@ -749,6 +749,9 @@ class Order(Base):
     # 🏃 (DECISION_LOG 541) WILLY RUNNER: k (× entry_atr_pct below the peak) when this FRENZY_WILLY fill runs the trailing runner after its target
     # (coin 1h EMA20 < EMA200 at the fill, switch on) — decided ONCE at the open; NULL = today's exit (and a resting TP as before).
     frenzy_willy_runner_k = Column(Float, nullable=True)
+    # 🪢 (DECISION_LOG 792) DIST TRAIL: k (× entry_atr_pct below the best) when this DISTRIBUTION_SHORT fill runs the trail instead of Exit B's TP —
+    # decided ONCE at the open (switch on, ATR readable); NULL = Exit B (and its resting TP) as before.
+    distribution_trail_k = Column(Float, nullable=True)
     # 🎯 (DECISION_LOG 563) FAN flip (FLIP:FAN_RATIO_GATE SHORT) only: the NET fixed take profit this order runs (flip_fan_fixed_tp_pct at the open,
     # resting maker limit when resting_tp_flip_fan_enabled) — the strpk runner trail + short HARD_TP ladder are off for the row. NULL = the trail (a pre-563 row / switch 0).
     flip_fan_tp_pct = Column(Float, nullable=True)

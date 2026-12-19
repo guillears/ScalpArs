@@ -87,7 +87,7 @@ RECHECKS = (
 # entry setting fails the suite (see the module docstring); EXH / DIST cuts are included too — gate_eval re-scores BLOCKED rows with
 # today's cuts, but a TAKEN row judged under an older cut is not re-scored.
 GUARD_PREFIXES = ('flatbase_', 'exhaustion_', 'distribution_', 'frenzy_willy_', 'watch_block_willy', 'funding_guard_')
-GUARD_EXCLUDE = r"(invest_mult|lev_mult|max_hold|_sl_|_tp_|tp_pct|stop_pct|stop_counts_funding|runner|late_tp|high_target|high_k_pct|high_tp_max|max_slots|max_open|size_frac|shares_bot_slots|global_hold)|^(distribution_short_enabled|exhaustion_short_enabled|flatbase_short_enabled|frenzy_willy_enabled|frenzy_willy_ht_enabled)$"
+GUARD_EXCLUDE = r"(invest_mult|lev_mult|max_hold|_sl_|_tp_|tp_pct|stop_pct|stop_counts_funding|runner|trail_|late_tp|high_target|high_k_pct|high_tp_max|max_slots|max_open|size_frac|shares_bot_slots|global_hold)|^(distribution_short_enabled|exhaustion_short_enabled|flatbase_short_enabled|frenzy_willy_enabled|frenzy_willy_ht_enabled)$"
 ENTRY_SNAPSHOT = {
     'distribution_crash_btc_dd_pct': -20.0,
     'distribution_crash_funding_block_enabled': True,

@@ -314,6 +314,7 @@ async def init_db():
                                           ('willy_floor_armed_at', 'DATETIME'),
                                           ('entry_willy_ht_size_frac', 'FLOAT'),
                                           ('frenzy_willy_runner_k', 'FLOAT'),
+                                          ('distribution_trail_k', 'FLOAT'),   # 🪢 (DECISION_LOG 792) DIST trail k (NULL = Exit B)
                                           ('flip_fan_tp_pct', 'FLOAT'),
                                           ('size_adopted_at', 'DATETIME'), ('size_adopted_from_qty', 'FLOAT'),
                                           ('resting_tp_pinned_price', 'FLOAT'),

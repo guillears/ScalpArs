@@ -16,6 +16,9 @@ PRICED     every CLOSED trail fill (distribution_trail_k > 0, opened ≥ the DL 
            fills spanning ≥ 8 UTC days (open-time order) → the one-sided 90 % UPPER bound of the mean Δ (day-block bootstrap, seed 792) < 0 →
            REVERT (distribution_trail_enabled false + DIST size back to 0.5 × 5×; the operator applies — rows already open finish on the
            trail, k is stored on the row) · else KEEP. A plain "Σ Δ < 0" would flag a true tie half the time — rejected. Alert only.
+🧰 LIBRARY (DECISION_LOG 794) walk_trail_792 / atr5_pct / price_signal_trail — the live trail on a 1m path with the scout conventions
+           (scout_dist_tp_shadow.walk_x), used to price BLOCKED DIST signals with the LIVE exit (scout_dist_crash_funding_651 ·
+           scout_distribution_586 (b)); the blocked signal's ATR = the 5m Wilder ATR(14) % of the 8 h of 1m bars before it (closed 5m buckets).
 Usage: venv/bin/python -I scripts/scout_dist_trail_792.py"""
 import json
 import os
@@ -42,6 +45,127 @@ STATE = os.path.join(_R, "reports", "SCOUT_DIST_TRAIL_792.json")
 N_GATE, DAYS_GATE, Q, BOOT, SEED = 20, 8, 0.90, 4000, 792
 DAY, HOUR = 86_400_000, 3_600_000
 COLS = SH.COLS + ("distribution_trail_k", "funding_fee_usd", "entry_atr_pct", "closed_at")
+
+
+TRAIL_ARM, TRAIL_K, TRAIL_FLOOR = 0.40, 1.0, 0.10      # the DL 792 shipped knobs (pinned in observe_registry → ⚠ STALE on a change)
+PRE_H, ATR_N, ATR_MIN_BARS = 8, 14, 100
+PRE_CACHE = os.path.join(_R, "reports", "backtest_cache", "scout_dist_trail_792")
+_RUN_BUD = None
+
+
+def walk_trail_792(bars, E, te, sl, atr5, slip=0.0, es=None, arm=TRAIL_ARM, k=TRAIL_K, floor=TRAIL_FLOOR):
+    """🪢 (794) the LIVE DIST trail (DL 792) on a 1m path, scout_dist_tp_shadow.walk_x conventions: a short from the fill price E at te;
+    bars [[open ms, o, h, l, c], …] from the minute AFTER the fill minute; per bar: 24 h → the open of the first bar ≥ te + 24 h (taker) ·
+    the own price stop sl % above first (a gap books the open) · then the trail line: armed once the best TAKER net of the EARLIER bars' lows
+    ≥ arm; line = max(best − k × atr5, floor) → its price; the bar's high reaching it exits (books the line; an open above the line after a
+    previous close below it = a genuine gap → the open) · then the best is updated with this bar's low. Arm / best / line / floor run on the
+    ENGINE's basis (net of fees only, services.distribution); every exit then books − entry slip (es, else slip) − max(slip, EXIT_SLIP_MIN); no TP.
+    → (why 'TRAIL' | 'STOP' | 'TIME' | 'PENDING' | 'UNPRICED', net %, exit bar open ms). PURE."""
+    if not (E and E > 0 and sl and sl > 0 and atr5 and atr5 > 0 and atr5 == atr5):
+        return "UNPRICED", np.nan, None
+    m1 = SH.MIN1
+    b = [q for q in (bars or []) if int(q[0]) >= int(te) // m1 * m1 + m1]
+    if not b:
+        return "UNPRICED", np.nan, None
+    s = max(float(slip or 0.0), 0.0)
+    se = s if es is None else max(float(es), 0.0)
+    sx = max(s, SH.EXIT_SLIP_MIN)
+    fee = SH.FEE_IN + SH.FEE_TK
+    fnet = lambda px: float(-(px / E - 1) * 100 - fee)       # (review F1) the ENGINE's basis: net of fees only — arm / best / line / floor
+    px_of = lambda n: E * (1 - (n + fee) / 100)
+    book = lambda n: float(n - se - sx)                       # what a taker exit at that fee-net level books (entry leg + exit slip)
+    stop = E * (1 + sl / 100)
+    best, prev_close = None, None
+    for q in b:
+        t, o, h, lo, c = int(q[0]), float(q[1]), float(q[2]), float(q[3]), float(q[4])
+        if t >= te + SH.HOLD_H * SH.HOUR:
+            return "TIME", book(fnet(o)), t
+        if h >= stop:
+            return "STOP", book(fnet(max(o, stop))), t
+        if best is not None and best >= arm:
+            line = max(best - k * atr5, floor)
+            lp = px_of(line)
+            if h >= lp:
+                # an open already above the line: the previous bar CLOSED above it too → the line (raised by that bar's low) was crossed inside
+                # that bar → the line; the previous bar closed below it → a genuine gap → the open (review N1)
+                gap = o >= lp and (prev_close is None or prev_close < lp)
+                return "TRAIL", book(fnet(o) if gap else line), t
+        n_lo = fnet(lo)
+        best = n_lo if best is None else max(best, n_lo)
+        prev_close = c
+    return "PENDING", np.nan, None
+
+
+def atr5_pct(bars1m, T, n=ATR_N):
+    """the 5m Wilder ATR(n) % of the last CLOSED 5m bucket before T from 1m bars [[open ms, o, h, l, c], …] in the PRE_H hours before T
+    (SHORT_WILLY_EXIT_2026-12-19.atr5m); < ATR_MIN_BARS 1m bars or < n + 5 true ranges → None. PURE."""
+    m1, m5 = SH.MIN1, 5 * SH.MIN1
+    rows = [q for q in (bars1m or []) if T - PRE_H * SH.HOUR <= int(q[0]) < T]
+    if len(rows) < ATR_MIN_BARS:
+        return None
+    g = {}
+    for q in sorted(rows, key=lambda q: int(q[0])):
+        bk = int(q[0]) // m5
+        if bk >= int(T) // m5:
+            continue                                # closed 5m buckets only
+        x = g.get(bk)
+        g[bk] = [max(x[0], float(q[2])), min(x[1], float(q[3])), float(q[4])] if x else [float(q[2]), float(q[3]), float(q[4])]
+    ks = sorted(g)
+    tr = []
+    for i in range(1, len(ks)):
+        h, lo, pc = g[ks[i]][0], g[ks[i]][1], g[ks[i - 1]][2]
+        tr.append(max(h - lo, abs(h - pc), abs(lo - pc)))
+    if len(tr) < n + 5:
+        return None
+    a = sum(tr[:n]) / n
+    for x in tr[n:]:
+        a = (a * (n - 1) + x) / n
+    c = g[ks[-1]][2]
+    return float(a / c * 100) if c > 0 else None
+
+
+def price_signal_trail(pair, t_ms, entry, tp, sl, slip, cache, now_ms=None, bud=None):
+    """a BLOCKED DIST signal priced with the LIVE trail — the scout_exh_ssc_oivol.price_signal signature (tp unused: the trail has no TP).
+    Entry = the journaled decision price (not a real fill → the modelled slip is charged on the entry leg too). ATR = atr5_pct of the 8 h
+    before. → (net %, why) · 'NO_DATA' (unpriceable for good: no 1m history / a path still short 2 h after it should be complete) ·
+    None (not complete yet). Raises RuntimeError when the fetch budget stops (the caller halts its prefix). Cached by key (the pre-signal 1m bars are cached by the shared fapi_klines disk cache)."""
+    global _RUN_BUD
+    now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
+    t1 = int(t_ms) // SH.MIN1 * SH.MIN1
+    s = SH._f(slip) or 0.0
+    key = f"trail792|{pair}|{t1}|{round(float(sl), 6)}|{round(s, 6)}|{TRAIL_ARM:g}|{TRAIL_K:g}|{TRAIL_FLOOR:g}"
+    hit = cache.get(key)
+    if hit == "NO_DATA":
+        return "NO_DATA"
+    if isinstance(hit, list) and len(hit) == 2:
+        return float(hit[0]), str(hit[1])
+    end = t1 + SH.HOLD_H * SH.HOUR + 2 * SH.MIN1
+    if now_ms < end:
+        return None
+    if bud is None:
+        _RUN_BUD = _RUN_BUD or LS.Budget()
+        bud = _RUN_BUD
+    pre = LS.fapi_klines(pair, "1m", t1 - PRE_H * SH.HOUR, PRE_H * 60, bud, PRE_CACHE, now_ms, fetch=True)
+    if pre is None:
+        raise RuntimeError(f"fetch stopped ({getattr(bud, 'why', '')})")
+    a5 = atr5_pct([q[:5] for q in pre], t1)
+    bars = SH.fetch_bars(pair, t1, now_ms, bud)
+    if bars is None:
+        raise RuntimeError(f"fetch stopped ({getattr(bud, 'why', '')})")
+    stale = now_ms > end + 2 * SH.HOUR
+    if a5 is None:
+        if stale:
+            cache[key] = "NO_DATA"
+            return "NO_DATA"
+        return None
+    why, v, _ = walk_trail_792(bars, SH._f(entry), t1, float(sl), a5, s, s)
+    if why == "UNPRICED" or v != v:
+        if stale:
+            cache[key] = "NO_DATA"
+            return "NO_DATA"
+        return None
+    cache[key] = [float(v), why]
+    return float(v), why
 
 
 def booked_price_only(r):
@@ -96,7 +220,7 @@ def run(now_ms=None, frame=None, bars_fn=None, since_ms=None, state_path=STATE):
         te = int(r.o.value // 1_000_000)
         bars = bars_fn(r.pair, te, now_ms) if bars_fn else SH.fetch_bars(r.pair, te, now_ms, bud)
         w, v, _ = SH.walk_x(bars, E, te, tp, sl, slip, es) if bars else ("UNPRICED", np.nan, None)
-        b = gate_net_pct(booked_price_only(r), getattr(r, "close_reason", None), slip, es)   # (review) the same modelled slippage as the walk
+        b = gate_net_pct(booked_price_only(r), getattr(r, "close_reason", None), max(slip, SH.EXIT_SLIP_MIN), es)   # (review 794 F2) the walk's exit slip floor too
         if v != v or b is None:
             pend += 1
             continue

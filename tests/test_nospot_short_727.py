@@ -430,17 +430,32 @@ def test_scout_727_gates_freeze_once(tmp_path):
     st = str(tmp_path / "s.json")
     days = [f"2026-12-{d:02d}" for d in range(12, 22)]
     good = [(f"{days[i % 10]} 10:{i:02d}:00", f"C{i % 10}USDT", (3.0 if i % 3 else -2.0)) for i in range(30)]
-    L = S.report(frame=_fills(good[:19]), dec=pd.DataFrame(), state_path=st)
+    L = S.report(since_ms=None, frame=_fills(good[:19]), dec=pd.DataFrame(), state_path=st)
     assert any("PENDING" in l for l in L) and any("NOT YET" in l for l in L) and not os.path.exists(st)
-    L = S.report(frame=_fills(good), dec=pd.DataFrame(columns=["nsp_status", "nsp_block"]), state_path=st)
+    L = S.report(since_ms=None, frame=_fills(good), dec=pd.DataFrame(columns=["nsp_status", "nsp_block"]), state_path=st)
     s = json.load(open(st))
     assert s["revert"]["verdict"] == "KEEP" and s["golive"]["verdict"] == "PASS" and any("bring to the operator" in l for l in L)
     bad = [(o, p, -1.0) for o, p, _x in good]
-    L = S.report(frame=_fills(bad), dec=pd.DataFrame(), state_path=st)                                 # frozen: a later read never rewrites
+    L = S.report(since_ms=None, frame=_fills(bad), dec=pd.DataFrame(), state_path=st)                                 # frozen: a later read never rewrites
     assert json.load(open(st)) == s and any("KEEP" in l for l in L)
     st2 = str(tmp_path / "t.json")
-    S.report(frame=_fills(bad), dec=pd.DataFrame(), state_path=st2)
+    S.report(since_ms=None, frame=_fills(bad), dec=pd.DataFrame(), state_path=st2)
     assert json.load(open(st2))["revert"]["verdict"] == "REVERT" and json.load(open(st2))["golive"]["verdict"] == "FAIL"
+
+
+def test_scout_727_rebased_on_the_dl793_exit(tmp_path, monkeypatch):
+    """🔁 (DECISION_LOG 794) EXH TP cap 7 → 6 (DL 793; NOSPOT runs EXH's exit): only fills opened ≥ the cut count, on a fresh state file;
+    the default cut is the DL 793 commit + 10 min (not in git → NOT EVALUABLE, nothing frozen)."""
+    import scout_nospot_short_727 as S
+    assert S.REBASE_DL == 793 and S.STATE.endswith("SCOUT_NOSPOT_SHORT_727_rb793.json")
+    rows = [(f"2026-12-{12 + i // 3:02d} 10:{i:02d}:00", f"C{i}USDT", 1.0) for i in range(6)]
+    cut = int(pd.Timestamp("2026-12-13 00:00").value // 1_000_000)
+    L = "\n".join(S.report(since_ms=cut, frame=_fills(rows), dec=pd.DataFrame(), state_path=str(tmp_path / "s.json")))
+    assert "N 3 " in L                                                                                 # the 3 fills of 12-12 are before the cut
+    real = S._W._GK.dl_deploy_ms
+    monkeypatch.setattr(S._W._GK, "dl_deploy_ms", lambda dl, **k: None if dl == 793 else real(dl, **k))
+    L = "\n".join(S.report(frame=_fills(rows), dec=pd.DataFrame(), state_path=str(tmp_path / "t.json")))
+    assert "NOT EVALUABLE — the DECISION_LOG 793 commit" in L and not os.path.exists(tmp_path / "t.json")
 
 
 def test_scout_727_golive_rules():
@@ -711,9 +726,9 @@ def test_scout_open_position_ends_the_prefix_and_blocks_freezing(tmp_path):
                 dict(e="POSITION", t="2026-12-01T00:00:00", pair="OLDUSDT", strategy="NOSPOT_SHORT", closed="2026-12-01T05:00:00", _k=1),   # … closed in the newest
                 dict(e="POSITION", t="2026-12-01T00:00:00", pair="EXUSDT", strategy="EXHAUSTION_SHORT", closed=None, _k=1)])
     assert S.open_positions(dec) == [("ZZUSDT", t_open)]
-    L = S.report(frame=fr, dec=dec, state_path=st)
+    L = S.report(since_ms=None, frame=fr, dec=dec, state_path=st)
     assert not os.path.exists(st) and any("wait behind the counted prefix" in l for l in L) and any("PENDING" in l for l in L)
-    L = S.report(frame=fr, dec=_dec([]), state_path=st)                                            # once it closed (gone from the export): decides
+    L = S.report(since_ms=None, frame=fr, dec=_dec([]), state_path=st)                                            # once it closed (gone from the export): decides
     assert json.load(open(st))["golive"]["verdict"] == "PASS"
 
 
@@ -727,6 +742,6 @@ def test_scout_lists_unjudged_no_spot_signals_and_the_lag_split():
     assert S.unjudged(dec) == [("BUSDT", pd.Timestamp("2026-12-12 11:00:00"))] and S.unjudged(_dec([])) == []
     fr = _fills([(f"2026-12-{12 + i:02d} 10:00:00", f"C{i}USDT", 1.0 if i < 2 else -1.0) for i in range(4)])
     fr["entry_nospot_gla_ts_lag_s"] = [0.0, 0.0, 300.0, None]
-    L = S.report(frame=fr, dec=dec, state_path="/nonexistent/x.json")
+    L = S.report(since_ms=None, frame=fr, dec=dec, state_path="/nonexistent/x.json")
     assert any("unjudged (restart / pass failure): 1" in l and "BUSDT" in l for l in L)
     assert any("lag 0): N 2 · WR 100 %" in l for l in L) and any("lag > 0): N 1 · WR 0 %" in l for l in L) and any("not stamped: N 1" in l for l in L)

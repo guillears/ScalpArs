@@ -25,9 +25,11 @@ FROZEN BAR read ONCE at the first prefix (open-time order) where the ZONE reache
            breakeven on the B29 kept cohort, FROZEN) ∧ day-bootstrap P(zone mean < 0) ≥ 0.95 ∧ zone avg < rest avg ∧ no day / pair ≥ 50 %
            of the zone's gross loss · else KEEP OBSERVING. Shown beside every read, never deciding (operator: "no breakeven bot"): total %,
            one-size DCR and max drawdown before → after blocking the zone.
-STATE      reports/SCOUT_EXH_E2_741.json (gitignored).
+STATE      reports/SCOUT_EXH_E2_741_rb793.json (gitignored).
 ARMED      🔒 ARMED as an entry block since DECISION_LOG 747 (2026-12-12, declared override): new zone fills ≈ 0 — the verdict now lives in the
            revert alert (scripts/scout_exh_e2_747.py); this line keeps showing the fills the block let through (unreadable / WIDE) and pre-arm.
+🔁 RE-BASED 2026-12-19 (DECISION_LOG 794): EXH TP cap 7 → 6 (DL 793) → fresh count from the DL 793 deploy + 10 min (the later of the line's own
+           commit and the re-base commit; either not in git → NOT EVALUABLE) · fresh state file (the old verdict file is kept, never read).
 Usage: venv/bin/python -I scripts/scout_exh_e2_741.py"""
 import math
 import os
@@ -59,7 +61,8 @@ X = 0.5 * 0.24375 * 5                           # one size (account % per 1 % of
 MIN1, H1 = 60_000, 3_600_000
 CANDIDATE = "FILTER CANDIDATE (operator decides; never automatic)"
 COLS = ("opened_at", "closed_at", "pair", "direction", "status", "entry_strategy", "pnl_percentage", "close_reason")
-STATE = os.path.join(_R, "reports", "SCOUT_EXH_E2_741.json")
+STATE = os.path.join(_R, "reports", "SCOUT_EXH_E2_741_rb793.json")
+REBASE_DL = 793   # 🔁 (DECISION_LOG 794) EXH TP cap 7 → 6 (DL 793) → fresh count from the DL 793 deploy + 10 min (fresh _rb793 state file)
 
 
 def features(bars, te):
@@ -177,9 +180,9 @@ def run(now_ms=None, paths=None, state_path=STATE, since_ms=None, bars_fn=None):
          f"(registered 2026-12-12, DECISION_LOG {DL}, OBSERVE only)", ""]
     given = since_ms
     if since_ms is None:
-        since_ms = _GK.dl_deploy_ms(DL, lag_min=10, label=f"{LINE} (DL {DL})")
+        since_ms = _GK.rebased_floor_ms(_GK.dl_deploy_ms(DL, lag_min=10, label=f"{LINE} (DL {DL})"), REBASE_DL)   # 🔁 (794) the later of both
     if since_ms is None:
-        return L + [f"⚠ NOT EVALUABLE — the DECISION_LOG {DL} commit is not in git yet; nothing is counted.", ""]
+        return L + [f"⚠ NOT EVALUABLE — the DECISION_LOG {DL} / {REBASE_DL} commit is not in git yet; nothing is counted.", ""]
     since = pd.Timestamp(int(since_ms), unit="ms")
     a = load(paths, bars_fn, now_ms, since_ms)
     newest = a.o.max() if len(a) else None

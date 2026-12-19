@@ -1779,6 +1779,12 @@ class SignalThresholds(BaseModel):
     # (less funding); batch 10 fills +2.27 → +3.88 (one knife-edge RARE). A risk / hold-time choice at ≈ equal return, NOT an edge.
     # 🔒 REVERT (alert only, scripts/scout_exh_tp7_609.py): the first 20 fills walked at TP 7 vs TP 10 on 1m → the one-sided 90 % upper
     # bound of mean Δ < 0 (TP 7 shown worse) → REVERT to 10. Open rows at the deploy are clamped to the new cap (row_levels) — intended.
+    # 🎯 2026-12-19 TP 6 (DECISION_LOG 793, operator "yes build EXH TP 6", operator-declared, PAPER): trading_config.json exhaustion_tp_cap_pct
+    # 7 → 6 (TP min(20 × ATR, 6 %); SL / 24 h / 0.5 × 5× unchanged). Evidence reports/EXH_TP6_2026-12-19.md: batch 61 fills +1.15 → +1.22 /
+    # fill (+1.22 → +1.32 %/day; max DD −17.9 → −20.5 %, worst day same; near-misses 11 % vs the ≈ 10 % breakeven) but backtest 1,649 fills
+    # −0.13 / fill (95 % −0.23 … −0.02; 69 saved +615 vs 830 trimmed −830) — the report's verdict was NO CHANGE; a declared override decided on
+    # fresh fills. NOSPOT_SHORT shares the cap (off). 🔒 REVERT (alert only, scripts/scout_exh_tp6_793.py): first 30 fills on ≥ 10 days at TP 6
+    # vs TP 7 on 1m → one-sided 80 % upper bound (tighter than the standard 90 %) of mean Δ < 0 → flag back to 7. Open rows clamped (row_levels).
     exhaustion_max_hours_after_spike: float = 72.0   # the signal bar must close ≤ this long after the spike bar's close (≤ 100)
     exhaustion_min_vol_usd: float = 20e6          # 24 h quote volume (Σ of the 288 5m bars ending at the signal bar, exchange quote volume)
     exhaustion_invest_mult: float = 0.5           # absolute-assign margin share — the Flatbase size (DL 577)

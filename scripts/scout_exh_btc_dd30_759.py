@@ -18,7 +18,9 @@ FROZEN BAR read ONCE at the first prefix (open-time order) where the zone has N 
 ⚠ OVERLAP  shipped with the DL 760 EXH_DD_BTCRSI block (BTC ≤ −20 % ∧ BTC 5m RSI ≥ 60 → no entry): every forward zone fill here is one taken
            while BTC 5m RSI < 60 — this line reads the RESIDUAL zone. A RETIRED read can be the block's own effect (the bad half removed), not
            proof the drawdown is harmless; read it beside the DL 760 revert scout before acting.
-STATE      reports/SCOUT_EXH_BTC_DD30_759.json (gitignored).
+STATE      reports/SCOUT_EXH_BTC_DD30_759_rb793.json (gitignored).
+🔁 RE-BASED 2026-12-19 (DECISION_LOG 794): EXH TP cap 7 → 6 (DL 793) → fresh count from the DL 793 deploy + 10 min (the later of the line's own
+           commit and the re-base commit; either not in git → NOT EVALUABLE) · fresh state file (the old verdict file is kept, never read).
 Usage: venv/bin/python -I scripts/scout_exh_btc_dd30_759.py"""
 import math
 import os
@@ -46,7 +48,8 @@ HOLD_MIN = 24 * 60
 CANDIDATE = "HALF-SIZE CANDIDATE (operator decides; never automatic)"
 STAMP = "entry_btc_off30d_high_pct"
 COLS = ("opened_at", "closed_at", "pair", "direction", "status", "entry_strategy", "pnl_percentage", "close_reason", STAMP)
-STATE = os.path.join(_R, "reports", "SCOUT_EXH_BTC_DD30_759.json")
+STATE = os.path.join(_R, "reports", "SCOUT_EXH_BTC_DD30_759_rb793.json")
+REBASE_DL = 793   # 🔁 (DECISION_LOG 794) EXH TP cap 7 → 6 (DL 793) → fresh count from the DL 793 deploy + 10 min (fresh _rb793 state file)
 
 
 def zone_of(v, cut=CUT):
@@ -144,9 +147,9 @@ def run(now_ms=None, paths=None, state_path=STATE, since_ms=None):
     L = [f"## 📉 {LINE} — EXH shorts while BTC is ≤ {CUT:g} % under its 30-day high (registered 2026-12-14, DECISION_LOG {DL}, OBSERVE only)", ""]
     given = since_ms
     if since_ms is None:
-        since_ms = _GK.dl_deploy_ms(DL, lag_min=10, label=f"{LINE} (DL {DL})")
+        since_ms = _GK.rebased_floor_ms(_GK.dl_deploy_ms(DL, lag_min=10, label=f"{LINE} (DL {DL})"), REBASE_DL)   # 🔁 (794) the later of both
     if since_ms is None:
-        return L + [f"⚠ NOT EVALUABLE — the DECISION_LOG {DL} commit is not in git yet; nothing is counted.", ""]
+        return L + [f"⚠ NOT EVALUABLE — the DECISION_LOG {DL} / {REBASE_DL} commit is not in git yet; nothing is counted.", ""]
     since = pd.Timestamp(int(since_ms), unit="ms")
     a = load(paths)
     newest = a.o.max() if len(a) else None

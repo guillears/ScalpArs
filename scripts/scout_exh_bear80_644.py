@@ -18,7 +18,9 @@ FROZEN BAR read ONCE at the first prefix where the ZONE reaches N ≥ 15 on ≥ 
            breakeven at TP 7 in the DL 643 backtest, FROZEN) ∧ zone mean < 0 at day-bootstrap P(mean < 0) ≥ 0.95 ∧ zone avg < rest avg ∧ no
            day / pair ≥ 50 % of the zone's gross loss · else KEEP OBSERVING. Market-wide variable → DAY units (window-units rule).
            Booked P&L → pinned to the EXH exit keys in observe_registry (an exit change → ⚠ STALE the same day).
-STATE      reports/SCOUT_EXH_BEAR80_644.json (gitignored).
+STATE      reports/SCOUT_EXH_BEAR80_644_rb793.json (gitignored).
+🔁 RE-BASED 2026-12-19 (DECISION_LOG 794): EXH TP cap 7 → 6 (DL 793) → fresh count from the DL 793 deploy + 10 min (the later of the line's own
+           commit and the re-base commit; either not in git → NOT EVALUABLE) · fresh state file (the old verdict file is kept, never read).
 Usage: venv/bin/python -I scripts/scout_exh_bear80_644.py"""
 import math
 import os
@@ -43,7 +45,8 @@ HOLD_MIN = 24 * 60                  # freeze once a LATER EXH fill opened ≥ th
 COL = "entry_bear_pct"
 CANDIDATE = "FILTER CANDIDATE (operator decides; never automatic)"
 _ROOT = os.path.dirname(_D)
-STATE = os.path.join(_ROOT, "reports", "SCOUT_EXH_BEAR80_644.json")
+STATE = os.path.join(_ROOT, "reports", "SCOUT_EXH_BEAR80_644_rb793.json")
+REBASE_DL = 793   # 🔁 (DECISION_LOG 794) EXH TP cap 7 → 6 (DL 793) → fresh count from the DL 793 deploy + 10 min (fresh _rb793 state file)
 
 
 def _f(x):
@@ -126,9 +129,9 @@ def run(now_ms=None, paths=None, state_path=STATE, since_ms=None):
     L = [f"## 🌡 {LINE} — EXHAUSTION shorts with > 80 % of coins bearish (registered 2026-11-25, DECISION_LOG {DL}, OBSERVE only)", "🔒 ARMED as an entry block since DECISION_LOG 650 (2026-11-27, declared override): new zone fills ≈ 0 — the verdict now lives in the shadow revert gate (scripts/scout_exh_regime_650.py); this line keeps showing the fills the block let through / pre-arm.", ""]
     given = since_ms
     if since_ms is None:
-        since_ms = _GK.dl_deploy_ms(DL, lag_min=10, label=f"{LINE} (DL {DL})")
+        since_ms = _GK.rebased_floor_ms(_GK.dl_deploy_ms(DL, lag_min=10, label=f"{LINE} (DL {DL})"), REBASE_DL)   # 🔁 (794) the later of both
     if since_ms is None:
-        return L + [f"⚠ NOT EVALUABLE — the DECISION_LOG {DL} commit is not in git yet; nothing is counted.", ""]
+        return L + [f"⚠ NOT EVALUABLE — the DECISION_LOG {DL} / {REBASE_DL} commit is not in git yet; nothing is counted.", ""]
     since = pd.Timestamp(int(since_ms), unit="ms")
     a = load(paths)
     newest = a.o.max() if len(a) else None

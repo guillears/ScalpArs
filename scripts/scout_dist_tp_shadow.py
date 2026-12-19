@@ -35,6 +35,15 @@ RULE       every CLOSED DISTRIBUTION_SHORT fill opened ≥ the DL 605 commit + 1
            backtest 1,493 fills −0.46 / fill, 0 / 7 half-years: reports/TP4_EXH_DIST_2026-12-12_data). A fill whose own TP is ≤ 4 % is not a test
            (out of the read, counted). 🔒 frozen ONCE (key DIST_TP4_SHADOW, same state file) at the first k ≥ 30 priced fills on ≥ 10 UTC days:
            arm_verdict on Δ = TP 4 − today → SHIP CANDIDATE (operator decides) · else NO SHIP; risk read (DCR / max DD / worst day at 0.61) beside it.
+🔁 RE-BASED 2026-12-19 (DECISION_LOG 794): DIST Exit B → the trail (DL 792) — the live exit has NO take profit any more. "TODAY" in every arm
+           (TP 5 / TP 8 · the DL 647 Exit-B-plus-trail shadow · TP 4) is now the BOOKED trail result made comparable to the walks: booked
+           pnl_percentage minus its funding (funding_fee_usd ÷ notional × 100 — scout_dist_trail_792.booked_price_only), re-priced with the
+           modelled slippage (services.exhaustion.gate_net_pct: entry leg + a taker exit; DIST_TRAIL / STOP / TIME are market exits) — exactly
+           the DL 792 revert gate's BOOKED side. The variant walks are unchanged (fixed TP 5 / 8 / 4 with the row's own stop via walk_x; the
+           DL 645 / 647 trail via walk_trail on the row's stored Exit B TP). Only TRAIL rows (distribution_trail_k > 0) are read; every arm is a
+           test (the trail has no TP to sit under). Every floor = the LATER of the line's own DL commit and the DL 792 commit + 10 min (either
+           not in git → NOT EVALUABLE); an Exit B row inside the deploy lag is out. Fresh state file reports/SCOUT_DIST_TP_SHADOW_rb792.json
+           (the Exit B-era file is kept, never read). The evidence lines below are Exit B-era (never counted).
 Usage: venv/bin/python -I scripts/scout_dist_tp_shadow.py"""
 import json
 import os
@@ -54,11 +63,12 @@ import scout_gatekit as _GK        # noqa: E402
 import scout_exh_wide_585 as _W    # noqa: E402  (shared orders loader)
 import scout_long_stop4 as LS      # noqa: E402  (budgeted, cached public fapi klines)
 from services.distribution import DISTRIBUTION_SHORT, row_levels   # noqa: E402
-from services.exhaustion import entry_leg_slip       # noqa: E402
+from services.exhaustion import entry_leg_slip, gate_net_pct       # noqa: E402
 
 DL = 605
 KEY = "DIST_TP_SHADOW"
-STATE = os.path.join(_R, "reports", "SCOUT_DIST_TP_SHADOW.json")
+STATE = os.path.join(_R, "reports", "SCOUT_DIST_TP_SHADOW_rb792.json")
+REBASE_DL = 792   # 🔁 (DECISION_LOG 794) DIST Exit B → the trail (DL 792) → fresh count from the DL 792 deploy + 10 min (fresh _rb792 state file)
 CACHE = os.path.join(_R, "reports", "backtest_cache", "scout_dist_tp")
 COLS = ("opened_at", "pair", "direction", "status", "entry_strategy", "pnl", "pnl_percentage", "close_reason", "notional_value",
         "entry_price", "entry_dist_tp_pct", "entry_dist_sl_pct", "entry_dist_model_slip_pct", "entry_depth_mode", "entry_depth_walk_pct",
@@ -71,6 +81,7 @@ N_MIN, DAYS_MIN, P_MIN, BOOT, SEED, TOP = 30, 10, 0.95, 4000, 7, 0.05
 SIZE = 0.61
 TR_DL, TR_KEY, TR_ARM, TR_K = 647, "DIST_TRAIL_SHADOW", 2.0, 0.5   # 🪢 (647) arm +2 % (best low), trail 0.5 × entry ATR
 T4_DL, T4_KEY, T4_TP = 728, "DIST_TP4_SHADOW", 4.0                  # 4️⃣ (728) TP 4 % vs Exit B, forward from the DL 728 commit + 10 min
+TRAIL_COLS = ("distribution_trail_k", "funding_fee_usd", "closed_at")  # 🔁 (794) the booked-trail "today" (read with COLS; COLS itself unchanged)
 
 
 def _thresholds():
@@ -92,6 +103,28 @@ def _f(x):
     except (TypeError, ValueError):
         return None
     return v if np.isfinite(v) else None
+
+
+def is_trail_row(r):
+    """🔁 (794) True when the row ran the DL 792 trail (distribution_trail_k stored > 0 at the open). Pure."""
+    k = _f(getattr(r, "distribution_trail_k", None))
+    return k is not None and k > 0
+
+
+def booked_today(r, slip, entry_slip=None):
+    """🔁 (794) the BOOKED trail result made comparable to the walks: booked % minus funding (scout_dist_trail_792.booked_price_only),
+    re-priced with the modelled slippage (gate_net_pct; the trail / stop / time exits are taker). None when unbooked. Pure."""
+    import scout_dist_trail_792 as _T792     # lazy: scout_dist_trail_792 imports this module
+    return gate_net_pct(_T792.booked_price_only(r), getattr(r, "close_reason", None), max(float(slip or 0.0), EXIT_SLIP_MIN), entry_slip)   # (review 794 F2) = walk_x exit slip floor
+
+
+def _closed_ms(r, te):
+    """exit time in ms of a booked row (closed_at), else the open time (its day buckets the risk read). Pure."""
+    try:
+        t = pd.Timestamp(str(getattr(r, "closed_at", None))[:19])
+        return int(t.value // 1_000_000) if pd.notna(t) else int(te)
+    except (ValueError, TypeError):
+        return int(te)
 
 
 def walk(bars, E, te, tp, sl, slip=0.0, entry_slip=None):
@@ -250,13 +283,14 @@ def newest_export():
 
 def report(frame=None, since_ms=None, state_path=STATE, now_ms=None, bars_fn=None, newest=None, tr_since_ms=None, t4_since_ms=None):
     now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
-    L = [f"## 🎯👁 DIST_TP_SHADOW (DECISION_LOG {DL}, OBSERVE only) — DISTRIBUTION_SHORT at TP 5 % / 8 % vs today's TP, on real fills "
-         "(1m walk from the real fill price from the next minute, the fill's own stop first, TP ≥ 0.05 % through, 24 h; modelled slip; no funding)", ""]
+    L = [f"## 🎯👁 DIST_TP_SHADOW (DECISION_LOG {DL}, OBSERVE only; 🔁 re-based DL 794) — DISTRIBUTION_SHORT at TP 5 % / 8 % vs today's TRAIL "
+         "(DL 792: booked, funding out, modelled slip), on real trail fills (1m walk from the real fill price from the next minute, the fill's own "
+         "stop first, TP ≥ 0.05 % through, 24 h; modelled slip; no funding)", ""]
     if since_ms is None:
-        since_ms = _GK.dl_deploy_ms(DL, lag_min=10, label="DIST_TP_SHADOW")
+        since_ms = _GK.rebased_floor_ms(_GK.dl_deploy_ms(DL, lag_min=10, label="DIST_TP_SHADOW"), REBASE_DL)   # 🔁 (794) the later of both
     if since_ms is None:
-        return L + [f"⚠ NOT EVALUABLE — the DECISION_LOG {DL} commit is not in git yet; nothing is counted.", ""]
-    a = _W.load(sleeve=DISTRIBUTION_SHORT, cols=COLS) if frame is None else frame
+        return L + [f"⚠ NOT EVALUABLE — the DECISION_LOG {DL} / {REBASE_DL} commit is not in git yet; nothing is counted.", ""]
+    a = _W.load(sleeve=DISTRIBUTION_SHORT, cols=COLS + TRAIL_COLS) if frame is None else frame
     a = a[a.o >= pd.Timestamp(int(since_ms), unit="ms")] if len(a) else a
     try:
         with open(state_path) as fh:
@@ -273,30 +307,37 @@ def report(frame=None, since_ms=None, state_path=STATE, now_ms=None, bars_fn=Non
         L.append(f"⚠ frozen {KEY} record damaged — operator restore needed; not re-decided.")
         rec = None
     bud, rows, par, stopped = LS.Budget(), [], [], False
-    trs = tr_since_ms if tr_since_ms is not None else _GK.dl_deploy_ms(TR_DL, lag_min=0, label=TR_KEY)   # 🪢 (647) the trail line's own floor
+    trs = tr_since_ms if tr_since_ms is not None else _GK.rebased_floor_ms(_GK.dl_deploy_ms(TR_DL, lag_min=0, label=TR_KEY), REBASE_DL)   # 🪢 (647) own floor · 🔁 794
     trows, tr_ne = [], []
-    t4s = t4_since_ms if t4_since_ms is not None else _GK.dl_deploy_ms(T4_DL, lag_min=10, label=T4_KEY)    # 4️⃣ (728) its own floor
+    t4s = t4_since_ms if t4_since_ms is not None else _GK.rebased_floor_ms(_GK.dl_deploy_ms(T4_DL, lag_min=10, label=T4_KEY), REBASE_DL)   # 4️⃣ (728) · 🔁 794
+    n_exit_b = 0
     t4rows, t4_ne, t4_out, t4_all = [], [], 0, []
     for r in a.itertuples():
+        if not is_trail_row(r):
+            n_exit_b += 1                               # 🔁 (794) an Exit B row (inside the deploy lag / no ATR at the open) → out of every read
+            continue
         E, slip = _f(r.entry_price), _f(getattr(r, "entry_dist_model_slip_pct", None)) or 0.0
-        tp0, sl = row_levels(r, _TH_NS)                 # the stamps, else the caps — the levels the engine ran (services.distribution)
+        tp_b, sl = row_levels(r, _TH_NS)                # the stamps, else the caps (the row's stored Exit B TP feeds only the DL 647 shadow walk)
+        tp0 = float("inf")                              # 🔁 (794) the trail has no TP → every arm is a test
         es = entry_leg_slip(slip, getattr(r, "entry_depth_mode", None), _f(getattr(r, "entry_depth_walk_pct", None)))
         te = int(r.o.value // 1_000_000)
         bars = bars_fn(r.pair, te, now_ms) if bars_fn else fetch_bars(r.pair, te, now_ms, bud)
         stopped |= bars is None
-        w0, v0, x0 = walk_x(bars, E, te, tp0, sl, slip, es) if bars else ("UNPRICED", np.nan, None)
-        arms = [walk_x(bars, E, te, x, sl, slip, es) if (bars and tp0 and x < tp0) else (w0, v0, x0) for x in ARMS]
+        b0 = booked_today(r, slip, es)                  # 🔁 (794) TODAY = the booked trail (funding out, modelled slip)
+        w0 = str(getattr(r, "close_reason", "") or "?").split(" ")[0]
+        v0, x0 = (np.nan if b0 is None else float(b0)), _closed_ms(r, te)
+        arms = [walk_x(bars, E, te, x, sl, slip, es) if bars else ("UNPRICED", np.nan, None) for x in ARMS]
         vals = [v0] + [v for _, v, _ in arms]
         if trs is not None and te >= int(trs):                 # 🪢 (647) the trail walk on the same path — its own list / pending / read
             atr = _f(getattr(r, "entry_dist_atr_pct", None))
-            tw, tv, tx = walk_trail(bars, E, te, tp0, sl, atr, slip, es) if (bars and atr and atr > 0) else ("UNPRICED", np.nan, None)
+            tw, tv, tx = walk_trail(bars, E, te, tp_b, sl, atr, slip, es) if (bars and atr and atr > 0) else ("UNPRICED", np.nan, None)
             if v0 == v0 and tv == tv:
                 trows.append((te // DAY, v0, tv, r.o, (x0 // DAY, tx // DAY)))
             elif not (atr and atr > 0) or (bars is not None and now_ms > te + STALE_H * HOUR):
                 tr_ne.append(r.o)                               # no ATR stamp (never priceable) / no complete path → out of the trail read
             else:
                 trows.append(None)
-        w4, v4, x4 = (walk_x(bars, E, te, T4_TP, sl, slip, es) if (bars and tp0 and T4_TP < tp0) else (w0, v0, x0))
+        w4, v4, x4 = (walk_x(bars, E, te, T4_TP, sl, slip, es) if bars else ("UNPRICED", np.nan, None))
         if v0 == v0 and v4 == v4 and tp0 and tp0 > T4_TP:
             t4_all.append(v4 - v0)                              # 4️⃣ (728) every listed fill that tests TP 4 — information only, never counted
         if t4s is not None and te >= int(t4s):                  # 4️⃣ (728) the TP 4 read — its own floor / list / pending
@@ -315,10 +356,8 @@ def report(frame=None, since_ms=None, state_path=STATE, now_ms=None, bars_fn=Non
             L.append(f"  · {r.pair} {r.o:%m-%d %H:%M} booked {_f(r.pnl_percentage) or 0:+.2f} → pending / unpriced (holds the read)")
             rows.append(None)
             continue
-        if _f(r.pnl_percentage) is not None:
-            par.append(abs(v0 - _f(r.pnl_percentage)))
         rows.append((te // DAY, v0, vals[1], vals[2], r.o, (x0 // DAY, arms[0][2] // DAY, arms[1][2] // DAY), tp0))
-        L.append(f"  · {r.pair} {r.o:%m-%d %H:%M} booked {_f(r.pnl_percentage) or 0:+.2f} · today TP {tp0:g} {w0} {v0:+.2f} · "
+        L.append(f"  · {r.pair} {r.o:%m-%d %H:%M} booked {_f(r.pnl_percentage) or 0:+.2f} · today trail {w0} {v0:+.2f} (funding out, re-priced) · "
                  f"TP 5 {arms[0][0]} {vals[1]:+.2f} (Δ {vals[1] - v0:+.2f}) · TP 8 {arms[1][0]} {vals[2]:+.2f} (Δ {vals[2] - v0:+.2f}) · "
                  f"TP 4 {w4} {v4:+.2f} (Δ {v4 - v0:+.2f})")
     done = []
@@ -328,8 +367,8 @@ def report(frame=None, since_ms=None, state_path=STATE, now_ms=None, bars_fn=Non
         done.append(x)
     if not len(a):
         L.append("  no new fills yet.")
-    L.append(f"  cohort: CLOSED fills opened ≥ {pd.Timestamp(int(since_ms), unit='ms'):%Y-%m-%d %H:%M} UTC · priced {len(done)} on "
-             f"{len({x[0] for x in done})} days" + (f" · parity today-walk vs booked: median |diff| {np.median(par):.2f}" if par else ""))
+    L.append(f"  cohort: CLOSED trail fills opened ≥ {pd.Timestamp(int(since_ms), unit='ms'):%Y-%m-%d %H:%M} UTC · priced {len(done)} on "
+             f"{len({x[0] for x in done})} days" + (f" · {n_exit_b} Exit B row(s) after the floor — out (🔁 794: trail rows only)" if n_exit_b else ""))
     k = prefix([(x[0],) for x in done])
     res = {}
     if k:
@@ -338,9 +377,9 @@ def report(frame=None, since_ms=None, state_path=STATE, now_ms=None, bars_fn=Non
             sub = [x for x in pre if x[6] > X]           # a fill whose own TP is ≤ X is not a test of X (Δ ≡ 0) → out of that arm
             if len(sub) >= 2:
                 sv, tx = arm_verdict([x[i] - x[1] for x in sub], [x[0] for x in sub])
-                res[nm] = (sv, tx + f" · {len(sub)} of {k} fills had today's TP above {X:g} %")
+                res[nm] = (sv, tx + f" · {len(sub)} of {k} fills tested (the trail has no TP)")
             else:
-                res[nm] = ("NO SHIP", f"only {len(sub)} of {k} fills had today's TP above {X:g} % — nothing to test")
+                res[nm] = ("NO SHIP", f"only {len(sub)} of {k} fills tested — nothing to test")
     hold = []
     if stopped:
         hold.append("a kline fetch stopped this run")
@@ -376,7 +415,7 @@ def report(frame=None, since_ms=None, state_path=STATE, now_ms=None, bars_fn=Non
     elif not tp_bad:
         L.append(f"Now: ⏳ COLLECTING — {len(done)}/{N_MIN} fills on {len({x[0] for x in done})}/{DAYS_MIN} days")
     L += trail_section(trows, tr_ne, trs, st, state_path, now_ms, stopped, newest)
-    L.append("  Evidence (DL 603, never counted): backtest 1,547 fills — same size TP 10 +0.93 vs 8 +0.81 vs 5 +0.60 %/fill; equal drawdown "
+    L.append("  Evidence (DL 603, Exit B era, never counted): backtest 1,547 fills — same size TP 10 +0.93 vs 8 +0.81 vs 5 +0.60 %/fill; equal drawdown "
              "ALL P(better) 0.35–0.52 · HOLDOUT 0.75–0.81 (ranges include 0). A SHIP CANDIDATE is decided with the DIST size (pre-live list).")
     L += tp4_section(t4rows, t4_ne, t4s, st, state_path, now_ms, stopped, newest, t4_out, t4_all)
     return L + [""]
@@ -386,7 +425,8 @@ def trail_section(trows, tr_ne, trs, st, state_path, now_ms, stopped, newest):
     """🪢 (647) the DIST_TRAIL_SHADOW summary + its frozen read (own key). Summaries only."""
     return _paired_section(
         trows, tr_ne, trs, st, state_path, now_ms, stopped, newest, dl=TR_DL, key=TR_KEY, alt="trail", risk_name="TRAIL",
-        title=f"### 🪢 DIST_TRAIL_SHADOW (DECISION_LOG {TR_DL}, OBSERVE only) — Exit B + ATR trail (armed at +{TR_ARM:g} %, {TR_K:g} × entry ATR) vs Exit B",
+        title=f"### 🪢 DIST_TRAIL_SHADOW (DECISION_LOG {TR_DL}, OBSERVE only; 🔁 794) — Exit B + ATR trail (armed at +{TR_ARM:g} %, {TR_K:g} × entry ATR) vs today's trail (DL 792)",
+        base="today's trail",
         evidence="  Evidence (DL 645, never counted): backtest HOLDOUT Δ −0.61 / trade, 0 / 7 half-years, DCR +0.85 → +0.24 %/day, max DD −55 → −25 %;"
                  " batch 11-19 → 11-25 (in-sample) −1.83 → −0.35.")
 
@@ -394,11 +434,12 @@ def trail_section(trows, tr_ne, trs, st, state_path, now_ms, stopped, newest):
 def tp4_section(rows, ne, since, st, state_path, now_ms, stopped, newest, n_out, all_d):
     """4️⃣ (728) the DIST_TP4_SHADOW summary + its frozen read (own key). Summaries only."""
     d = np.asarray(all_d, float)
-    info = (f"  every listed fill (information, never counted): {len(d)} priced · Σ Δ TP 4 − Exit B {d.sum():+.2f} · mean {d.mean():+.2f} · "
+    info = (f"  every listed fill (information, never counted): {len(d)} priced · Σ Δ TP 4 − today's trail {d.sum():+.2f} · mean {d.mean():+.2f} · "
             f"better {100 * (d > 0).mean():.0f} % · worse {100 * (d < 0).mean():.0f} %" if len(d) else "  every listed fill: none priced yet")
     return _paired_section(
         rows, ne, since, st, state_path, now_ms, stopped, newest, dl=T4_DL, key=T4_KEY, alt="TP 4", risk_name="TP4",
-        title=f"### 4️⃣ DIST_TP4_SHADOW (DECISION_LOG {T4_DL}, OBSERVE only) — TP {T4_TP:g} % (Exit B stop / 24 h) vs Exit B",
+        title=f"### 4️⃣ DIST_TP4_SHADOW (DECISION_LOG {T4_DL}, OBSERVE only; 🔁 794) — TP {T4_TP:g} % (own stop / 24 h) vs today's trail (DL 792)",
+        base="today's trail",
         pre=[info], extra=(f" · {n_out} with own TP ≤ {T4_TP:g} % (not a test)" if n_out else ""),
         evidence="  Evidence (DL 728, never counted): B28 real 15 fills (in-sample) +0.75 → +0.86 %/fill, Δ +0.11 (90 % CI −2.45 … +2.76; DL 732: futures prices only);"
                  " backtest 1,493 fills +0.98 → +0.51, Δ −0.46 (−0.68 … −0.25), 0 / 7 half-years, HOLDOUT −0.34 (−0.64 … −0.05).")

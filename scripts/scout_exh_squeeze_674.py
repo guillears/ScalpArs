@@ -19,17 +19,19 @@ LINES      Both need the last SETTLED funding rate at the signal (the study's va
            ≥ 4 known signs true → zone · known true + unknown < 4 → rest · else UNSCORED (never counted). One known failed base condition → rest.
 COHORT     every CLOSED EXHAUSTION_SHORT fill (FRENZY universe, operator-closed out) opened ≥ 2026-11-18 (the batch start: whole batch, operator
            11-30) that TODAY's filters keep (EXH_BEAR80 · EXH_EARLY_SPIKE · EXH_SSC_OIVOL, config values and switches; a missing stamp → kept).
-           Result = booked % when the row ran the TP-7 exit (DL 609), else the 1m walk at today's levels (min(20 × ATR, 7) / min(1.5 × ATR, 6); no ATR
-           stamp → TP 7 and the row's stop), real funding (settled rate × mark ÷ entry) and the row's modelled slip (scout_dist_tp_shadow.walk_x; a walked
+           Result = booked % when the row ran today's exit (🔁 DL 794: a TP-7-era stamp ≤ today's cap 6 — booked_today), else the 1m walk at today's levels
+           (min(20 × ATR, 6) / min(1.5 × ATR, 6); no ATR stamp → the TP cap and the row's stop), real funding (settled rate × mark ÷ entry) and the row's modelled slip (scout_dist_tp_shadow.walk_x; a walked
            stop pays ≥ 0.10 exit slip, ≈ 0.1 pessimistic vs booked). A path still unpriced 48 h after the open → NOT_EVALUABLE. Funding is in every figure.
-           🟠 in-sample: fills opened before the DL 674 commit + 10 min. Both the whole batch and the fresh part are printed.
+           🟠 in-sample: fills opened before the later of the DL 674 / DL 793 commits + 10 min (🔁 794). Both the whole batch and the fresh part are printed.
 FROZEN BAR per line, read ONCE at the first prefix (open order, whole batch) with ZONE N ≥ 15 on ≥ 8 UTC days of which ≥ 5 are fresh (the motivating
            fills cannot decide alone); only after KEEP OBSERVING one more read at 30 / 10 days: zone avg ≥ 0 or ≥ rest → RETIRED · FILTER CANDIDATE
            (operator decides; never automatic) iff WR < 43.3 % (the sleeve's frozen TP-7 breakeven) ∧ mean < 0 at day-bootstrap P ≥ 0.95 ∧ zone < rest ∧
            no day / pair ≥ 50 % of the loss ∧ the fresh zone fills average < 0 · else KEEP OBSERVING. Only a fill at or before the crossing prefix that is
            not read / priced yet holds the freeze. A later read whose filter or exit config differs from the first read's is refused. Also printed, never
            judged: blocking the zone before → after DCR / max DD (one size, same calendar days).
-STATE      reports/SCOUT_EXH_SQUEEZE_674.json (verdicts) · reports/SCOUT_EXH_SQUEEZE_674_CACHE.json (market features) — both gitignored.
+STATE      reports/SCOUT_EXH_SQUEEZE_674_rb793.json (verdicts) · reports/SCOUT_EXH_SQUEEZE_674_CACHE.json (market features) — both gitignored.
+🔁 RE-BASED 2026-12-19 (DECISION_LOG 794): EXH TP cap 7 → 6 (DL 793) → fresh count from the DL 793 deploy + 10 min (the later of the line's own
+           commit and the re-base commit; either not in git → NOT EVALUABLE) · fresh state file (the old verdict file is kept, never read).
 Usage: venv/bin/python -I scripts/scout_exh_squeeze_674.py"""
 import json
 import math
@@ -57,12 +59,13 @@ from services.exhaustion import entry_leg_slip, exit_era_609, exit_levels, row_l
 DL = 674
 FUND_MAX, OIVOL_MAX = -0.015, 0.075             # FROZEN zone base: last settled rate (decimals: −1.5 %) and the OI ÷ volume stamp
 VMULT_MIN, HRS_MAX, SCORE_MIN = 2.0463586, 4.0, 4   # FROZEN (the backtest median of vmult15 / the hour cut / 4 of 5)
-BE_WR = ES.BE_WR                                # FROZEN sleeve breakeven at TP 7 (43.3 %)
+BE_WR = ES.BE_WR                                # FROZEN sleeve breakeven at TP 7 (43.3 %) — pre-committed, kept at the 794 re-base (a TP-6 breakeven is higher → leans KEEP OBSERVING)
 READS = ES.READS                                # ((15, 8), (30, 10))
 FRESH_MIN = 5                                   # a CANDIDATE needs ≥ 5 fills opened after the commit that average < 0
 BATCH0 = pd.Timestamp("2026-11-18")
 LINES = ("EXH_SQUEEZE_RISING", "EXH_SQUEEZE_4of5")
-STATE = os.path.join(_R, "reports", "SCOUT_EXH_SQUEEZE_674.json")
+STATE = os.path.join(_R, "reports", "SCOUT_EXH_SQUEEZE_674_rb793.json")
+REBASE_DL = 793   # 🔁 (DECISION_LOG 794) EXH TP cap 7 → 6 (DL 793) → fresh count from the DL 793 deploy + 10 min (fresh _rb793 state file)
 CACHE = os.path.join(_R, "reports", "SCOUT_EXH_SQUEEZE_674_CACHE.json")
 COLS = ("entry_exh_oi_vol", "entry_exh_ret_1h_pct", "entry_frenzy_hours", "entry_bear_pct", "entry_exh_spot_share_chg",
         "entry_exh_tp_pct", "entry_exh_sl_pct", "entry_exh_atr_pct", "entry_exh_model_slip_pct", "entry_depth_mode", "entry_depth_walk_pct",
@@ -202,8 +205,18 @@ def signal_close(o):
     return int(o.value // 10**6) // M15 * M15
 
 
+def booked_today(r, th):
+    """🔁 (DECISION_LOG 794) True when the row's BOOKED % is today's exit: a TP-7-era stamp (exit_era_609) at or under today's cap
+    (exhaustion_tp_cap_pct, 6 since DL 793). A TP-7-era stamp ≤ 6 is 20 × ATR — the level TP 6 gives too (same exit); a stamp above the cap
+    (TP 7 hit range, rows open at the DL 793 deploy) is re-walked at today's levels. Pure."""
+    if not exit_era_609(r.get("entry_exh_tp_pct"), r.get("entry_exh_atr_pct"), r.get("o")):
+        return False
+    tp, cap = _f(r.get("entry_exh_tp_pct")), _f(getattr(th, "exhaustion_tp_cap_pct", None))
+    return tp is not None and cap is not None and tp <= cap + 1e-4
+
+
 def levels(r, th):
-    """today's (TP, SL) for a pre-TP-7 fill. Pure."""
+    """today's (TP, SL) for a fill not booked on today's exit (booked_today False). Pure."""
     tp, sl = exit_levels(r.get("entry_exh_atr_pct"), th)      # today's levels from the fill's own ATR; no ATR stamp → TP cap and the row's stop
     if tp is None:
         tp, sl = th.exhaustion_tp_cap_pct, row_levels(SimpleNamespace(**r), th)[1]
@@ -211,7 +224,7 @@ def levels(r, th):
 
 
 def price_row(r, th, bars, funding):
-    """today's-exit result of a pre-TP-7 row: the walk net + the settled funding paid in (entry, exit]. funding = [(ms, rate × mark)] that must reach past
+    """today's-exit result of a row not booked on today's exit: the walk net + the settled funding paid in (entry, exit]. funding = [(ms, rate × mark)] that must reach past
     the exit. → (pct, why) or (None, why). Pure. A short pays a negative rate: pct += rate × mark ÷ entry."""
     E, slip = _f(r.get("entry_price")), _f(r.get("entry_exh_model_slip_pct")) or 0.0
     tp, sl = levels(r, th)
@@ -243,9 +256,9 @@ def load(paths=None, th=None, cache=None, fetch=True, now_ms=None, bars_fn=None,
             continue
         bars = None
         T, te = signal_close(d["o"]), int(d["o"].value // 10**6)
-        if exit_era_609(d.get("entry_exh_tp_pct"), d.get("entry_exh_atr_pct"), d["o"]):
+        if booked_today(d, th):
             pct, how = _f(d.get("pnl_percentage")), "booked"
-        else:                                       # earlier exit era → today's exit on the 1m path
+        else:                                       # earlier exit era (TP 10 · 🔁 794: a TP-7 stamp above today's cap) → today's exit on the 1m path
             tp, sl = levels(d, th)
             key = f"px|{d['pair']}|{d['o']:%Y-%m-%dT%H:%M:%S}|{tp:g}|{sl:g}"
             hit = cache.get(key)
@@ -364,7 +377,7 @@ def run(now_ms=None, paths=None, state_path=STATE, cache_path=CACHE, since_ms=No
     now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
     th = th if th is not None else SimpleNamespace(**DT._thresholds())
     cfg = cfg_snapshot(th)
-    L = [f"## 🧨 EXH_SQUEEZE watch lines (registered 2026-11-30, DECISION_LOG {DL}, OBSERVE only) — deep settled funding ∧ low OI ÷ volume, whole batch, today's filters, TP 7 exit", ""]
+    L = [f"## 🧨 EXH_SQUEEZE watch lines (registered 2026-11-30, DECISION_LOG {DL}, OBSERVE only) — deep settled funding ∧ low OI ÷ volume, whole batch, today's filters, today's exit (TP cap 6, DL 793)", ""]
     cache, cok = _load_cache(cache_path) if cache_path else ({}, True)
     n0 = json.dumps(cache, sort_keys=True)
     a, notes, pend = load(paths, th=th, cache=cache, fetch=fetch, now_ms=now_ms, **kw)
@@ -377,13 +390,13 @@ def run(now_ms=None, paths=None, state_path=STATE, cache_path=CACHE, since_ms=No
         except OSError as e:
             notes.append(f"cache not written: {e}")
     if since_ms is None:
-        since_ms = _GK.dl_deploy_ms(DL, lag_min=10, label=f"EXH_SQUEEZE (DL {DL})")
+        since_ms = _GK.rebased_floor_ms(_GK.dl_deploy_ms(DL, lag_min=10, label=f"EXH_SQUEEZE (DL {DL})"), REBASE_DL)   # 🔁 (794) the later of both
     since = pd.Timestamp(int(since_ms), unit="ms") if since_ms is not None else pd.Timestamp.max
     if not len(a):
         return L + ["No closed EXHAUSTION fill kept by today's filters could be priced.", *(["Notes: " + " · ".join(sorted(set(notes))[:8])] if notes else []), ""]
     L.append(f"Cohort: {len(a)} fills priced" + (f" ({len(pend)} not read / priced yet)" if pend else "") + f", kept by today's filters since {BATCH0:%Y-%m-%d} "
-             "(booked % in the TP-7 era, else re-priced at today's levels with settled funding). "
-             + ("🟠 fills before the DL 674 commit are in-sample." if since_ms is not None else "🟠 commit not in git yet: everything is in-sample."))
+             "(booked % when the row ran today's TP-6 exit, else re-priced at today's levels with settled funding). "
+             + ("🟠 fills before the DL 674 / 793 commits are in-sample (🔁 794 re-base)." if since_ms is not None else "🟠 commit not in git yet: everything is in-sample."))
     b = a[a.base]
     L += [f"Shared zone (settled funding ≤ −1.5 % ∧ OI ÷ volume ≤ 0.075): {len(b)} · {(b.pct > 0).mean():.0%} · {b.pct.mean():+.2f}" if len(b) else "Shared zone: no fill yet.", ""]
     st, ok = NF.du_load_state(state_path, now_ms) if state_path else ({}, True)
@@ -394,7 +407,7 @@ def run(now_ms=None, paths=None, state_path=STATE, cache_path=CACHE, since_ms=No
         zn, rs, un = sc[sc.z == "zone"], sc[sc.z == "rest"], g[g.z == "unscored"]
         fz = zn[zn.o >= since]
         L += [f"### {line}", "", "| Group | N | days | WR | avg % |", "|---|---|---|---|---|", ES._row("zone (whole batch, today's filters)", zn), ES._row("rest", rs),
-              ES._row("zone, fresh (after the DL 674 commit)", fz), ES._row("UNSCORED — never counted", un), "", block_line(a, z) if len(zn) else "no zone fill yet", ""]
+              ES._row("zone, fresh (after the DL 674 / 793 commits)", fz), ES._row("UNSCORED — never counted", un), "", block_line(a, z) if len(zn) else "no zone fill yet", ""]
         recs, bad, drift = [], [], False
         for i, (n_min, d_min) in enumerate(READS):
             key = line if i == 0 else f"{line}@{n_min}"

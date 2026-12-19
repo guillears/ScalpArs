@@ -37,49 +37,53 @@ EXIT = {
                                                                                          "flatbase_tp_counts_funding": True, "flatbase_stop_counts_funding": False,
                                                                                          "flatbase_confirm_hours": 24.0, **_FB_STACK}),   # ✅ (428) the revert gate reads confirmed fills
     # ⛔ (609) the DL 579 EXHAUSTION exit-override gate (TP 10 vs the study's TP 5) RETIRED 2026-11-21 — the sleeve runs TP 7 now; the module
-    # stays as the shared pricing library (scout_exh_ssc_oivol / scout_distribution_586 / scout_exh_tp7_609 import it) → listed in NONE
-    # 🎯🔒 (609) EXH_TP7: real EXH fills walked at TP 7 (the row's level) vs TP 10 → pinned to the TP-7 exit (another change → ⚠ STALE)
-    "scout_exh_tp7_609.py": dict(dl="609", sleeves="EXHAUSTION_SHORT", walks={"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 7.0,
+    # stays as the shared pricing library (scout_exh_ssc_oivol / scout_distribution_586 / scout_exh_tp6_793 import it) → listed in NONE
+    # ⛔ (794) the DL 609 EXH_TP7 gate (TP 7 vs TP 10) RETIRED 2026-12-19 — superseded by EXH_TP6 (DL 793) → listed in NONE
+    # 🔁 (794) re-based 2026-12-19 on the DL 793 TP-6 exit: every EXH / NOSPOT line below counts from the later of its own DL and the DL 793
+    # deploy + 10 min on a fresh _rb793 state file / @793 key → pinned to exhaustion_tp_cap_pct 6.0
+    # 🎯🔒 (793) EXH_TP6: real EXH fills walked at TP 6 (the row's level) vs TP 7 + the 👁 TP 5 × 0.75 watch → pinned to the TP-6 exit
+    "scout_exh_tp6_793.py": dict(dl="793", sleeves="EXHAUSTION_SHORT", walks={"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 6.0,
                                                                          "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,
                                                                          "exhaustion_max_hold_hours": 24.0}),
     # 4️⃣5️⃣👁 (729) EXH_TP4 / TP5_SHADOW: real EXH fills walked at TP 4 / 5 vs today's TP 7 → pinned to the TP-7 exit (another change → ⚠ STALE)
-    "scout_exh_tp_shadow_729.py": dict(dl="729", sleeves="EXHAUSTION_SHORT", walks={"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 7.0,
+    "scout_exh_tp_shadow_729.py": dict(dl="729 · 794", sleeves="EXHAUSTION_SHORT", walks={"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 6.0,
                                                                                "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,
                                                                                "exhaustion_max_hold_hours": 24.0}),
     # 🧯 (582) the EXH_SSC_OIVOL shadow revert gate prices every blocked signal with the live EXHAUSTION exit (DL 579) → STALE on an exit change
-    "scout_exh_ssc_oivol.py": dict(dl="582 · 609", sleeves="EXHAUSTION_SHORT (blocked EXH_SSC_OIVOL signals)", walks={"exhaustion_tp_atr_mult": 20.0,
-                                   "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,
+    "scout_exh_ssc_oivol.py": dict(dl="582 · 609 · 794", sleeves="EXHAUSTION_SHORT (blocked EXH_SSC_OIVOL signals)", walks={"exhaustion_tp_atr_mult": 20.0,
+                                   "exhaustion_tp_cap_pct": 6.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,
                                    "exhaustion_max_hold_hours": 24.0}),
     # 💸 (653) FB net TP revert gate walks each fill under the old price TP and the net TP (stop +10 incl. funding, 72 h) → STALE on a change
     "scout_fb_net_tp_653.py": dict(dl="653 · 685", sleeves="FLATBASE_SHORT", walks={"flatbase_tp_pct": 5.0, "flatbase_stop_pct": 10.0, "flatbase_tp_counts_funding": True, "flatbase_stop_counts_funding": False,
                                    "flatbase_max_hold_hours": 72.0}),
     # 📉🌡 (651) DIST_CRASH_FUNDING revert gate prices blocked DIST signals with Exit B → STALE on a DIST exit change
-    "scout_dist_crash_funding_651.py": dict(dl="651", sleeves="DISTRIBUTION_SHORT (blocked DIST_CRASH_FUNDING signals)", walks={"distribution_tp_atr_mult": 20.0,
-                                            "distribution_tp_cap_pct": 10.0, "distribution_sl_atr_mult": 1.5, "distribution_sl_cap_pct": 6.0,
-                                            "distribution_max_hold_hours": 24.0, "distribution_trail_enabled": False}),   # 🪢 (792) priced with Exit B
+    # 🔁 (794) re-based 2026-12-19: blocked signals priced with the LIVE trail (scout_dist_trail_792.price_signal_trail) → pinned to the trail
+    "scout_dist_crash_funding_651.py": dict(dl="651 · 794", sleeves="DISTRIBUTION_SHORT (blocked DIST_CRASH_FUNDING signals)", walks={"distribution_trail_enabled": True,
+                                            "distribution_trail_arm_pct": 0.4, "distribution_trail_atr_mult": 1.0, "distribution_trail_floor_pct": 0.1,
+                                            "distribution_sl_atr_mult": 1.5, "distribution_sl_cap_pct": 6.0, "distribution_max_hold_hours": 24.0}),
     # 🌡⏱ (650) EXH_BEAR80 + EXH_EARLY_SPIKE shadow revert gates price every blocked signal with the live EXHAUSTION exit → STALE on a change
     # 🫂 (694) EXH_CROWDED_SHORTS revert alert: blocked signals priced on the live EXHAUSTION exit → STALE on an exit change
-    "scout_exh_crowded_694.py": dict(dl="694", sleeves="EXHAUSTION_SHORT (blocked EXH_CROWDED_SHORTS signals)", walks={"exhaustion_tp_atr_mult": 20.0,
-                                     "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,
+    "scout_exh_crowded_694.py": dict(dl="694 · 794", sleeves="EXHAUSTION_SHORT (blocked EXH_CROWDED_SHORTS signals)", walks={"exhaustion_tp_atr_mult": 20.0,
+                                     "exhaustion_tp_cap_pct": 6.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,
                                      "exhaustion_max_hold_hours": 24.0}),
     # 🕯 (747) EXH_E2 revert alert: blocked signals priced on the live EXHAUSTION exit → STALE on an exit change
-    "scout_exh_e2_747.py": dict(dl="747", sleeves="EXHAUSTION_SHORT (blocked EXH_E2 signals)", walks={"exhaustion_tp_atr_mult": 20.0,
-                                "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,
+    "scout_exh_e2_747.py": dict(dl="747 · 794", sleeves="EXHAUSTION_SHORT (blocked EXH_E2 signals)", walks={"exhaustion_tp_atr_mult": 20.0,
+                                "exhaustion_tp_cap_pct": 6.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,
                                 "exhaustion_max_hold_hours": 24.0}),
     # 📉 (760) EXH_DD_BTCRSI revert alert: blocked signals priced on the live EXHAUSTION exit → STALE on an exit change
-    "scout_exh_ddrsi_760.py": dict(dl="760", sleeves="EXHAUSTION_SHORT (blocked EXH_DD_BTCRSI signals)", walks={"exhaustion_tp_atr_mult": 20.0,
-                                   "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,
+    "scout_exh_ddrsi_760.py": dict(dl="760 · 794", sleeves="EXHAUSTION_SHORT (blocked EXH_DD_BTCRSI signals)", walks={"exhaustion_tp_atr_mult": 20.0,
+                                   "exhaustion_tp_cap_pct": 6.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,
                                    "exhaustion_max_hold_hours": 24.0}),
     # 📉 (761) NOSPOT_DD_BTCRSI revert alert: blocked NOSPOT signals priced on the live EXHAUSTION exit (NOSPOT runs it) → STALE on an exit change
-    "scout_nospot_ddrsi_761.py": dict(dl="761", sleeves="NOSPOT_SHORT (blocked NOSPOT_DD_BTCRSI signals)", walks={"exhaustion_tp_atr_mult": 20.0,
-                                      "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,
+    "scout_nospot_ddrsi_761.py": dict(dl="761 · 794", sleeves="NOSPOT_SHORT (blocked NOSPOT_DD_BTCRSI signals)", walks={"exhaustion_tp_atr_mult": 20.0,
+                                      "exhaustion_tp_cap_pct": 6.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,
                                       "exhaustion_max_hold_hours": 24.0}),
-    "scout_exh_regime_650.py": dict(dl="650", sleeves="EXHAUSTION_SHORT (blocked EXH_BEAR80 / EXH_EARLY_SPIKE signals)", walks={"exhaustion_tp_atr_mult": 20.0,
-                                    "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,
+    "scout_exh_regime_650.py": dict(dl="650 · 794", sleeves="EXHAUSTION_SHORT (blocked EXH_BEAR80 / EXH_EARLY_SPIKE signals)", walks={"exhaustion_tp_atr_mult": 20.0,
+                                    "exhaustion_tp_cap_pct": 6.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,
                                     "exhaustion_max_hold_hours": 24.0}),
     # 🚫🔭 (630) EXH_NO_SPOT forward watch: no-spot setups that pass every other rule, priced on the live EXHAUSTION exit → STALE on a change
-    "scout_exh_nospot_630.py": dict(dl="630", sleeves="EXHAUSTION_SHORT (refused EXH_NO_SPOT setups)", walks={"exhaustion_tp_atr_mult": 20.0,
-                                    "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,
+    "scout_exh_nospot_630.py": dict(dl="630 · 794", sleeves="EXHAUSTION_SHORT (refused EXH_NO_SPOT setups)", walks={"exhaustion_tp_atr_mult": 20.0,
+                                    "exhaustion_tp_cap_pct": 6.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,
                                     "exhaustion_max_hold_hours": 24.0}),
     # 🔁 (409) re-based 2026-10-29: every fill walked under today's V2b exit (the old +1.25 / −4 / 90 ruler printed as context only)
     "scout_willy_mktdip.py": dict(dl="305", sleeves="FRENZY_WILLY", walks=_OLD_WILLY),
@@ -153,24 +157,26 @@ EXIT = {
 # 4️⃣ (728) DIST_TP4_SHADOW (TP 4 % vs Exit B) rides the same file and the same Exit B pins
 # 🪢 (792) every Exit B DIST line also pins the trail OFF: the DL 792 trail replaces Exit B's TP on new fills → these lines go ⚠ STALE at that
 # deploy (their forward cohorts are Exit B fills; re-base on trail fills or retire — operator decides)
-EXIT["scout_dist_tp_shadow.py"] = dict(dl="605 · 647 · 728", sleeves="DISTRIBUTION_SHORT", walks={"distribution_tp_atr_mult": 20.0, "distribution_tp_cap_pct": 10.0,
-                                       "distribution_sl_atr_mult": 1.5, "distribution_sl_cap_pct": 6.0, "distribution_max_hold_hours": 24.0,
-                                       "distribution_trail_enabled": False})
 # 🪢 (792) DIST_TRAIL revert gate: trail fills booked vs the Exit B walk at the row's own levels → pinned to the trail exit (another change → ⚠ STALE)
-EXIT["scout_dist_trail_792.py"] = dict(dl="792", sleeves="DISTRIBUTION_SHORT (trail rows)", walks={"distribution_trail_enabled": True,
+# 🧰 (794) it also hosts walk_trail_792 / price_signal_trail — the live-trail pricer of blocked DIST signals (651 · 586 (b))
+EXIT["scout_dist_trail_792.py"] = dict(dl="792 · 794", sleeves="DISTRIBUTION_SHORT (trail rows)", walks={"distribution_trail_enabled": True,
                                        "distribution_trail_arm_pct": 0.4, "distribution_trail_atr_mult": 1.0, "distribution_trail_floor_pct": 0.1,
                                        "distribution_sl_atr_mult": 1.5, "distribution_sl_cap_pct": 6.0, "distribution_max_hold_hours": 24.0})
+_DIST_TRAIL = dict(EXIT["scout_dist_trail_792.py"]["walks"])     # 🔁 (794) the live DIST exit (DL 792): trail on, its knobs, own stop, 24 h
+# 🔁 (794) re-based 2026-12-19 on the DL 792 trail: "today" = the BOOKED trail (funding out, modelled slip — the 792 gate's booked side); the
+# TP 5 / 8 / 4 + the DL 647 trail walks unchanged; trail rows only; floors the later of each DL and DL 792 + 10 min; fresh _rb792 state
+EXIT["scout_dist_tp_shadow.py"] = dict(dl="605 · 647 · 728 · 794", sleeves="DISTRIBUTION_SHORT (trail rows)", walks=dict(_DIST_TRAIL))
 # ⚡👁 (721) quick take-profit lines: a fired fill books +X − 0.07, every other fill keeps its BOOKED % under today's exit → Δ is measured
 # against the live exit; a change of the sleeve's TP / stop / hold makes the comparison stale → ⚠ STALE (re-base or retire the same day)
 EXIT["scout_fb_quick_tp_721.py"] = dict(dl="721", sleeves="FLATBASE_SHORT (+1.5 % within 2 min)", walks={
     "flatbase_tp_pct": 5.0, "flatbase_stop_pct": 10.0, "flatbase_max_hold_hours": 72.0, "flatbase_tp_counts_funding": True,
     "flatbase_stop_counts_funding": False})
-EXIT["scout_dist_quick_tp_721.py"] = dict(dl="721", sleeves="DISTRIBUTION_SHORT (+4 % within 5 min)",
-                                          walks=dict(EXIT["scout_dist_tp_shadow.py"]["walks"]))
+EXIT["scout_dist_quick_tp_721.py"] = dict(dl="721 · 794", sleeves="DISTRIBUTION_SHORT (+4 % within 5 min, trail rows)",   # 🔁 (794) vs the booked trail
+                                          walks=dict(_DIST_TRAIL))
 # 👁🌊 (724) DIST_THIN_CRASH reads BOOKED (re-priced) DIST fills on today's stack under Exit B, tagged thin coin ∧ BTC bear crash → pinned to
 # Exit B AND the filters that define its today's-stack cohort (RSI1h DL 586 · DIST_CRASH_FUNDING DL 651) — a change to either → ⚠ STALE
-EXIT["scout_dist_thin_crash_724.py"] = dict(dl="724", sleeves="DISTRIBUTION_SHORT (thin coin ∧ BTC bear crash)", walks={
-    **EXIT["scout_dist_tp_shadow.py"]["walks"], "distribution_rsi1h_min": 74.07, "distribution_crash_funding_block_enabled": True,
+EXIT["scout_dist_thin_crash_724.py"] = dict(dl="724 · 794", sleeves="DISTRIBUTION_SHORT (thin coin ∧ BTC bear crash, trail rows)", walks={   # 🔁 (794) booked trail
+    **_DIST_TRAIL, "distribution_rsi1h_min": 74.07, "distribution_crash_funding_block_enabled": True,
     "distribution_crash_btc_dd_pct": -20.0, "distribution_crash_funding_min": 0.00005})
 # 👁🌋 (724) FB_BEAR_CRASH reads REAL Flatbase fills on today's stack (re-walked on today's exit / booked) tagged by the BTC bear-crash
 # state → pinned to today's Flatbase exit (net TP +5 / price stop +10 / 72 h) AND the today's-stack filters (_FB_STACK) → a change = ⚠ STALE
@@ -194,10 +200,10 @@ EXIT["scout_blocked_filters.py"] = dict(dl="527 · 529 · 532 · 608", sleeves="
 # 🏃👁 (636) TP_RUNNER observe lines: the runner is priced from each REAL booked TP fill (HT +6 / EXH TP 7) → a change to either sleeve's TP,
 # stop or hold makes the lines measure a TP that no longer runs → ⚠ STALE (re-base or retire the same day). 🪜 (647) EXH_RUNNER_F6 (the floored
 # EXH runner, floor +6 net) rides the same file and the same EXH pins.
-EXIT["scout_tp_runner_636.py"] = dict(dl="636 · 647", sleeves="FRENZY_WILLY_HT · EXHAUSTION_SHORT (TP hits)", walks={
+EXIT["scout_tp_runner_636.py"] = dict(dl="636 · 647 · 794", sleeves="FRENZY_WILLY_HT · EXHAUSTION_SHORT (TP hits)", walks={
     "frenzy_willy_ht_tp_pct": 6.0, "frenzy_willy_ht_high_target_enabled": False, "frenzy_willy_ht_late_tp_enabled": False,
     "frenzy_willy_ht_max_hold_minutes": 1440.0, "frenzy_willy_stop_pct": 4.0,
-    "exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,
+    "exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 6.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,
     "exhaustion_max_hold_hours": 24.0})
 # 🔁🎤 (668) HT_ENCORE re-buys after HT's +6 touch (real fills AND refused setups walked on +6 / −4 / 24 h) → a change of HT's TP, stop or hold makes the line
 # follow a touch the sleeve no longer takes → ⚠ STALE (re-base or retire the same day).
@@ -213,6 +219,8 @@ EXIT["scout_market_crash_693.py"] = dict(dl="693", sleeves="FRENZY_WILLY · FREN
 PROXY = {"scout_bearrun_v2.py": "359", "scout_bearrun_r24.py": "369",
          "scout_g51_band1_watch.py": "463"}   # 👁 (463) refused band-① signals on the audit's +0.40 / −0.70 ruler, never the live exit
 BOOKED = {   # booked P&L — `era` = drops fills by WILLY exit era (registered on the old +1.25 exit)
+    # 🔁 (794) every EXH / NOSPOT booked line below re-based 2026-12-19 on the DL 793 TP-6 exit (fresh count from that deploy + 10 min,
+    # fresh _rb793 state) → exhaustion_tp_cap_pct pinned 6.0; their frozen TP-7 breakevens stay pre-committed (a TP-6 breakeven is higher)
     # 🤫 (654) FB_QUIET_BASE judges booked FLATBASE fills (quiet base vs the rest) → pinned to the exit the sleeve runs (net TP 653, funding stop 607)
     # 🧱✂ (678) the HT dip-zone revert alert judges booked HT fills under the 0.7 cut → pinned to the cut and the exit HT runs
     "scout_ht_dip_zone_678.py": {"frenzy_willy_ht_tp_pct": 6.0, "frenzy_willy_ht_high_target_enabled": False, "frenzy_willy_ht_late_tp_enabled": False,
@@ -223,48 +231,49 @@ BOOKED = {   # booked P&L — `era` = drops fills by WILLY exit era (registered 
                                  "encore_max_hold_hours": 120.0, "encore_fade_exit_min_gain_pct": 30.0},
     # 🚫🔭 (727) NOSPOT_SHORT's revert alert + go-live read judge booked fills → pinned to the exit it runs (EXHAUSTION's) AND its frozen filters
     # (a filter / entry / exit change restarts the go-live count — protocol ①; a size change does not)
-    "scout_nospot_short_727.py": {"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5,
+    "scout_nospot_short_727.py": {"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 6.0, "exhaustion_sl_atr_mult": 1.5,
                                   "exhaustion_sl_cap_pct": 6.0, "exhaustion_max_hold_hours": 24.0, "exhaustion_vol_decay_min": 0.6366,
                                   "nospot_vol_decay_min": 0.9685, "nospot_gla_chg1h_min": 0.0},
     "scout_fb_quiet_base_654.py": {"flatbase_tp_pct": 5.0, "flatbase_stop_pct": 10.0, "flatbase_max_hold_hours": 72.0,
                                    "flatbase_tp_counts_funding": True, "flatbase_stop_counts_funding": False},
     # 🪫 (578) the EXHAUSTION_SHORT revert gate reads booked fills (re-priced with the modelled slippage) → pinned to the exit the sleeve runs
     # 🔁 (579) re-based 2026-11-18 on the exit override (TP 10 % / SL ≤ 6 %): it counts only fills of that exit era
-    "scout_exhaustion_short.py": {"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5,
+    "scout_exhaustion_short.py": {"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 6.0, "exhaustion_sl_atr_mult": 1.5,
                                   "exhaustion_sl_cap_pct": 6.0, "exhaustion_max_hold_hours": 24.0},
     # 📉 (596) EXH_AFTER_DROP judges booked EXHAUSTION fills (−10 … −5 % hour vs the rest) against the frozen 35 % breakeven → the same exit pins
-    "scout_exh_after_drop.py": {"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5,
+    "scout_exh_after_drop.py": {"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 6.0, "exhaustion_sl_atr_mult": 1.5,
                                 "exhaustion_sl_cap_pct": 6.0, "exhaustion_max_hold_hours": 24.0},
     # 🌡 (644) EXH_BEAR80 judges booked EXHAUSTION fills (> 80 % of coins bearish vs the rest) against the frozen 44.1 % TP-7 breakeven → the same exit pins
-    "scout_exh_bear80_644.py": {"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5,
+    "scout_exh_bear80_644.py": {"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 6.0, "exhaustion_sl_atr_mult": 1.5,
                                 "exhaustion_sl_cap_pct": 6.0, "exhaustion_max_hold_hours": 24.0},
     # ⏱ (648) EXH_EARLY_SPIKE judges booked EXHAUSTION fills (< 0.5 h after the spike vs the rest) against the frozen 43.3 % TP-7 breakeven → same pins
-    "scout_exh_early_spike_648.py": {"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5,
+    "scout_exh_early_spike_648.py": {"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 6.0, "exhaustion_sl_atr_mult": 1.5,
                                      "exhaustion_sl_cap_pct": 6.0, "exhaustion_max_hold_hours": 24.0},
     # 🕯 (741) EXH_E2 judges booked EXHAUSTION fills (small 3 h run-up under an old 24 h high vs the rest) against the frozen 48.1 % breakeven → same pins
-    "scout_exh_e2_741.py": {"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5,
+    "scout_exh_e2_741.py": {"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 6.0, "exhaustion_sl_atr_mult": 1.5,
                             "exhaustion_sl_cap_pct": 6.0, "exhaustion_max_hold_hours": 24.0},
     # 📉 (759) EXH_BTC_DD30 judges booked EXHAUSTION fills (BTC ≤ −30 % under its 30-day high at entry vs the rest) under today's TP-7 exit → same pins
-    "scout_exh_btc_dd30_759.py": {"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5,
+    "scout_exh_btc_dd30_759.py": {"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 6.0, "exhaustion_sl_atr_mult": 1.5,
                                   "exhaustion_sl_cap_pct": 6.0, "exhaustion_max_hold_hours": 24.0},
     # 🐋 (771) EXH_TOPPOS_CUT judges booked EXHAUSTION fills (top traders cutting longs 30 min before vs the rest) under today's TP-7 exit → same pins
-    "scout_exh_toppos_771.py": {"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5,
+    "scout_exh_toppos_771.py": {"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 6.0, "exhaustion_sl_atr_mult": 1.5,
                                 "exhaustion_sl_cap_pct": 6.0, "exhaustion_max_hold_hours": 24.0},
     # 🧨 (674) EXH_SQUEEZE judges EXHAUSTION fills at the TP-7 exit (booked, or re-walked for the TP-10 era) against the frozen 43.3 % breakeven → same pins
-    "scout_exh_squeeze_674.py": {"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5,
+    "scout_exh_squeeze_674.py": {"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 6.0, "exhaustion_sl_atr_mult": 1.5,
                                  "exhaustion_sl_cap_pct": 6.0, "exhaustion_max_hold_hours": 24.0},
     # 📖 (583) the depth-guard band gate reads booked $ and slippage of shrunk band fills (exit-agnostic: same trade, smaller size)
     "scout_depth_band_583.py": None,
     # 📖📐 (584) the impact-mode gate reads the ENTRY cost only (realised entry slippage vs the stamped modelled walk) — exit-agnostic
     "scout_depth_impact_584.py": None,
     # 🌐 (585) the WIDE-universe revert gate reads booked (re-priced) WIDE fills → pinned to the EXHAUSTION exit they run (DL 579)
-    "scout_exh_wide_585.py": {"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 7.0, "exhaustion_sl_atr_mult": 1.5,
+    "scout_exh_wide_585.py": {"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 6.0, "exhaustion_sl_atr_mult": 1.5,
                               "exhaustion_sl_cap_pct": 6.0, "exhaustion_max_hold_hours": 24.0},
     # 📉 (586) the DISTRIBUTION_SHORT revert gate (booked, re-priced) + the 🔒 RSI1h filter's two gates (kept fills booked · blocked signals
     # priced with Exit B on 1m klines) → pinned to Exit B AND the filter cut (a change to either → ⚠ STALE)
-    "scout_distribution_586.py": {"distribution_tp_atr_mult": 20.0, "distribution_tp_cap_pct": 10.0, "distribution_sl_atr_mult": 1.5,
-                                  "distribution_sl_cap_pct": 6.0, "distribution_max_hold_hours": 24.0, "distribution_rsi1h_min": 74.07,
-                                  "distribution_trail_enabled": False},   # 🪢 (792) kept fills booked under Exit B · blocked priced with Exit B
+    # 🔁 (794) re-based 2026-12-19: kept = booked TRAIL fills · blocked priced with the live trail, all from the DL 792 floor → pinned to the trail
+    "scout_distribution_586.py": {"distribution_trail_enabled": True, "distribution_trail_arm_pct": 0.4, "distribution_trail_atr_mult": 1.0,
+                                  "distribution_trail_floor_pct": 0.1, "distribution_sl_atr_mult": 1.5, "distribution_sl_cap_pct": 6.0,
+                                  "distribution_max_hold_hours": 24.0, "distribution_rsi1h_min": 74.07},
     "scout_b1h_negflank.py": None, "scout_fade_watch.py": None,
     # review M5: booked WR judged against TODAY's breakeven over FRENZY fills spanning exit eras (LONG −3 → −4, LITE pre-C)
     "scout_frenzy_entry_lines.py": {**_FZ_STOP3}, "scout_frenzy_wl_lines.py": {**_FZ_STOP3, **_NO_LITE_C}, "scout_lite_ob_thin.py": None, "scout_lite_off30.py": None,
@@ -340,6 +349,9 @@ NONE = {"scout_features.py", "scout_features_parity.py", "scout_gatekit.py", "sc
         "scout_long_adx35_watch.py", "scout_long_stop4.py",
         # ⛔ (DECISION_LOG 609) RETIRED 2026-11-21 — the DL 579 EXHAUSTION exit-override gate (unhooked; the module stays as the shared library)
         "scout_exh_exit_override.py",
+        # ⛔ RETIRED by DL 794 (superseded by scout_exh_tp6_793) — the DL 609 EXH_TP7 gate (TP 7 vs TP 10) measured an exit that no longer runs
+        # (TP 6 since DL 793); unhooked, the module stays (pure walkers + its TP-7-era history read pinned at cap 7)
+        "scout_exh_tp7_609.py",
         # ⛔ (DECISION_LOG 530) RETIRED 2026-11-11 — unhooked from the opportunity scout, no outcome read any more:
         # decided / stale exit lines (WILLY_TP125 · WILLY_STOP · WILLY_BTC1H · WILLY_5X · FRENZY_WILLY_TP grid · LITE_C revert · LITE_LATE_BTCFALL ·
         # LITE stretch re-entry · ML regime lines · SURGE obs · heat × regime) and the 6 ARMED lines (DL 527) whose verdict now lives in

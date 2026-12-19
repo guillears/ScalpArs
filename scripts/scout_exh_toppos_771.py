@@ -18,7 +18,9 @@ FROZEN BAR read ONCE at the first prefix (open-time order) where zone AND rest e
            fill opened ≥ the crossing fill + 24 h: zone avg ≤ rest avg → RETIRED · CANDIDATE (operator decides; never automatic — a size tilt or a
            rest-side study, NOT an armed filter from this line alone) iff the day-block one-sided 90 % LOWER bound of (zone − rest) > 0 ·
            else KEEP OBSERVING.
-STATE      reports/SCOUT_EXH_TOPPOS_771.json (gitignored).
+STATE      reports/SCOUT_EXH_TOPPOS_771_rb793.json (gitignored).
+🔁 RE-BASED 2026-12-19 (DECISION_LOG 794): EXH TP cap 7 → 6 (DL 793) → fresh count from the DL 793 deploy + 10 min (the later of the line's own
+           commit and the re-base commit; either not in git → NOT EVALUABLE) · fresh state file (the old verdict file is kept, never read).
 Usage: venv/bin/python -I scripts/scout_exh_toppos_771.py"""
 import math
 import os
@@ -49,7 +51,8 @@ _RB = os.path.join(_D, "route_b_signals")
 _FAILED = {"aws": False}
 CANDIDATE = "CANDIDATE (operator decides; never automatic)"
 COLS = ("opened_at", "closed_at", "pair", "direction", "status", "entry_strategy", "pnl_percentage", "close_reason")
-STATE = os.path.join(_R, "reports", "SCOUT_EXH_TOPPOS_771.json")
+STATE = os.path.join(_R, "reports", "SCOUT_EXH_TOPPOS_771_rb793.json")
+REBASE_DL = 793   # 🔁 (DECISION_LOG 794) EXH TP cap 7 → 6 (DL 793) → fresh count from the DL 793 deploy + 10 min (fresh _rb793 state file)
 
 
 def toppos_chg(rows, t_ms):
@@ -186,9 +189,9 @@ def run(now_ms=None, paths=None, state_path=STATE, since_ms=None, feature=record
     L = [f"## 🐋 {LINE} — EXH shorts while top traders cut longs in the 30 min before (registered 2026-12-17, DECISION_LOG {DL}, OBSERVE only)", ""]
     given = since_ms
     if since_ms is None:
-        since_ms = _GK.dl_deploy_ms(DL, lag_min=10, label=f"{LINE} (DL {DL})")
+        since_ms = _GK.rebased_floor_ms(_GK.dl_deploy_ms(DL, lag_min=10, label=f"{LINE} (DL {DL})"), REBASE_DL)   # 🔁 (794) the later of both
     if since_ms is None:
-        return L + [f"⚠ NOT EVALUABLE — the DECISION_LOG {DL} commit is not in git yet; nothing is counted.", ""]
+        return L + [f"⚠ NOT EVALUABLE — the DECISION_LOG {DL} / {REBASE_DL} commit is not in git yet; nothing is counted.", ""]
     since = pd.Timestamp(int(since_ms), unit="ms")
     s = load(paths, since=since, feature=feature)
     newest = s.o.max() if len(s) else None

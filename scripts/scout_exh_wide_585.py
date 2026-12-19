@@ -11,9 +11,11 @@ NET         each fill re-priced with the study's modelled slippage (services.exh
 GATE        decided ONCE (services.distribution.upper_bound_gate): the first 30 WIDE fills by OPEN time, extended until they span ≥ 10 days →
             the one-sided 80 % UPPER bound of their mean net (day-block bootstrap, seeded) < 0 → flag "switch exhaustion_wide_enabled off" ·
             else KEEP. Before that: COLLECTING. Also printed: WIDE vs FRENZY N · WR · avg (running, information only).
-STATE       reports/SCOUT_EXH_WIDE_585_609.json (gitignored) — the verdict frozen once.
+STATE       reports/SCOUT_EXH_WIDE_585_609_rb793.json (gitignored) — the verdict frozen once.
 🔁 RE-BASED 2026-11-21 (DECISION_LOG 609, EXH TP cap 10 → 7): the count starts at the DL 609 commit + 10 min (fresh state file; the TP-10
             era had not frozen).
+🔁 RE-BASED 2026-12-19 (DECISION_LOG 794): EXH TP cap 7 → 6 (DL 793) → fresh count from the DL 793 deploy + 10 min (the later of the line's own
+           commit and the re-base commit; either not in git → NOT EVALUABLE) · fresh state file (the old verdict file is kept, never read).
 NETWORK     none. Usage: venv/bin/python -I scripts/scout_exh_wide_585.py"""
 import json
 import math
@@ -37,7 +39,8 @@ PATTERNS = (os.path.expanduser("~/Downloads/scalpars_orders_paper_*.csv"), os.pa
 COLS = ("opened_at", "pair", "direction", "status", "entry_strategy", "pnl", "pnl_percentage", "close_reason", "notional_value",
         "entry_exh_universe", "entry_exh_model_slip_pct", "entry_exh_q5_usd", "entry_depth_mode", "entry_depth_walk_pct",
         "entry_exh_tp_pct", "entry_exh_atr_pct")   # 🔁 (609) the era rule reads the stamps
-STATE = os.path.join(_R, "reports", "SCOUT_EXH_WIDE_585_609.json")
+STATE = os.path.join(_R, "reports", "SCOUT_EXH_WIDE_585_609_rb793.json")
+REBASE_DL = 793   # 🔁 (DECISION_LOG 794) EXH TP cap 7 → 6 (DL 793) → fresh count from the DL 793 deploy + 10 min (fresh _rb793 state file)
 DL_EXIT = 609   # 🔁 the exit era the gate counts
 SLEEVE = "EXHAUSTION_SHORT"
 
@@ -109,9 +112,9 @@ def _row(lbl, nets):
 def report(frame=None, since_ms=None, state_path=STATE, now_ms=None):
     out = [f"## 🌐 DL {DL} EXHAUSTION WIDE universe (15× / $5M) — revert gate (alert only)"]
     if since_ms is None:
-        since_ms = _GK.dl_deploy_ms(DL_EXIT, lag_min=10, label="DL 585 EXHAUSTION WIDE (re-based on the DL 609 exit)")
+        since_ms = _GK.rebased_floor_ms(_GK.dl_deploy_ms(DL_EXIT, lag_min=10, label="DL 585 EXHAUSTION WIDE (re-based on the DL 609 exit)"), REBASE_DL)   # 🔁 (794) the later of both
     if since_ms is None:
-        return "\n".join(out + [f"⚠ NOT EVALUABLE — the DECISION_LOG {DL_EXIT} commit is not in git yet; nothing is counted."])
+        return "\n".join(out + [f"⚠ NOT EVALUABLE — the DECISION_LOG {DL_EXIT} / {REBASE_DL} commit is not in git yet; nothing is counted."])
     a = load() if frame is None else frame
     a = a[a.o >= pd.Timestamp(int(since_ms), unit="ms")] if len(a) else a
     uni = a.entry_exh_universe.fillna("FRENZY").astype(str) if len(a) else pd.Series(dtype=str)

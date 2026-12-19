@@ -7,10 +7,12 @@ WHAT       services/nospot.ddrsi_block refuses a NOSPOT_SHORT signal (both unive
            rule gate (crowd included). Each refusal is journaled BLOCKED (e=NOSPOT, nsp_block NOSPOT_DD_BTCRSI) with the shadow fields.
 PRICE      scout_exh_ssc_oivol.price_signal on the NOSPOT journal row (decision price, its TP / SL = EXH's exit, modelled slip), 24 h. Funding NOT priced.
 COHORT     BLOCKED NOSPOT_DD_BTCRSI rows (decisions exports, e=NOSPOT) at / after the DECISION_LOG 761 commit, one per (pair, signal bar).
-🔒 ALERT   read ONCE, frozen in reports/SCOUT_NOSPOT_DDRSI_761.json (gitignored): the first 10 PRICED blocked signals Σ net % > 0 → REVERT ALERT
+🔒 ALERT   read ONCE, frozen in reports/SCOUT_NOSPOT_DDRSI_761_rb793.json (gitignored): the first 10 PRICED blocked signals Σ net % > 0 → REVERT ALERT
            (operator decides; never automatic) · else KEEP.
 EVIDENCE   BELOW the bar (reports/DIST_NOSPOT_DD_BTCRSI_2D_2026-12-14.md): backtest 543 NOSPOT fills, zone 14 · 43 % · −0.31 vs +0.94 (15 needed),
            DCR +0.244 → +0.247, 3 / 6 legs; RSI ≥ 55 sensitivity 24 · −1.04; B30 2 zone fills both lost (−4.86).
+🔁 RE-BASED 2026-12-19 (DECISION_LOG 794): EXH TP cap 7 → 6 (DL 793) → fresh count from the DL 793 deploy + 10 min (the later of the line's own
+                commit and the re-base commit; either not in git → NOT EVALUABLE) · fresh state file (the old verdict file is kept, never read).
 Usage: venv/bin/python -I scripts/scout_nospot_ddrsi_761.py"""
 import os
 import sys
@@ -26,7 +28,8 @@ XO = SO.XO                                      # NetStop
 
 DL, LINE = 761, "NOSPOT_DD_BTCRSI"
 N_GATE = 10
-STATE = os.path.join(_R, "reports", "SCOUT_NOSPOT_DDRSI_761.json")
+STATE = os.path.join(_R, "reports", "SCOUT_NOSPOT_DDRSI_761_rb793.json")
+REBASE_DL = 793   # 🔁 (DECISION_LOG 794) EXH TP cap 7 → 6 (DL 793) → fresh count from the DL 793 deploy + 10 min (fresh _rb793 state file)
 KEY = "FIRST10@761"
 
 
@@ -71,9 +74,9 @@ def report(journal, now_ms=None, state_path=STATE, floor_ms="auto"):
            "evidence BELOW the bar: backtest zone 14 · 43 % · −0.31 vs +0.94 (15 needed), DCR +0.244 → +0.247"]
     if floor_ms == "auto":
         import scout_gatekit as GK
-        floor_ms = GK.dl_deploy_ms(DL, label=f"NOSPOT_DD_BTCRSI (DECISION_LOG {DL})")
+        floor_ms = GK.rebased_floor_ms(GK.dl_deploy_ms(DL, label=f"NOSPOT_DD_BTCRSI (DECISION_LOG {DL})"), REBASE_DL)   # 🔁 (794) the later of both
     if floor_ms is None:
-        return "\n".join(out + [f"  ⚠ NOT EVALUABLE — the DECISION_LOG {DL} commit is not in git yet: nothing counted"])
+        return "\n".join(out + [f"  ⚠ NOT EVALUABLE — the DECISION_LOG {DL} / {REBASE_DL} commit is not in git yet: nothing counted"])
     coh = cohort(journal, floor_ms)
     cache = SO._load(SO.CACHE) or {}
     nets, nodata, halted = [], [], None

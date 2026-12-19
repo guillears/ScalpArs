@@ -2,6 +2,10 @@
 """🎯🔒 Scout — EXH_TP7 revert gate (DECISION_LOG 609, operator 2026-11-21 "build 2 with TP 7", operator-declared; ALERT-only, never
 changes config, public 1m klines only).
 
+⛔ RETIRED 2026-12-19 by DECISION_LOG 794 — superseded by scripts/scout_exh_tp6_793.py (the sleeve runs TP 6 since DL 793; this gate measured
+TP 7 vs TP 10). Unhooked from the opportunity scout; observe_registry lists it in NONE. The module stays (its pure helpers / tests); a run reads
+the TP-7 era and its frozen verdict as HISTORY only — never a live verdict.
+
 CHANGE     EXHAUSTION_SHORT take profit cap 10 → 7 % (exhaustion_tp_cap_pct 7: TP min(20 × ATR, 7 %); SL min(1.5 × ATR, 6 %) and 24 h
            unchanged). Evidence reports/TP_GRID_2026-11-20_EXH.md (FRENZY ∪ WIDE 4,307 fills, today's filters): TP 7 Δ −0.06 %/fill vs 10
            (CI −0.16 … +0.03), daily compound 0.95 vs 0.97 %/day, max drawdown −58 vs −72 %, worst day −28 vs −40 %, ≈ 40 % shorter holds.
@@ -108,7 +112,7 @@ def report(frame=None, since_ms=None, state_path=STATE, now_ms=None, bars_fn=Non
     if since_ms is None:
         return L + [f"⚠ NOT EVALUABLE — the DECISION_LOG {DL} commit is not in git yet; nothing is counted.", ""]
     # services.exhaustion reads thresholds by attribute (getattr) — a plain dict would fall back to the study defaults (cap 5)
-    th = th if th is not None else SimpleNamespace(**_DT._thresholds())
+    th = th if th is not None else SimpleNamespace(**dict(_DT._thresholds(), exhaustion_tp_cap_pct=7.0))   # ⛔ (794) retired: the TP-7 era read stays at its own cap
     a = _W.load(sleeve=EXHAUSTION_SHORT, cols=COLS) if frame is None else frame
     a = a[a.o >= pd.Timestamp(int(since_ms), unit="ms")] if len(a) else a
     try:

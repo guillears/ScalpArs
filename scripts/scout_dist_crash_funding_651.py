@@ -8,11 +8,16 @@ RULE (engine)   services/distribution.crash_funding_block: a DISTRIBUTION_SHORT 
 EVIDENCE        reports/DIST_DEEP_DIVE_2026-11-27.md: backtest blocked 43 · 23 % · −2.01 %/fill (both blocks, 8 / 9 crash episodes negative,
                 family-wise p 0.026); live 11-19 → 11-27 out of sample: 4 blocked, all losers.
 COHORT          BLOCKED DIST_CRASH_FUNDING journal rows (decisions exports, e = DISTRIBUTION), signal time ≥ the DL 651 commit + 10 min.
-SHADOW PRICE    scout_distribution_586.price_blocked (Exit B on the 1m path from the decision price, modelled slip at the median kept-fill
+SHADOW PRICE    scout_distribution_586.price_blocked (🔁 794: the live trail — was Exit B — on the 1m path from the decision price, modelled slip at the median kept-fill
                 notional, taker / maker fees) — the same pricer as the RSI1h filter's blocked-side gate. Funding NOT priced (a blocked short
                 here would have PAID funding → the shadow flatters the blocked side → leans toward REVERT, the safe side).
 GATE (frozen)   read ONCE at the first prefix of ≥ 15 priced blocked signals spanning ≥ 3 UTC days: blocked mean ≥ 0 → REVERT (flag: switch
                 distribution_crash_funding_block_enabled off — operator decides) · else KEEP. State reports/SCOUT_DIST_CRASH_FUNDING_651.json.
+🔁 RE-BASED 2026-12-19 (DECISION_LOG 794): DIST Exit B → the trail (DL 792) → each blocked signal is priced with the LIVE trail
+                (scout_distribution_586.price_blocked → scout_dist_trail_792.price_signal_trail: own stop, no TP, arm +0.40 net, line
+                max(best − 1.0 × ATR5, +0.10), 24 h; ATR5 from the 8 h of 1m bars before the signal); signals counted from the LATER of the
+                DL 651 commit and the DL 792 commit + 10 min (either not in git → NOT EVALUABLE); the slip notional = the median of the post-792
+                trail fills; fresh state reports/SCOUT_DIST_CRASH_FUNDING_651_rb792.json (the Exit B-era verdict file is kept, never read).
 Usage: venv/bin/python scripts/scout_dist_crash_funding_651.py"""
 import os
 import sys
@@ -28,7 +33,8 @@ import scout_gatekit as GK                     # noqa: E402
 DL = 651
 BLOCK = "DIST_CRASH_FUNDING"
 GATE_N, GATE_DAYS = 15, 3
-STATE = os.path.join(_R, "reports", "SCOUT_DIST_CRASH_FUNDING_651.json")
+STATE = os.path.join(_R, "reports", "SCOUT_DIST_CRASH_FUNDING_651_rb792.json")
+REBASE_DL = 792   # 🔁 (DECISION_LOG 794) DIST Exit B → the trail → fresh count from the DL 792 deploy + 10 min (fresh _rb792 state file)
 CACHE = os.path.join(_R, "reports", ".dist_crash_funding_cache.json")
 
 
@@ -61,7 +67,7 @@ def gate(rows):
             xs = [x for _, x in rows[:n]]
             m = sum(xs) / n
             wr = 100.0 * sum(1 for x in xs if x > 0) / n
-            info = f"first {n} blocked signals ({len(days)} days): mean {m:+.3f} % · WR {wr:.0f} % (Exit B, modelled slip, ex-funding)"
+            info = f"first {n} blocked signals ({len(days)} days): mean {m:+.3f} % · WR {wr:.0f} % (the live trail, modelled slip, ex-funding)"
             if m >= 0:
                 return "REVERT", f"🔴 {info} ≥ 0 → the filter removed trades that did not lose: flag the switch off (operator decides)", n
             return "KEEP", f"🟢 {info} < 0 → the blocked signals lost: keep the filter", n
@@ -74,12 +80,13 @@ def report(journal=None, frame=None, now_ms=None, state_path=STATE, floor_ms="au
            "blocked = BTC ≤ −20 % below its 30 d high ∧ funding ≥ +0.005 % · evidence: backtest 43 · 23 % · −2.01 %/fill, 8 / 9 crash episodes "
            "negative, luck p 0.026; live 11-19 → 11-27: 4 / 4 blocked were losers"]
     if floor_ms == "auto":
-        floor_ms = GK.dl_deploy_ms(DL, lag_min=10, label=f"DIST_CRASH_FUNDING (DECISION_LOG {DL})")
+        floor_ms = GK.rebased_floor_ms(GK.dl_deploy_ms(DL, lag_min=10, label=f"DIST_CRASH_FUNDING (DECISION_LOG {DL})"), REBASE_DL)   # 🔁 (794)
     if floor_ms is None:
-        out.append(f"⚠ NOT EVALUABLE — the DECISION_LOG {DL} commit is not in git yet; nothing is counted.")
+        out.append(f"⚠ NOT EVALUABLE — the DECISION_LOG {DL} / {REBASE_DL} commit is not in git yet; nothing is counted.")
         return "\n".join(out)
     j = DS.load_journal() if journal is None else journal
     a = DS._W.load(sleeve=DS.DISTRIBUTION_SHORT, cols=DS.COLS) if frame is None else frame
+    a = DS.trail_rows(a[a.o >= DS.pd.Timestamp(int(floor_ms), unit="ms")] if len(a) and "o" in a.columns else a)   # 🔁 (794) post-792 trail fills
     nots = sorted(x for x in (DS._W._f(v) for v in (a.notional_value.tolist() if len(a) and "notional_value" in a.columns else [])) if x)
     med = nots[len(nots) // 2] if nots else None
     j = one_per_coin(j)

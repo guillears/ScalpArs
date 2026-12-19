@@ -17,11 +17,14 @@ SHADOW PRICE    scout_exh_ssc_oivol.price_signal (the SAME machinery as the DL 5
 GATE (frozen)   per line, read ONCE at the first prefix of ≥ 10 priced blocked signals spanning ≥ 5 UTC days: blocked mean ≥ REF → REVERT
                 (flag switch the line off — operator decides) · else KEEP. REF = the re-priced (modelled slip) mean of the kept FRENZY-universe EXHAUSTION fills
                 opened from the first to the last counted signal + 24 h when ≥ 5 such fills, else +0.66 (the 2-year sleeve mean at TP 7).
-                Frozen in reports/SCOUT_EXH_REGIME_650.json (never recomputed) once the window has settled (last counted signal + 48 h);
+                Frozen in reports/SCOUT_EXH_REGIME_650_rb793.json (never recomputed) once the window has settled (last counted signal + 48 h);
                 a failed state write is reported, never treated as frozen. Pricing halts at the first signal it cannot price (prefix); a
                 signal that can NEVER be priced (NO_DATA) is listed and left out, as in the DL 582 gate. Bias: blocked = ex-funding vs
-                REF = booked incl. funding → leans toward REVERT (the safe side for a declared override).
+                REF = booked incl. funding → leans toward REVERT; but the TP-7-era REF_FALLBACK 0.66 (kept, DL 794) leans KEEP when it is used
+                (< 5 kept fills) — read the fallback case with that caveat.
 NETWORK         via scout_exh_exit_override (fapi 1m klines, weight-capped, stops on 418 / 429); cache shared with the DL 582 gate.
+🔁 RE-BASED 2026-12-19 (DECISION_LOG 794): EXH TP cap 7 → 6 (DL 793) → fresh count from the DL 793 deploy + 10 min (the later of the line's own
+                commit and the re-base commit; either not in git → NOT EVALUABLE) · fresh state file (the old verdict file is kept, never read).
 Usage: venv/bin/python scripts/scout_exh_regime_650.py"""
 import math
 import os
@@ -40,6 +43,8 @@ XO = SO.XO
 DL = 650
 LINES = ("EXH_BEAR80", "EXH_EARLY_SPIKE")
 GATE_N, GATE_DAYS, REF_MIN_FILLS, REF_FALLBACK = 10, 5, 5, 0.66
+# ⚠ (DECISION_LOG 794) REF_FALLBACK stays the TP-7 2-year sleeve mean (not re-derived at TP 6; the DL 793 backtest reads TP 6 ≈ −0.13 / fill vs
+# TP 7 → a fallback REF ≈ 0.13 too high leans toward KEEP). The live REF (kept fills over the window, ≥ 5) is used whenever it exists.
 SETTLE_MS = 48 * 3_600_000    # (review) freeze only once the REF window (… + 24 h) has closed AND its last kept fill could have exited (24 h hold)
 
 
@@ -52,7 +57,8 @@ def _save(d, path):
         return True
     except Exception:
         return False
-STATE = os.path.join(_R, "reports", "SCOUT_EXH_REGIME_650.json")
+STATE = os.path.join(_R, "reports", "SCOUT_EXH_REGIME_650_rb793.json")
+REBASE_DL = 793   # 🔁 (DECISION_LOG 794) EXH TP cap 7 → 6 (DL 793) → fresh count from the DL 793 deploy + 10 min (fresh _rb793 state file)
 
 
 def cohort(journal, floor_ms, line):
@@ -116,9 +122,9 @@ def report(journal, fills=None, now_ms=None, state_path=STATE, floor_ms="auto"):
            "−62.7 → −55.3 %; latest half-year (2026-H2) DCR 2.44 → 2.09"]
     if floor_ms == "auto":
         import scout_gatekit as GK
-        floor_ms = GK.dl_deploy_ms(DL, label=f"EXH_BEAR80 / EXH_EARLY_SPIKE (DECISION_LOG {DL})")
+        floor_ms = GK.rebased_floor_ms(GK.dl_deploy_ms(DL, label=f"EXH_BEAR80 / EXH_EARLY_SPIKE (DECISION_LOG {DL})"), REBASE_DL)   # 🔁 (794) the later of both
     if floor_ms is None:
-        out.append(f"  ⚠ NOT EVALUABLE — the DECISION_LOG {DL} commit is not in git yet: nothing counted")
+        out.append(f"  ⚠ NOT EVALUABLE — the DECISION_LOG {DL} / {REBASE_DL} commit is not in git yet: nothing counted")
         return "\n".join(out)
     cache = SO._load(SO.CACHE) or {}   # (deep review L4) the shared weight flag is NOT reset here — the DL 582 scout's reset covers the run
     st = SO._load(state_path) if state_path else {}

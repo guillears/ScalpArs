@@ -9,10 +9,12 @@ PRICE      scout_exh_ssc_oivol.price_signal (the same machinery as the DL 582 / 
            TP / SL, modelled slip on entry and a taker exit, 24 h. Funding NOT priced (biased toward REVIEW: a short in a crowded-short market would
            RECEIVE funding — stated).
 WINDOWS    a market-wide switch → evidence counts in WINDOWS (refusals closer than 6 h = one window; the window-units rule).
-🔒 ALERT   at the first 8 windows with a priced refusal (read once, frozen in reports/SCOUT_EXH_CROWDED_694.json, gitignored): Σ of the windows' mean
+🔒 ALERT   at the first 8 windows with a priced refusal (read once, frozen in reports/SCOUT_EXH_CROWDED_694_rb793.json, gitignored): Σ of the windows' mean
            priced % > 0 AND more than half the windows positive → REVIEW (the block cost money — operator decides) · else KEEP.
 EVIDENCE   backtest 2024–26 (today's exit): zone 426 · 46 % · +0.03 vs 1,876 · +1.01 (CI −1.50 … −0.48, 5 / 5 half-years); DCR +1.119 → +1.142 %/day,
            max DD −55.3 → −39.7 %; B28 5 · 0 W · −4.92 (in-sample).
+🔁 RE-BASED 2026-12-19 (DECISION_LOG 794): EXH TP cap 7 → 6 (DL 793) → fresh count from the DL 793 deploy + 10 min (the later of the line's own
+                commit and the re-base commit; either not in git → NOT EVALUABLE) · fresh state file (the old verdict file is kept, never read).
 Usage: venv/bin/python -I scripts/scout_exh_crowded_694.py"""
 import os
 import sys
@@ -28,7 +30,8 @@ XO = SO.XO                                      # NetStop
 
 DL, LINE = 694, "EXH_CROWDED_SHORTS"
 GAP_MS, N_WIN = 6 * 3_600_000, 8
-STATE = os.path.join(_R, "reports", "SCOUT_EXH_CROWDED_694.json")
+STATE = os.path.join(_R, "reports", "SCOUT_EXH_CROWDED_694_rb793.json")
+REBASE_DL = 793   # 🔁 (DECISION_LOG 794) EXH TP cap 7 → 6 (DL 793) → fresh count from the DL 793 deploy + 10 min (fresh _rb793 state file)
 KEY = "WINDOWS@694"
 
 
@@ -83,9 +86,9 @@ def report(journal, now_ms=None, state_path=STATE, floor_ms="auto"):
            "evidence: backtest 426 · +0.03 vs +1.01, DCR +1.119 → +1.142 %/day, max DD −55.3 → −39.7 %"]
     if floor_ms == "auto":
         import scout_gatekit as GK
-        floor_ms = GK.dl_deploy_ms(DL, label=f"EXH_CROWDED_SHORTS (DECISION_LOG {DL})")
+        floor_ms = GK.rebased_floor_ms(GK.dl_deploy_ms(DL, label=f"EXH_CROWDED_SHORTS (DECISION_LOG {DL})"), REBASE_DL)   # 🔁 (794) the later of both
     if floor_ms is None:
-        return "\n".join(out + [f"  ⚠ NOT EVALUABLE — the DECISION_LOG {DL} commit is not in git yet: nothing counted"])
+        return "\n".join(out + [f"  ⚠ NOT EVALUABLE — the DECISION_LOG {DL} / {REBASE_DL} commit is not in git yet: nothing counted"])
     coh = cohort(journal, floor_ms)
     cache = SO._load(SO.CACHE) or {}
     rows, nodata, halted = [], [], None

@@ -139,6 +139,18 @@ def dl_deploy_ms(dl, lag_min=10, label=None, commits=None, root=None):
     return int(ct) * 1000 + int(lag_min) * 60_000
 
 
+def rebased_floor_ms(base_ms, rebase_dl, lag_min=10, label=None, commits=None, root=None):
+    """(DECISION_LOG 794) the count floor of an observation line RE-BASED on an exit change (DL 406): the LATER of the line's own floor
+    (base_ms — usually its own DL commit + lag) and the re-base DL commit + lag_min. Either missing → None (NOT EVALUABLE — never
+    'counted from now'; the re-base lookup warns loudly)."""
+    if base_ms is None:
+        return None
+    kw = dict(lag_min=lag_min, label=label or f"DECISION_LOG {dl_from_tag(rebase_dl)} (re-base)")
+    kw.update({k: v for k, v in (("commits", commits), ("root", root)) if v is not None})   # keyword-only: test doubles of dl_deploy_ms stay valid
+    r = dl_deploy_ms(rebase_dl, **kw)
+    return None if r is None else max(int(base_ms), int(r))
+
+
 def tag_commit_ts(tag, commits=None, root=None):
     """drop-in for the old `git log --grep=<tag> --fixed-strings` readers: a DL tag → its commit unix seconds via dl_commit_ts; a tag that
     names no DL number (self-test sentinels such as '(no such commit — selftest)') → None."""

@@ -148,7 +148,7 @@ def test_registry_and_hook():
     assert "scout_willy_ht_lines.py" in OR.classified()
     assert OR.BOOKED["scout_willy_ht_lines.py"]["frenzy_willy_ht_tp_pct"] == 6.0   # 🔁 re-based DL 608 (587: 5.0)
     src = open(os.path.join(ROOT, "scripts", "opportunity_scout.py"), encoding="utf-8").read()
-    assert "import scout_willy_ht_lines" in src and "import scout_exh_tp7_609" in src and "import scout_ht_tp6_608" in src   # (609: the 579 gate retired)
+    assert "import scout_willy_ht_lines" in src and "import scout_exh_tp6_793" in src and "import scout_ht_tp6_608" in src   # (609: the 579 gate retired · 794: tp7_609 → tp6_793)
     gi = open(os.path.join(ROOT, ".gitignore"), encoding="utf-8").read()
     for f in ("reports/SCOUT_WILLY_HT_LINES.json", "reports/.willy_ht_lines_cache.json", "reports/.exh_exit_override_cache.json"):
         assert f in gi

@@ -1,4 +1,4 @@
-"""🪜 DECISION_LOG 647 — EXH_RUNNER_F6: the EXH runner with a +6-net profit floor (observe only) — floor price, the floored walk inside
+"""🪜 DECISION_LOG 647 (🔁 794: frozen key EXH_RUNNER_F6@793) — EXH_RUNNER_F6: the EXH runner with a +6-net profit floor (observe only) — floor price, the floored walk inside
 price_fill, its own forward floor (the DL 647 commit) and frozen read; +5 shown as info, never deciding."""
 import json
 import os
@@ -86,12 +86,12 @@ def test_report_f6_counts_only_from_its_own_floor_and_freezes_once(tmp_path, mon
                            newest=pd.Timestamp("2026-12-09"), f6_since_ms=since647))
     assert "EXH_RUNNER_F6" in L and "IN-SAMPLE (before the DL 647 commit; never deciding): N 1 " in L
     assert "FORWARD (opened ≥ 2026-12-01 05:00 UTC): N 2 " in L and "info — floor +5" in L
-    rec = json.loads(st.read_text())["EXH_RUNNER_F6"]
+    rec = json.loads(st.read_text())["EXH_RUNNER_F6@793"]
     assert rec["verdict"] == "ARM_CANDIDATE" and "first 2 TP hits" in rec["detail"]
     L2 = "\n".join(S.report(frames={S.HT: _empty_ht(), S.EXH: exh}, since_ms=since636, era_ms={S.HT: since636, S.EXH: since636},
                             state_path=str(st), now_ms=T0 + 6 * DAYMS, bars_fn=bars_fn, funding_fn=lambda *a: 0.0,
                             newest=pd.Timestamp("2026-12-09"), f6_since_ms=since647))
-    assert "EXH_RUNNER_F6: **FROZEN" in L2 and json.loads(st.read_text())["EXH_RUNNER_F6"]["run_at"] == rec["run_at"]   # freeze once
+    assert "EXH_RUNNER_F6@793: **FROZEN" in L2 and json.loads(st.read_text())["EXH_RUNNER_F6@793"]["run_at"] == rec["run_at"]   # freeze once
 
 
 def test_f6_not_evaluable_before_the_647_commit(tmp_path, monkeypatch):
@@ -100,7 +100,7 @@ def test_f6_not_evaluable_before_the_647_commit(tmp_path, monkeypatch):
     L = "\n".join(S.report(frames={S.HT: _empty_ht(), S.EXH: _exh_frame([])}, since_ms=since, era_ms={S.HT: since, S.EXH: since},
                            state_path=str(tmp_path / "s.json"), now_ms=T0, bars_fn=lambda *a: [], funding_fn=lambda *a: 0.0,
                            newest=pd.Timestamp("2026-12-09")))
-    assert "EXH_RUNNER_F6: ⚠ NOT EVALUABLE" in L
+    assert "EXH_RUNNER_F6@793: ⚠ NOT EVALUABLE" in L
 
 
 def test_tp_below_the_floor_never_runs_delta_zero():
@@ -128,4 +128,4 @@ def test_f6_not_evaluable_count_ignores_fills_before_its_floor(tmp_path, monkeyp
     st = tmp_path / "s.json"
     S.report(frames={S.HT: _empty_ht(), S.EXH: exh}, since_ms=since636, era_ms={S.HT: since636, S.EXH: since636}, state_path=str(st),
              now_ms=T0 + 5 * DAYMS, bars_fn=bars_fn, funding_fn=lambda *a: 0.0, newest=pd.Timestamp("2026-12-09"), f6_since_ms=since647)
-    assert json.loads(st.read_text())["EXH_RUNNER_F6"]["verdict"] == "ARM_CANDIDATE"
+    assert json.loads(st.read_text())["EXH_RUNNER_F6@793"]["verdict"] == "ARM_CANDIDATE"

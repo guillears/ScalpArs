@@ -1604,7 +1604,7 @@ def run():
     except Exception as _etp_e:
         log(f"EXH_TOPPOS_CUT line failed: {_etp_e}")
         _rg_sec += ["## 🐋 EXH_TOPPOS_CUT", "", f"Unavailable this run ({str(_etp_e)[:120]}).", ""]
-    try:                                               # 🧨 Nov-30 EXH_SQUEEZE watch lines (DECISION_LOG 674; whole batch, today's filters, TP-7 exit)
+    try:                                               # 🧨 Nov-30 EXH_SQUEEZE watch lines (DECISION_LOG 674; whole batch, today's filters, today's exit — 🔁 794 TP 6)
         if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import scout_exh_squeeze_674 as _esq
@@ -1613,16 +1613,18 @@ def run():
         log(f"EXH_SQUEEZE lines failed: {_esq_e}")
         _rg_sec += ["## 🧨 EXH_SQUEEZE", "", f"Unavailable this run ({str(_esq_e)[:120]}).", ""]
     # ⛔ (DECISION_LOG 609) the DL 579 exit-override gate (TP 10 vs the study's TP 5) is RETIRED — the sleeve no longer runs TP 10
-    # (scout_exh_exit_override.py stays as the shared pricing library); its successor is the EXH_TP7 gate below
-    try:                                               # 🎯🔒 (DECISION_LOG 609) EXH TP 7 vs TP 10 on real fills — the revert gate of the TP-7 change
+    # (scout_exh_exit_override.py stays as the shared pricing library)
+    # ⛔ (DECISION_LOG 794) the DL 609 EXH_TP7 gate (TP 7 vs TP 10) is RETIRED — superseded by the DL 793 EXH_TP6 gate below (the sleeve runs
+    # TP 6 now); scout_exh_tp7_609.py stays as a module (its pure walkers), unhooked
+    try:                                               # 🎯🔒 (DECISION_LOG 793) EXH TP 6 vs TP 7 revert gate + 👁 EXH_TP5_X075 watch (batch review)
         _sd = os.path.dirname(os.path.abspath(__file__))
         _sd in sys.path or sys.path.insert(0, _sd)
-        import scout_exh_tp7_609 as _tp7
-        _rg_sec += _tp7.report(now_ms=now_ms)
-    except Exception as _tp7_e:
-        log(f"DL 609 EXH_TP7 gate failed: {_tp7_e}")
-        _rg_sec += ["## 🎯🔒 DL 609 EXH_TP7", "", f"Unavailable this run ({str(_tp7_e)[:120]}).", ""]
-    try:                                               # 4️⃣5️⃣👁 (DECISION_LOG 729) EXH TP 4 / TP 5 vs TP 7 on real fills — observe only
+        import scout_exh_tp6_793 as _tp6
+        _rg_sec += _tp6.report(now_ms=now_ms)
+    except Exception as _tp6_e:
+        log(f"DL 793 EXH_TP6 gate failed: {_tp6_e}")
+        _rg_sec += ["## 🎯🔒 DL 793 EXH_TP6", "", f"Unavailable this run ({str(_tp6_e)[:120]}).", ""]
+    try:                                               # 4️⃣5️⃣👁 (DECISION_LOG 729) EXH TP 4 / TP 5 vs today's TP (6 · 🔁 794) on real fills — observe only
         _sd = os.path.dirname(os.path.abspath(__file__))
         _sd in sys.path or sys.path.insert(0, _sd)
         import scout_exh_tp_shadow_729 as _etp729

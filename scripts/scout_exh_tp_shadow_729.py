@@ -5,18 +5,22 @@ operator 2026-12-12 "add TP 4 and TP 5 to the EXH shadow too"; OBSERVE only — 
 QUESTION   reports/TP4_EXH_DIST_2026-12-12.md (DL 728) + B29_EXH_WL §9 (DL 726): a lower EXH TP loses — B28 TP 4 −1.01 pts/fill
            (CI −1.67 … −0.20), B28+4 TP 5 −0.63; backtest 1,830 fills TP 4 −0.58 / TP 5 −0.37 per fill, 0 / 6 half-years at TP 4. This line
            tracks both on fresh real fills so a regime change would show up.
-RULE       every CLOSED EXHAUSTION_SHORT fill (both universes; NOSPOT_SHORT is its own sleeve, not read) that ran today's TP-7 exit
+RULE       every CLOSED EXHAUSTION_SHORT fill (both universes; NOSPOT_SHORT is its own sleeve, not read) that ran the TP-7 or today's TP-6 exit
            (services.exhaustion.exit_era_609) is walked on its own 1m path from the REAL fill price (scout_dist_tp_shadow.walk_x: from the minute
            after the fill, the fill's own stop first, maker TP ≥ 0.05 % through, 24 h, modelled slip on taker exits, entry leg per DL 584) at
-           TODAY (row_levels: min(20 × ATR, 7 %)) and at TP 4 / TP 5 (only when below the fill's own TP; else not a test). No funding (stated:
+           TODAY (row_levels: min(20 × ATR, the live cap — 6 % since DL 793)) and at TP 4 / TP 5 (only when below the fill's own TP; else not a test). No funding (stated:
            a lower TP holds shorter → funding would favour it slightly). Δ = net(TP X) − net(TODAY).
 INFO       every TP-7-era fill since the DL 609 commit is summarised per arm (Σ Δ, mean, better / worse share) — information only, never counted.
 🔒 READ    per arm, only fills opened ≥ the DL 729 commit + 10 min (B28 is in-sample — the studies were run on it); frozen ONCE on its own key
-           (EXH_TP4_SHADOW / EXH_TP5_SHADOW in reports/SCOUT_EXH_TP_SHADOW_729.json, gitignored) at the first k ≥ 30 priced fills on ≥ 10 UTC
+           (EXH_TP4_SHADOW / EXH_TP5_SHADOW in reports/SCOUT_EXH_TP_SHADOW_729_rb793.json) at the first k ≥ 30 priced fills on ≥ 10 UTC
            days: one-sided day-cluster bootstrap P(mean Δ > 0) ≥ 0.95 ∧ mean Δ without the best 5 % > 0 → SHIP CANDIDATE (operator decides,
-           with the EXH size) · else NO SHIP (keep TP 7); risk read (one-size DCR / max DD / worst day at 0.61) beside it. Holds: a kline fetch
+           with the EXH size) · else NO SHIP (keep today's TP); risk read (one-size DCR / max DD / worst day at 0.61) beside it. Holds: a kline fetch
            stopped this run · newest export < the prefix's last fill + 24 h · > 10 % of the prefix NOT EVALUABLE. A path still incomplete 48 h
            after entry → NOT_EVALUABLE. Same machinery as DIST_TP4_SHADOW (scout_dist_tp_shadow._paired_section). Summaries only.
+🔁 RE-BASED 2026-12-19 (DECISION_LOG 794): EXH TP cap 7 → 6 (DL 793) → "today" = the row's own level under the live cap (row_levels:
+           min(20 × ATR, 6 %); a TP-7 stamp above the cap is walked at 6); TP 4 / TP 5 vs today's TP (6); the READ counts fills opened ≥ the
+           LATER of the DL 729 commit and the DL 793 commit + 10 min (either not in git → NOT EVALUABLE) on a fresh state file
+           reports/SCOUT_EXH_TP_SHADOW_729_rb793.json (the old one is kept, never read). The info block still spans every fill since DL 609.
 Usage: venv/bin/python -I scripts/scout_exh_tp_shadow_729.py"""
 import json
 import os
@@ -39,7 +43,8 @@ from services.exhaustion import EXHAUSTION_SHORT, row_levels, entry_leg_slip, ex
 
 DL, ERA_DL = 729, 609
 ARMS = ((4.0, "EXH_TP4_SHADOW", "TP4"), (5.0, "EXH_TP5_SHADOW", "TP5"))
-STATE = os.path.join(_R, "reports", "SCOUT_EXH_TP_SHADOW_729.json")
+STATE = os.path.join(_R, "reports", "SCOUT_EXH_TP_SHADOW_729_rb793.json")
+REBASE_DL = 793   # 🔁 (DECISION_LOG 794) EXH TP cap 7 → 6 → fresh count from the DL 793 deploy + 10 min (fresh _rb793 state file)
 COLS = ("opened_at", "pair", "direction", "status", "entry_strategy", "pnl_percentage", "close_reason", "entry_price", "entry_exh_tp_pct",
         "entry_exh_sl_pct", "entry_exh_atr_pct", "entry_exh_model_slip_pct", "entry_depth_mode", "entry_depth_walk_pct")
 DAY, HOUR, STALE_H = _DT.DAY, _DT.HOUR, _DT.STALE_H
@@ -59,14 +64,14 @@ def _f(x):
 
 def report(frame=None, era_since_ms=None, since_ms=None, state_path=STATE, now_ms=None, bars_fn=None, newest=None, th=None):
     now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
-    L = [f"## 4️⃣5️⃣👁 EXH TP shadow (DECISION_LOG {DL}, OBSERVE only) — EXHAUSTION at TP 4 % / TP 5 % vs today's TP 7 on real fills "
+    L = [f"## 4️⃣5️⃣👁 EXH TP shadow (DECISION_LOG {DL}, OBSERVE only) — EXHAUSTION at TP 4 % / TP 5 % vs today's TP (6, DL 793) on real fills "
          "(1m walk from the real fill price, own stop first, TP ≥ 0.05 % through, 24 h, modelled slip, no funding)"]
     if era_since_ms is None:
         era_since_ms = _GK.dl_deploy_ms(ERA_DL, lag_min=10, label="EXH_TP_SHADOW era")
     if era_since_ms is None:
         return L + [f"⚠ NOT EVALUABLE — the DECISION_LOG {ERA_DL} commit is not in git; nothing is read.", ""]
     if since_ms is None:
-        since_ms = _GK.dl_deploy_ms(DL, lag_min=10, label="EXH_TP_SHADOW")
+        since_ms = _GK.rebased_floor_ms(_GK.dl_deploy_ms(DL, lag_min=10, label="EXH_TP_SHADOW"), REBASE_DL)   # 🔁 (794) the later of both (None → info only)
     th = th if th is not None else SimpleNamespace(**_DT._thresholds())
     a = _W.load(sleeve=EXHAUSTION_SHORT, cols=COLS) if frame is None else frame
     a = a[a.o >= pd.Timestamp(int(era_since_ms), unit="ms")].sort_values("o") if len(a) else a
@@ -84,7 +89,7 @@ def report(frame=None, era_since_ms=None, since_ms=None, state_path=STATE, now_m
     fwd = {x: dict(rows=[], ne=[], out=0) for x, _, _ in ARMS}
     for r in a.itertuples():
         if not exit_era_609(getattr(r, "entry_exh_tp_pct", None), getattr(r, "entry_exh_atr_pct", None), r.o):
-            continue                                            # not a TP-7-era fill (an older stamp / opened inside the deploy lag)
+            continue                                            # not a TP-7 / TP-6-era fill (an older stamp / opened inside the deploy lag)
         n_era += 1
         E, slip = _f(r.entry_price), _f(getattr(r, "entry_exh_model_slip_pct", None)) or 0.0
         tp0, sl = row_levels(r, th)
@@ -115,18 +120,20 @@ def report(frame=None, era_since_ms=None, since_ms=None, state_path=STATE, now_m
                 f["ne"].append(r.o)
             else:
                 f["rows"].append(None)                          # pending → the read waits here
-    L.append(f"  TP-7-era fills since the DECISION_LOG {ERA_DL} commit: {n_era}" + (f" · {n_ne_era} without a complete path" if n_ne_era else "")
-             + (f" · parity TP 7 walk vs booked: median |diff| {np.median(par):.2f}" if par else ""))
+    L.append(f"  TP-7 / TP-6-era fills since the DECISION_LOG {ERA_DL} commit: {n_era}" + (f" · {n_ne_era} without a complete path" if n_ne_era else "")
+             + (f" · parity today's-TP walk vs booked: median |diff| {np.median(par):.2f} (TP-7 rows above the cap are walked at 6 — not a parity row)" if par else ""))
+    if since_ms is None:
+        L.append(f"  ⚠ READ NOT EVALUABLE — the DECISION_LOG {DL} / {REBASE_DL} commit is not in git yet (🔁 794 re-base): information only.")
     newest = _DT.newest_export() if newest is None else newest
     for x, key, rk in ARMS:
         d = np.asarray(info[x], float)
-        pre = [(f"  every TP-7-era fill (information, never counted): {len(d)} tested · Σ Δ TP {x:g} − TP 7 {d.sum():+.2f} · mean {d.mean():+.2f} · "
-                f"better {100 * (d > 0).mean():.0f} % · worse {100 * (d < 0).mean():.0f} %") if len(d) else "  every TP-7-era fill: none tested yet"]
+        pre = [(f"  every TP-7 / TP-6-era fill (information, never counted): {len(d)} tested · Σ Δ TP {x:g} − today's TP {d.sum():+.2f} · mean {d.mean():+.2f} · "
+                f"better {100 * (d > 0).mean():.0f} % · worse {100 * (d < 0).mean():.0f} %") if len(d) else "  every TP-7 / TP-6-era fill: none tested yet"]
         f = fwd[x]
         L += _DT._paired_section(
             f["rows"], f["ne"], since_ms, st, state_path, now_ms, stopped, newest, dl=DL, key=key, alt=f"TP {x:g}", risk_name=rk,
-            title=f"### {'4️⃣' if x == 4.0 else '5️⃣'} {key} (DECISION_LOG {DL}, OBSERVE only) — TP {x:g} % (own stop / 24 h) vs today's TP 7",
-            evidence=EVIDENCE[x], pre=pre, base="TP 7", extra=(f" · {f['out']} with own TP ≤ {x:g} % (not a test)" if f["out"] else ""))
+            title=f"### {'4️⃣' if x == 4.0 else '5️⃣'} {key} (DECISION_LOG {DL}, OBSERVE only) — TP {x:g} % (own stop / 24 h) vs today's TP (6)",
+            evidence=EVIDENCE[x], pre=pre, base="today's TP", extra=(f" · {f['out']} with own TP ≤ {x:g} % (not a test)" if f["out"] else ""))
         try:                                                    # a freeze above wrote the file — the next arm must see it (both keys survive)
             with open(state_path) as fh:
                 cur = json.load(fh)

@@ -868,7 +868,7 @@
     "exhaustion_vol_decay_min": 0.6366,
     "exhaustion_spot_share_chg_max": -0.0066,
     "exhaustion_tp_atr_mult": 20.0,
-    "exhaustion_tp_cap_pct": 7.0,
+    "exhaustion_tp_cap_pct": 6.0,
     "exhaustion_sl_atr_mult": 1.5,
     "exhaustion_sl_cap_pct": 6.0,
     "exhaustion_max_hold_hours": 24.0,

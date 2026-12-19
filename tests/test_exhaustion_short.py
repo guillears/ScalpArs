@@ -174,7 +174,7 @@ def test_slippage_model_and_gate():
     assert X.exhaustion_gate(late_bad)[0] == "KEEP"                                         # FROZEN: the first 20 by open time
 
 
-def test_scout_reads_the_gate(tmp_path):
+def test_scout_reads_the_gate(tmp_path, monkeypatch):
     sys.path.insert(0, os.path.join(ROOT, "scripts"))
     import scout_exhaustion_short as SC
     rows = [dict(opened_at=f"2026-11-22 0{i}:00:00", closed_at="", pair=f"P{i}USDT", direction="SHORT", status="CLOSED",
@@ -187,9 +187,16 @@ def test_scout_reads_the_gate(tmp_path):
     pd.DataFrame(rows).to_csv(f, index=False)
     fills = SC.load_fills([str(f)])
     assert len(fills) == 5
-    out = SC.report(fills, pd.DataFrame())
+    out = SC.report(fills, pd.DataFrame(), since_ms=None)                                     # no date cut → the stamp era rule only
     assert "COLLECTING" in out and "3/20" in out and "earlier exit era (TP 5 / TP 10), not counted" in out and "OLDUSDT" in out and "TENUSDT" in out
-    assert "re-based 2026-11-21 on the DL 609 exit" in out
+    assert "re-based 2026-11-21 on the DL 609 exit" in out and "re-based 2026-12-19 (DL 794) on the DL 793 exit" in out
+    cut = int(pd.Timestamp("2026-11-22 01:30").value // 1_000_000)                            # 🔁 (794) the DL 793 cut: P0 / P1 opened before it
+    out = SC.report(fills, pd.DataFrame(), since_ms=cut)
+    assert "1/20" in out and "2 TP-7-era fill(s) opened before the DL 793 cut — not counted" in out
+    import scout_gatekit as _GK
+    real = _GK.dl_deploy_ms
+    monkeypatch.setattr(_GK, "dl_deploy_ms", lambda dl, **k: None if dl == 793 else real(dl, **k))
+    assert "NOT EVALUABLE — the DECISION_LOG 793 commit is not in git yet" in SC.report(fills, pd.DataFrame())   # default = the DL 793 cut
     import observe_registry as OR
     assert "scout_exhaustion_short.py" in OR.classified()
 
@@ -447,7 +454,7 @@ def test_momentum_switch_defaults_and_json():
 
 FIELDS = {"exhaustion_short_enabled": (False, True), "exhaustion_rsi_period": (14, 14), "exhaustion_rsi_level": (70.0, 70.0),
           "exhaustion_vol_decay_min": (0.6366, 0.6366), "exhaustion_spot_share_chg_max": (-0.0066, -0.0066), "exhaustion_tp_atr_mult": (3.0, 20.0),
-          "exhaustion_tp_cap_pct": (5.0, 7.0), "exhaustion_sl_atr_mult": (1.5, 1.5), "exhaustion_sl_cap_pct": (5.0, 6.0),   # 🎯 (609) TP cap 10 → 7
+          "exhaustion_tp_cap_pct": (5.0, 6.0), "exhaustion_sl_atr_mult": (1.5, 1.5), "exhaustion_sl_cap_pct": (5.0, 6.0),   # 🎯 (609) TP cap 10 → 7 · (793) 7 → 6
           "exhaustion_max_hold_hours": (24.0, 24.0), "exhaustion_max_hours_after_spike": (72.0, 72.0), "exhaustion_min_vol_usd": (20e6, 20e6),
           "exhaustion_invest_mult": (0.5, 0.5), "exhaustion_lev_mult": (0.25, 0.25), "resting_tp_exhaustion_enabled": (True, True)}
 

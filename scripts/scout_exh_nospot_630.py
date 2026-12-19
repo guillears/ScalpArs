@@ -34,7 +34,7 @@ CAVEATS         full size at aggTrade + 0.10 %: the depth guard (DL 583 / 584 / 
 GATE (frozen)   pre-committed 2026-11-23, read ONCE, alert-only: at the first prefix of ≥ 30 priced setups spanning ≥ 10 UTC days → the
                 one-sided 80 % LOWER bound of the mean (day-block bootstrap, seed 630) > 0 → REOPEN (the no-spot study is re-opened on
                 fresh evidence — NOT a switch: there is no toggle; any change goes through a full study + the locked bars) · else KEEP
-                (the block stands). Frozen in reports/SCOUT_EXH_NOSPOT_630.json. Counted setups are always a signal-time PREFIX: pricing
+                (the block stands). Frozen in reports/SCOUT_EXH_NOSPOT_630_rb793.json. Counted setups are always a signal-time PREFIX: pricing
                 pauses at the first setup whose path is still open (later setups' features + entry are still captured) and stops on a
                 network ceiling; a coin Binance answers 400 / 404 for (delisted) is NO_DATA for good, never a permanent pause. Shown
                 beside (information): the kept EXHAUSTION fills over the priced window, price-% from real entry / exit, fees in (FRENZY-universe fills only — the shared loader drops WIDE).
@@ -42,6 +42,8 @@ NETWORK         fapi klines 5m (weight 10) + aggTrades (weight 20) + 1m klines (
                 apart, stops above 1,000 used weight / on 418 / 429 (scout_exh_exit_override.NetStop). Results cached in
                 reports/.exh_nospot_630_cache.json (gitignored; written atomically, saved even when a run fails; an unreadable cache is
                 never overwritten — the run reports NOT EVALUABLE).
+🔁 RE-BASED 2026-12-19 (DECISION_LOG 794): EXH TP cap 7 → 6 (DL 793) → fresh count from the DL 793 deploy + 10 min (the later of the line's own
+                commit and the re-base commit; either not in git → NOT EVALUABLE) · fresh state file (the old verdict file is kept, never read).
 Usage: venv/bin/python -I scripts/scout_exh_nospot_630.py"""
 import json
 import math
@@ -70,7 +72,8 @@ GAP_GRACE_MS = 12 * 3_600_000                   # a short / gapped 1m answer is 
 GATE_N, GATE_DAYS = 30, 10
 LB_Q, BOOT_N, BOOT_SEED = 0.80, 2000, 630
 CACHE = os.path.join(_R, "reports", ".exh_nospot_630_cache.json")
-STATE = os.path.join(_R, "reports", "SCOUT_EXH_NOSPOT_630.json")
+STATE = os.path.join(_R, "reports", "SCOUT_EXH_NOSPOT_630_rb793.json")
+REBASE_DL = 793   # 🔁 (DECISION_LOG 794) EXH TP cap 7 → 6 (DL 793) → fresh count from the DL 793 deploy + 10 min (fresh _rb793 state file)
 CONFIG = os.path.join(_R, "trading_config.json")
 OUT_CODES = ("OUT_NO_DATA", "OUT_NO_SIGNAL", "OUT_VOL24", "OUT_VOL_DECAY")
 FINAL = ("PRICED", "NO_ENTRY", "NO_DATA") + OUT_CODES
@@ -429,9 +432,9 @@ def report(journal, fills=None, now_ms=None, state_path=STATE, floor_ms="auto", 
            f"+0.18 % (last 2 days, real entries: 18 · −2.3 %)"]
     if floor_ms == "auto":
         import scout_gatekit as GK
-        floor_ms = GK.dl_deploy_ms(DL, label=f"EXH_NO_SPOT watch (DECISION_LOG {DL})")
+        floor_ms = GK.rebased_floor_ms(GK.dl_deploy_ms(DL, label=f"EXH_NO_SPOT watch (DECISION_LOG {DL})"), REBASE_DL)   # 🔁 (794) the later of both
     if floor_ms is None:
-        out.append(f"  ⚠ NOT EVALUABLE — the DECISION_LOG {DL} commit is not in git yet: nothing counted")
+        out.append(f"  ⚠ NOT EVALUABLE — the DECISION_LOG {DL} / {REBASE_DL} commit is not in git yet: nothing counted")
         return "\n".join(out)
     cache = _load(cache_path)
     if cache is None:

@@ -27,7 +27,7 @@ RULES      (each priced from the REAL booked TP fill: touch = closed_at, TP pric
               exits a mean floor Δ < −2.0 pp = floor slippage worse than modelled; Σ Δ < −25 pp at any read = the runner is far behind.
               Priced power (backtest distribution): P(Σ < 0 | the edge is real) at 40 hits ≈ 23 %.
   EXH_RUNNER  the first 50 priced TP hits spanning ≥ 10 UTC days: the one-sided 90 % LOWER bound of mean Δ (day-block bootstrap, 2,000, seed 636)
-              > 0 → ARM CANDIDATE · else KEEP TP 7. (At the backtest's +0.65 / hit a 50-hit read has ≈ 31 % chance of a negative mean.)
+              > 0 → ARM CANDIDATE · else KEEP today's TP. (At the backtest's +0.65 / hit a 50-hit read has ≈ 31 % chance of a negative mean.)
   Freezing waits while a fetch stopped this run, the newest orders export is < the deciding (k-th) fill's open + 24 h (both sleeves
   force-close 24 h after the open, so no earlier-opened fill can still be open), a deciding fill lacks funding, or > 10 % of the forward
   fills up to the k-th are NOT EVALUABLE. The study period
@@ -50,6 +50,11 @@ RULES      (each priced from the REAL booked TP fill: touch = closed_at, TP pric
            TP 7. Same freeze holds. Fills before the DL 647 commit = an IN-SAMPLE block, never deciding.
            A hit whose TP sits below the floor (low ATR: TP < ≈ 6.1 %) cannot run under this rule → it sells at TP and enters the read as
            Δ 0 ('tp<floor'; counted, conservative — zeros only make ARM harder). The +5 info arm never holds the plain / F6 read.
+🔁 RE-BASED 2026-12-19 (DECISION_LOG 794) — the EXH part only (HT untouched): EXH TP cap 7 → 6 (DL 793) → EXH_RUNNER and EXH_RUNNER_F6 count
+           FORWARD fills opened ≥ the LATER of their own floor (DL 636 / 647) and the DL 793 commit + 10 min (either not in git → NOT EVALUABLE);
+           every earlier TP-7-era hit is IN-SAMPLE (never deciding); fresh frozen keys EXH_RUNNER@793 / EXH_RUNNER_F6@793 (the old keys stay in
+           the file, never read). ⚠ EXH_RUNNER_F6 at TP 6: the floor +6 net sits ABOVE every TP 6 level (TP ≤ 6 < ≈ 6.1) → every hit is
+           'tp<floor' Δ 0 and the read is KEEP by construction — shown, flagged; the operator retires it or re-registers a lower floor.
 OUTPUT     summaries only (operator 11-23): N · Σ / mean / median Δ · $ at one size (0.61 × $10k) · exit mix · best · without the best · funding.
 Usage: venv/bin/python -I scripts/scout_tp_runner_636.py"""
 import json
@@ -87,8 +92,9 @@ HT_N, HT_FLOOR_MIN_N, HT_FLOOR_WARN, HT_BEHIND = 40, 10, -2.0, -25.0
 SURGE_CUT, SURGE_N, SURGE_N2, SURGE_KEY, SURGE_DL = 1.2863, 30, 60, "HT_RUNNER_SURGE", 638   # (638) cut frozen = the backtest median (1.28629)
 EXH_N, EXH_DAYS, EXH_Q, BOOT_N, SEED = 50, 10, 0.90, 2000, 636
 ONE_SIZE_USD = 0.61 * 10_000
-LINES = {HT: "HT_RUNNER", EXH: "EXH_RUNNER"}
-F6_DL, F6_KEY, EXH_FLOOR_NET, EXH_FLOOR_INFO = 647, "EXH_RUNNER_F6", 6.0, 5.0     # 🪜 (647) the floored EXH runner (+5 = info only)
+LINES = {HT: "HT_RUNNER", EXH: "EXH_RUNNER@793"}   # 🔁 (794) the EXH key re-based on the TP-6 exit
+F6_DL, F6_KEY, EXH_FLOOR_NET, EXH_FLOOR_INFO = 647, "EXH_RUNNER_F6@793", 6.0, 5.0     # 🪜 (647) the floored EXH runner (+5 = info only) · 🔁 (794) fresh key
+REBASE_DL = 793   # 🔁 (DECISION_LOG 794) EXH TP cap 7 → 6 → the EXH lines count from the DL 793 deploy + 10 min (fresh @793 keys; HT untouched)
 
 
 def _f(x):
@@ -237,8 +243,8 @@ def exh_read(rows):
             cut = rows[:k]
             m, lb = float(np.mean([x for _, x in cut])), lower_bound(cut)
             info = f"first {k} TP hits on {len({d for d, _ in cut})} days: mean Δ {m:+.2f} pp · {EXH_Q:.0%} lower bound {lb:+.2f}"
-            return (("ARM_CANDIDATE", info + " — runner shown better than TP 7: arm candidate (operator decides)", k) if lb > 0 else
-                    ("KEEP_TP", info + " — not shown better: keep TP 7", k))
+            return (("ARM_CANDIDATE", info + " — runner shown better than today's TP: arm candidate (operator decides)", k) if lb > 0 else
+                    ("KEEP_TP", info + " — not shown better: keep today's TP", k))
     n = len(rows)
     return "COLLECTING", (f"⏳ {n}/{EXH_N} TP hits on {len({d for d, _ in rows})}/{EXH_DAYS} days" +
                           (f" · running mean Δ {np.mean([x for _, x in rows]):+.2f} (not judged)" if n else "")), None
@@ -424,15 +430,21 @@ def _col(a, c):
     return a[c] if c in a.columns else pd.Series([None] * len(a), index=a.index)
 
 
-def report(frames=None, since_ms=None, era_ms=None, state_path=STATE, now_ms=None, bars_fn=None, funding_fn=None, newest=None, f6_since_ms=None):
-    """frames / era_ms = {sleeve: …} (tests); since_ms = the DL 636 forward floor; f6_since_ms = the DL 647 floor (EXH_RUNNER_F6)."""
+def report(frames=None, since_ms=None, era_ms=None, state_path=STATE, now_ms=None, bars_fn=None, funding_fn=None, newest=None, f6_since_ms=None,
+           exh_since_ms=None):
+    """frames / era_ms = {sleeve: …} (tests); since_ms = the DL 636 forward floor; f6_since_ms = the DL 647 floor (EXH_RUNNER_F6);
+    exh_since_ms = the EXH_RUNNER forward floor (🔁 794: default = the later of since_ms and the DL 793 commit + 10 min when since_ms was not
+    given; a given since_ms is used as is — tests)."""
     now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
     L = [f"## 🏃👁 TP_RUNNER observe lines (DECISION_LOG {DL}) — HT 4 × ATR + floor +5 · EXH 4 × ATR, stop kept, no floor — "
          "runner Δ vs the booked maker TP (pp of entry, funding incl.) · 🪜 EXH floor +6 (DL 647)", ""]
+    given = since_ms is not None
     if since_ms is None:
         since_ms = _GK.dl_deploy_ms(DL, lag_min=0, label="TP_RUNNER")
     if since_ms is None:
         return L + [f"⚠ NOT EVALUABLE — the DECISION_LOG {DL} commit is not in git yet; nothing is counted.", ""]
+    if exh_since_ms is None:          # 🔁 (794) the EXH lines re-based on the TP-6 exit (None = NOT EVALUABLE for EXH only)
+        exh_since_ms = since_ms if given else _GK.rebased_floor_ms(since_ms, REBASE_DL, label=f"EXH_RUNNER re-base (DL {REBASE_DL})")
     try:
         with open(state_path) as fh:
             st = json.load(fh)
@@ -446,11 +458,16 @@ def report(frames=None, since_ms=None, era_ms=None, state_path=STATE, now_ms=Non
     newest = _DT.newest_export() if newest is None else newest
     for sleeve, side, era_dl in ((HT, 1, 608), (EXH, -1, 609)):
         key = LINES[sleeve]
+        fwd_ms = since_ms if sleeve == HT else exh_since_ms
+        if fwd_ms is None:
+            L += [f"### {key} — EXHAUSTION_SHORT TP hits", f"  ⚠ NOT EVALUABLE — the DECISION_LOG {REBASE_DL} commit (🔁 794 re-base on the TP-6 exit) is "
+                  "not in git yet; nothing is counted.", ""]
+            continue
         e0 = (era_ms or {}).get(sleeve) if era_ms is not None else _GK.dl_deploy_ms(era_dl, lag_min=10, label=key + " era")
         a = _cohort(sleeve, frames.get(sleeve, pd.DataFrame(columns=list(COLS) + ["o"])) if frames is not None else None)
         fwd, ins, pend, ne, ne_fwd_o = [], [], 0, {}, []
         for r in (a.itertuples() if len(a) else []):
-            is_fwd = r.o >= pd.Timestamp(int(since_ms), unit="ms")
+            is_fwd = r.o >= pd.Timestamp(int(fwd_ms), unit="ms")
             if not is_fwd and (e0 is None or r.o < pd.Timestamp(int(e0), unit="ms")):
                 continue                        # an older exit era (e.g. the pre-DL 608 high-target HT fills) — in neither block
             pr = price_fill(r, side, now_ms, bud, bars_fn, funding_fn)
@@ -470,8 +487,8 @@ def report(frames=None, since_ms=None, era_ms=None, state_path=STATE, now_ms=Non
             else:
                 ins.append(pr)
         L.append(f"### {key} — {'WILLY_HT' if sleeve == HT else 'EXHAUSTION_SHORT'} TP hits")
-        L.append(f"  IN-SAMPLE (study period, exit era DL {era_dl} → DL {DL}; never deciding): {summary(ins)}")
-        L.append(f"  FORWARD (opened ≥ {pd.Timestamp(int(since_ms), unit='ms'):%Y-%m-%d %H:%M} UTC): {summary(fwd)}"
+        L.append(f"  IN-SAMPLE (study period, exit era DL {era_dl} → DL {DL if sleeve == HT else str(DL) + ' / ' + str(REBASE_DL)}; never deciding): {summary(ins)}")
+        L.append(f"  FORWARD (opened ≥ {pd.Timestamp(int(fwd_ms), unit='ms'):%Y-%m-%d %H:%M} UTC): {summary(fwd)}"
                  + (f" · ≥ {pend} pending (the forward read waits at the first)" if pend else "") + (f" · not evaluable {ne}" if ne else ""))
         if sleeve == HT:
             v, txt, k = ht_read([x["d"] for x in fwd], [x["why"] for x in fwd])
@@ -485,9 +502,9 @@ def report(frames=None, since_ms=None, era_ms=None, state_path=STATE, now_ms=Non
             L.append(f"     FORWARD: {surge_summary(fwd)}")
             reads.append((SURGE_KEY,) + surge_read(fwd) + (fwd,))
         else:                                   # 🪜 (647) EXH_RUNNER_F6 — the floored runner, its own forward floor and frozen read
-            f6s = f6_since_ms if f6_since_ms is not None else _GK.dl_deploy_ms(F6_DL, lag_min=0, label=F6_KEY)
+            f6s = f6_since_ms if f6_since_ms is not None else _GK.rebased_floor_ms(_GK.dl_deploy_ms(F6_DL, lag_min=0, label=F6_KEY), REBASE_DL)   # 🔁 (794)
             if f6s is None:
-                L.append(f"  🪜 {F6_KEY}: ⚠ NOT EVALUABLE — the DECISION_LOG {F6_DL} commit is not in git yet; nothing is counted.")
+                L.append(f"  🪜 {F6_KEY}: ⚠ NOT EVALUABLE — the DECISION_LOG {F6_DL} / {REBASE_DL} commit is not in git yet; nothing is counted.")
             else:
                 t6 = pd.Timestamp(int(f6s), unit="ms")
                 pre6, fw6 = ins + [x for x in fwd if x["o"] < t6], [x for x in fwd if x["o"] >= t6]
@@ -496,8 +513,14 @@ def report(frames=None, since_ms=None, era_ms=None, state_path=STATE, now_ms=Non
                          f"IN-SAMPLE (before the DL {F6_DL} commit; never deciding): {summary(floor_rows(pre6))}")
                 L.append(f"     FORWARD (opened ≥ {t6:%Y-%m-%d %H:%M} UTC): {summary(ff)}" + (f" · {nfl} floored walk(s) unpriced" if nfl else ""))
                 L.append(f"     info — floor +{EXH_FLOOR_INFO:g} (never deciding): {summary(floor_rows(fw6, 'f5'))}")
+                L.append(f"     ⚠ (794) at TP 6 the floor +{EXH_FLOOR_NET:g} net sits above every TP level → every hit is 'tp<floor' Δ 0 and this read is KEEP "
+                         "by construction — operator: retire it or re-register a lower floor.")
                 v6, txt6, k6 = exh_read([(x["day"], x["d"]) for x in ff])
-                reads.append((F6_KEY, v6, txt6, k6, ff))
+                if ff and all(x.get("why_f6", x.get("why")) == "tp<floor" or abs(float(x["d"])) < 1e-12 for x in ff):
+                    # (review 794 F3) a read that can only say KEEP is never frozen as evidence — shown, not appended to the freezing reads
+                    L.append(f"     ⏸ {F6_KEY}: every forward hit is Δ 0 by construction → NOT frozen (KEEP would be mechanical, not evidence)")
+                else:
+                    reads.append((F6_KEY, v6, txt6, k6, ff))
         for key_, v_, txt_, k_, src in reads:
             hold = []
             if stopped:

@@ -13,6 +13,9 @@ GATE (frozen)   services.exhaustion.exhaustion_gate (the SAME function as the da
                 → OFF · else KEEP (paper). A fill without the stamp is re-priced from its notional and entry_exh_q5_usd.
 JOURNAL         e=EXHAUSTION rows of the decisions exports: every evaluated signal with its status / block — the tally per block is printed
                 (what the rule refused, what the open path refused).
+🔁 RE-BASED 2026-12-19 (DECISION_LOG 794): EXH TP cap 7 → 6 (DL 793) → the count restarts at the fills opened ≥ the DL 793 commit + 10 min
+                (TP-7-era stamp rules still apply: a TP ≤ 6 stamp passes exit_era_609; the date cut does the era split; not in git → NOT
+                EVALUABLE, nothing counted). No state file: the gate is the first 20 by open time of the counted fills (fresh from the cut).
 NETWORK         none. Usage: venv/bin/python scripts/scout_exhaustion_short.py"""
 import os
 import sys
@@ -27,6 +30,7 @@ import export_glob as _EG                                    # noqa: E402  🗄 
 from services.exhaustion import EXHAUSTION_SHORT, exhaustion_gate, model_slip_pct, gate_net_pct, entry_leg_slip, GATE_N, exit_era_579, exit_era_609   # noqa: E402
 
 DL = 578
+REBASE_DL = 793   # 🔁 (DECISION_LOG 794) EXH TP cap 7 → 6 → the gate counts fills opened ≥ the DL 793 commit + 10 min
 ORDER_PATTERN = os.path.expanduser("~/Downloads/scalpars_orders_paper_*.csv")
 DEC_PATTERNS = (os.path.expanduser("~/Downloads/scalpars_decisions_*.csv"), os.path.join(_R, "reports", "BASELINE*_decisions.csv"))
 ORDER_COLS = ("opened_at", "closed_at", "pair", "direction", "status", "entry_strategy", "pnl", "pnl_percentage", "close_reason",
@@ -101,17 +105,30 @@ def load_journal(paths=None) -> pd.DataFrame:
     return frenzy_universe(pd.concat(fr, ignore_index=True).drop_duplicates(["pair", "exh_signal_at"], keep="last"), "exh_universe")   # 🌐 (585)
 
 
-def report(fills: pd.DataFrame, journal: pd.DataFrame) -> str:
+def report(fills: pd.DataFrame, journal: pd.DataFrame, since_ms="auto") -> str:
+    """since_ms "auto" → the DL 793 commit + 10 min (🔁 794; not in git → NOT EVALUABLE, nothing counted) · a number = the cut given
+    (tests) · None → no date cut (the stamp era rule only)."""
     out = [f"🪫 EXHAUSTION_SHORT revert gate (DECISION_LOG {DL}, paper, declared override) — 🔁 re-based 2026-11-21 on the DL 609 exit "
-           "(TP min(20 × ATR, 7 %) / SL ≤ 6 %; was DL 579 TP ≈ 10 %): the count starts at the first fill of that exit · 🌐 FRENZY universe only (WIDE: DL 585 gate)"]
+           "(TP min(20 × ATR, 7 %) / SL ≤ 6 %; was DL 579 TP ≈ 10 %) · 🔁 re-based 2026-12-19 (DL 794) on the DL 793 exit (TP cap 6): "
+           "the count starts at the first fill of that exit · 🌐 FRENZY universe only (WIDE: DL 585 gate)"]
+    if isinstance(since_ms, str) and since_ms == "auto":
+        import scout_gatekit as _GK
+        since_ms = _GK.dl_deploy_ms(REBASE_DL, lag_min=10, label=f"EXHAUSTION_SHORT revert gate (DL {DL}, re-based on DL {REBASE_DL})")
+        if since_ms is None:
+            out.append(f"  ⚠ NOT EVALUABLE — the DECISION_LOG {REBASE_DL} commit is not in git yet: nothing counted")
+            return "\n".join(out)
     fills = frenzy_universe(fills, "entry_exh_universe")   # 🌐 (585 review I2)
     journal = frenzy_universe(journal, "exh_universe")
     if len(fills):
         era = fills.apply(lambda r: exit_era_609(r.entry_exh_tp_pct, r.entry_exh_atr_pct, r.o), axis=1).astype(bool)   # 🔁 (609) the TP-7 era (stamp + date)
+        early = (fills.o < pd.Timestamp(int(since_ms), unit="ms")) if since_ms is not None else pd.Series(False, index=fills.index)
+        n_early = int((era & early).sum())
+        if n_early:
+            out.append(f"  ({n_early} TP-7-era fill(s) opened before the DL {REBASE_DL} cut — not counted; 🔁 794 re-base)")
         for r in fills[~era].itertuples():
             tag = "earlier exit era (TP 5 / TP 10)" if pd.notna(pd.to_numeric(r.entry_exh_tp_pct, errors="coerce")) else "unstamped"
             out.append(f"  ({tag}, not counted) {str(r.o)[:16]} {r.pair} {float(r.pnl_percentage):+.2f}% {r.close_reason}")
-        fills = fills[era]
+        fills = fills[era & ~early]
     rows = [(r.o, float(r.pnl_percentage), r.close_reason, r.slip, entry_leg_slip(r.slip, r.entry_depth_mode, r.entry_depth_walk_pct))
             for r in fills.itertuples()]   # 📖📐 (584, deep review I2) entry leg = slip − walk on impact-mode fills (no double count)
     v, txt = exhaustion_gate(rows)

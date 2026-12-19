@@ -66,6 +66,17 @@ def test_missing_dl_is_not_evaluable(capsys):
     assert GK.dl_deploy_ms(263, 10, commits=LOG) == 2000 * 1000 + 600_000
 
 
+def test_rebased_floor_ms_later_of_both_794(capsys):
+    """(DL 794) re-based floor = the LATER of the line's own floor and the re-base DL commit + lag; either missing → None."""
+    own = GK.dl_deploy_ms(250, 10, commits=LOG)                                   # 1000 s + 10 min
+    assert GK.rebased_floor_ms(own, 316, 10, commits=LOG) == 3000 * 1000 + 600_000   # re-base later → it wins
+    assert GK.rebased_floor_ms(9_999_999_999, 316, 10, commits=LOG) == 9_999_999_999   # own floor later → it wins
+    assert GK.rebased_floor_ms(own, 263, 0, commits=LOG) == 2000 * 1000            # lag honoured
+    assert GK.rebased_floor_ms(None, 316, commits=LOG) is None                     # own floor missing → NOT EVALUABLE
+    assert GK.rebased_floor_ms(own, 998, label="TEST_REBASE_998", commits=LOG) is None   # re-base commit missing → NOT EVALUABLE
+    assert "TEST_REBASE_998" in capsys.readouterr().err
+
+
 def test_real_repo_ec98aea():
     """the motivating miss: the GVOL gate-off commit ec98aea is titled '(DECISION_LOG 261, 262, 263)'."""
     hit = GK.find_dl_commit(263)

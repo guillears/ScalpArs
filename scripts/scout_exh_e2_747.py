@@ -9,11 +9,13 @@ WHAT       services/exhaustion.e2_block refuses a FRENZY-universe EXHAUSTION_SHO
 PRICE      scout_exh_ssc_oivol.price_signal (the same machinery as the DL 582 / 650 / 694 gates): the journaled decision price, 1m path, the
            signal's own TP / SL (today's EXH exit), modelled slip on entry and a taker exit, 24 h. Funding NOT priced (stated).
 COHORT     BLOCKED EXH_E2 journal rows with a signal at / after the DECISION_LOG 747 commit (forward only), one per (pair, signal bar), time order.
-🔒 ALERT   read ONCE, frozen in reports/SCOUT_EXH_E2_747.json (gitignored): the first 10 PRICED blocked signals (a time-order prefix — a pricing
+🔒 ALERT   read ONCE, frozen in reports/SCOUT_EXH_E2_747_rb793.json (gitignored): the first 10 PRICED blocked signals (a time-order prefix — a pricing
            pause stops the walk, never skips) Σ net % > 0 → REVERT ALERT (the block refused profitable shorts — the operator decides; never
            automatic) · else KEEP.
 EVIDENCE   backtest 1,672 EXH fills 2024–26 at today's exit: zone 39 · 33 % · −0.86 vs +1.20; blocking total +1,946 → +1,979, DCR +1.19 → +1.21
            %/day, max DD −41.3 → −36.5 % (DESIGN 11 · −1.00, HOLDOUT 28 · −0.80); the locked bar missed only confidence (P 0.83 < 0.95).
+🔁 RE-BASED 2026-12-19 (DECISION_LOG 794): EXH TP cap 7 → 6 (DL 793) → fresh count from the DL 793 deploy + 10 min (the later of the line's own
+                commit and the re-base commit; either not in git → NOT EVALUABLE) · fresh state file (the old verdict file is kept, never read).
 Usage: venv/bin/python -I scripts/scout_exh_e2_747.py"""
 import os
 import sys
@@ -29,7 +31,8 @@ XO = SO.XO                                      # NetStop
 
 DL, LINE = 747, "EXH_E2"
 N_GATE = 10
-STATE = os.path.join(_R, "reports", "SCOUT_EXH_E2_747.json")
+STATE = os.path.join(_R, "reports", "SCOUT_EXH_E2_747_rb793.json")
+REBASE_DL = 793   # 🔁 (DECISION_LOG 794) EXH TP cap 7 → 6 (DL 793) → fresh count from the DL 793 deploy + 10 min (fresh _rb793 state file)
 KEY = "FIRST10@747"
 
 
@@ -74,9 +77,9 @@ def report(journal, now_ms=None, state_path=STATE, floor_ms="auto"):
            "evidence: backtest zone 39 · 33 % · −0.86 vs +1.20, DCR +1.19 → +1.21 %/day, max DD −41.3 → −36.5 %"]
     if floor_ms == "auto":
         import scout_gatekit as GK
-        floor_ms = GK.dl_deploy_ms(DL, label=f"EXH_E2 (DECISION_LOG {DL})")
+        floor_ms = GK.rebased_floor_ms(GK.dl_deploy_ms(DL, label=f"EXH_E2 (DECISION_LOG {DL})"), REBASE_DL)   # 🔁 (794) the later of both
     if floor_ms is None:
-        return "\n".join(out + [f"  ⚠ NOT EVALUABLE — the DECISION_LOG {DL} commit is not in git yet: nothing counted"])
+        return "\n".join(out + [f"  ⚠ NOT EVALUABLE — the DECISION_LOG {DL} / {REBASE_DL} commit is not in git yet: nothing counted"])
     coh = cohort(journal, floor_ms)
     cache = SO._load(SO.CACHE) or {}
     nets, nodata, halted = [], [], None

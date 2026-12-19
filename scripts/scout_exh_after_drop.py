@@ -16,8 +16,10 @@ FROZEN BAR at the first prefix where the ZONE reaches N ≥ 15 on ≥ 8 UTC days
            zone avg ≥ 0 or ≥ the rest avg → RETIRED · FILTER CANDIDATE (operator decides; never automatic) iff zone WR < 42.2 % (the sleeve's
            breakeven at TP 7, FROZEN from TP_GRID_2026-11-20_EXH; 35.0 % at TP 10 before the DL 609 re-base) ∧ zone mean < 0 at day-bootstrap P(mean < 0) ≥ 0.95
            ∧ no day / pair ≥ 50 % of the zone's gross loss · else KEEP OBSERVING. Booked P&L → pinned to the EXH exit keys in observe_registry.
-STATE      reports/SCOUT_EXH_AFTER_DROP_609.json (gitignored).
+STATE      reports/SCOUT_EXH_AFTER_DROP_609_rb793.json (gitignored).
 🔁 RE-BASED 2026-11-21 (DECISION_LOG 609): fills opened ≥ the DL 609 commit + 10 min, TP-7 breakeven 42.2 % (nothing had frozen).
+🔁 RE-BASED 2026-12-19 (DECISION_LOG 794): EXH TP cap 7 → 6 (DL 793) → fresh count from the DL 793 deploy + 10 min (the later of the line's own
+           commit and the re-base commit; either not in git → NOT EVALUABLE) · fresh state file (the old verdict file is kept, never read).
 Usage: venv/bin/python -I scripts/scout_exh_after_drop.py"""
 import math
 import os
@@ -42,7 +44,8 @@ HOLD_MIN = 24 * 60                  # the verdict freezes once a LATER EXH fill 
 COL = "entry_exh_ret_1h_pct"
 CANDIDATE = "FILTER CANDIDATE (operator decides; never automatic)"
 _ROOT = os.path.dirname(_D)
-STATE = os.path.join(_ROOT, "reports", "SCOUT_EXH_AFTER_DROP_609.json")
+STATE = os.path.join(_ROOT, "reports", "SCOUT_EXH_AFTER_DROP_609_rb793.json")
+REBASE_DL = 793   # 🔁 (DECISION_LOG 794) EXH TP cap 7 → 6 (DL 793) → fresh count from the DL 793 deploy + 10 min (fresh _rb793 state file)
 
 
 def _f(x):
@@ -115,9 +118,9 @@ def run(now_ms=None, paths=None, state_path=STATE, since_ms=None):
     L = [f"## 📉 {LINE} — EXHAUSTION shorts after a −5 … −10 % hour (registered 2026-11-19, DECISION_LOG {DL}, OBSERVE only)", ""]
     given = since_ms
     if since_ms is None:
-        since_ms = _GK.dl_deploy_ms(DL_EXIT, lag_min=10, label=f"{LINE} (DL {DL}, re-based on DL {DL_EXIT})")
+        since_ms = _GK.rebased_floor_ms(_GK.dl_deploy_ms(DL_EXIT, lag_min=10, label=f"{LINE} (DL {DL}, re-based on DL {DL_EXIT})"), REBASE_DL)   # 🔁 (794) the later of both
     if since_ms is None:
-        return L + [f"⚠ NOT EVALUABLE — the DECISION_LOG {DL_EXIT} commit is not in git yet; nothing is counted.", ""]
+        return L + [f"⚠ NOT EVALUABLE — the DECISION_LOG {DL_EXIT} / {REBASE_DL} commit is not in git yet; nothing is counted.", ""]
     since = pd.Timestamp(int(since_ms), unit="ms")
     a = load(paths)
     newest = a.o.max() if len(a) else None

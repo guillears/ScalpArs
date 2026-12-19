@@ -123,7 +123,8 @@ def test_not_evaluable_without_the_commit(monkeypatch):
 
 def test_registry_and_scout_hook():
     assert "scout_exh_bear80_644.py" in OR.classified()
-    assert OR.BOOKED["scout_exh_bear80_644.py"]["exhaustion_tp_cap_pct"] == 7.0
+    assert OR.BOOKED["scout_exh_bear80_644.py"]["exhaustion_tp_cap_pct"] == 6.0   # 🔁 (794) re-based on the DL 793 TP-6 exit
+    assert B.REBASE_DL == 793 and B.STATE.endswith("SCOUT_EXH_BEAR80_644_rb793.json")
     op = _src("scripts/opportunity_scout.py")
     assert "import scout_exh_bear80_644 as _eb80" in op and "_rg_sec += _eb80.run(now_ms)" in op
     assert "reports/SCOUT_EXH_BEAR80_644.json" in _src(".gitignore")

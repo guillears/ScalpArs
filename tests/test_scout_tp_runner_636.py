@@ -184,7 +184,8 @@ def test_unread_funding_holds_then_counts_after_48h(tmp_path):
 def test_registry_and_hook():
     assert "scout_tp_runner_636.py" in OR.classified()
     w = OR.EXIT["scout_tp_runner_636.py"]["walks"]
-    assert w["frenzy_willy_ht_tp_pct"] == 6.0 and w["exhaustion_tp_cap_pct"] == 7.0
+    assert w["frenzy_willy_ht_tp_pct"] == 6.0 and w["exhaustion_tp_cap_pct"] == 6.0                # 🔁 (794) EXH part re-based on TP 6
+    assert S.REBASE_DL == 793 and S.LINES[S.EXH] == "EXH_RUNNER@793" and S.F6_KEY == "EXH_RUNNER_F6@793" and S.LINES[S.HT] == "HT_RUNNER"
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     src = open(os.path.join(root, "scripts", "opportunity_scout.py")).read()
     assert "import scout_tp_runner_636" in src
@@ -312,3 +313,19 @@ def test_report_shows_and_freezes_the_surge_split(tmp_path, monkeypatch):
     assert "surge split" in L and "surge N 2" in L and "quiet N 1" in L
     assert json.loads(st.read_text())["HT_RUNNER_SURGE"]["verdict"] == "ARM_SURGE_CANDIDATE"
     assert "HT_RUNNER" not in json.loads(st.read_text())     # the 40-hit HT read is still collecting
+
+
+def test_exh_lines_rebased_on_dl793_ht_untouched(tmp_path, monkeypatch):
+    """🔁 (DECISION_LOG 794) default floors: HT_RUNNER keeps the DL 636 floor; the EXH lines wait for the DL 793 commit (not in git → EXH NOT
+    EVALUABLE, HT still read); with both found, the EXH forward floor is the later of the two."""
+    d636 = int(pd.Timestamp("2026-11-24").value // 1_000_000)
+    monkeypatch.setattr(S._GK, "dl_deploy_ms", lambda dl, **k: {636: d636, 647: d636, 608: d636, 609: d636}.get(dl))
+    kw = dict(frames={S.HT: _frame(S.HT, []), S.EXH: _frame(S.EXH, [])}, era_ms={S.HT: d636, S.EXH: d636}, state_path=str(tmp_path / "s.json"),
+              now_ms=T0, newest=pd.Timestamp("2026-12-05"))
+    L = "\n".join(S.report(**kw))
+    assert "### HT_RUNNER" in L and "EXH_RUNNER@793" in L and "DECISION_LOG 793 commit (🔁 794 re-base on the TP-6 exit) is not in git yet" in L
+    d793 = int(pd.Timestamp("2026-12-19 18:00").value // 1_000_000)
+    monkeypatch.setattr(S._GK, "dl_deploy_ms", lambda dl, **k: {636: d636, 647: d636, 608: d636, 609: d636, 793: d793}.get(dl))
+    L = "\n".join(S.report(**kw))
+    assert "FORWARD (opened ≥ 2026-12-19 18:00 UTC)" in L and "FORWARD (opened ≥ 2026-11-24 00:00 UTC)" in L   # EXH re-based · HT unchanged
+    assert "KEEP by construction" in L                                                                        # the F6-at-TP-6 flag

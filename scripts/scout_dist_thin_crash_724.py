@@ -25,6 +25,11 @@ TAG        crash state ∧ entry_pair_volume_24h_usd ≤ 48.5e6 (the study's eng
            tagged fills reach 30 (same rules; a third outcome KEEP at 30 is final — the operator reviews). Before: COLLECTING n/15 · days ·
            episodes. Each read is written ONCE to reports/.dist_thin_crash_gate.json (key DIST_THIN_CRASH@724) and never re-read.
            Shown beside it: one-size daily compound (DL 503, X = invest 0.5 × 0.24375 × 5) with vs without the tagged fills.
+🔁 RE-BASED 2026-12-19 (DECISION_LOG 794): DIST Exit B → the trail (DL 792) → the cohort = TRAIL fills only (distribution_trail_k > 0; the
+           booked % IS the live exit) opened ≥ the LATER of DEPLOY_UTC / the DL 724 commit + 10 min and the DL 792 commit + 10 min (either missing
+           → NOT EVALUABLE; episodes "after the deploy" use that floor); fresh state file reports/.dist_thin_crash_gate_rb792.json (the Exit B-era
+           file is kept, never read). ⚠ BE_WR 0.35 stays the pre-committed Exit B breakeven (the trail books smaller wins → its breakeven is
+           higher → the CANDIDATE leg leans conservative); re-freezing it is the operator's call.
 Usage      venv/bin/python -I scripts/scout_dist_thin_crash_724.py [--since ISO (DRY-RUN, in-sample, the gate is not read)] [export.csv …]"""
 import bisect
 import json
@@ -41,6 +46,7 @@ _R = os.path.dirname(_D)
 _R in sys.path or sys.path.insert(0, _R)
 
 DL = 724
+REBASE_DL = 792   # 🔁 (DECISION_LOG 794) DIST Exit B → the trail → fresh count from the DL 792 deploy + 10 min (fresh _rb792 state file)
 KEY = "DIST_THIN_CRASH"
 # ⚠ PLACEHOLDER — set to the DECISION_LOG 724 deploy (push time, UTC), e.g. "2026-12-11 19:30". None = the DL 724 commit + 10 min from git.
 DEPLOY_UTC = None
@@ -53,11 +59,11 @@ N_GATE, DAYS_GATE, EP_GATE, N_SECOND = 15, 8, 2, 30
 BE_WR = 0.35                     # DIST breakeven WR pinned in the study
 EMA_DAYS = 399                   # engine: 400-bar 1d fetch incl. the open bar → ≤ 399 closed days; ≥ D_SLOW + 20 needed
 DAY = 86_400_000
-STATE = os.path.join(_R, "reports", ".dist_thin_crash_gate.json")
+STATE = os.path.join(_R, "reports", ".dist_thin_crash_gate_rb792.json")
 CACHE_DIR = os.path.join(_R, "reports", "backtest_cache", "dist_thin_crash_724")
 COLS = ("opened_at", "closed_at", "pair", "direction", "status", "entry_strategy", "pnl", "pnl_percentage", "close_reason",
         "notional_value", "entry_dist_model_slip_pct", "entry_dist_q5_usd", "entry_depth_mode", "entry_depth_walk_pct",
-        "entry_funding_rate", "entry_dist_rsi1h", VOL_COL, "entry_btc_off30d_high_pct")
+        "entry_funding_rate", "entry_dist_rsi1h", VOL_COL, "entry_btc_off30d_high_pct", "distribution_trail_k")
 NEVER_FILLED = {"CANCELLED", "CANCELED", "FAILED", "REJECTED", "EXPIRED"}
 EVIDENCE = ("backtest crash cell thin 32 · 28 % · −1.54 vs 21 · 57 % · +2.76 · volume terciles −0.88 / −0.04 / +2.23 · pre-batch crash "
             "zone 21 · −1.47 (negative in 5 of 6 episodes) · this batch 12 · −0.52 vs 5 · +1.20 (1h-kline cut) · fails the 95 % leg "
@@ -320,6 +326,7 @@ def load(paths=None):
     a = a[a.o.notna()]
     opn = [o for o, c in zip(a.o, a._c) if not c]
     c = a[a._c == 1]
+    c = c[(pd.to_numeric(c.distribution_trail_k, errors="coerce") > 0).values]   # 🔁 (794) trail rows only (an Exit B row → out)
     ox = GK.operator_closed_mask(c)
     return c[~ox.values].sort_values("o").reset_index(drop=True), opn, int(ox.sum())
 
@@ -360,10 +367,10 @@ def today_stack(closed, btc):
 
 
 def deploy_ms():
-    if DEPLOY_UTC:
-        return int(pd.Timestamp(DEPLOY_UTC).value // 1_000_000)
     import scout_gatekit as GK
-    return GK.dl_deploy_ms(DL, lag_min=10, label="DIST_THIN_CRASH_724")
+    if DEPLOY_UTC:
+        return GK.rebased_floor_ms(int(pd.Timestamp(DEPLOY_UTC).value // 1_000_000), REBASE_DL)   # 🔁 (794)
+    return GK.rebased_floor_ms(GK.dl_deploy_ms(DL, lag_min=10, label="DIST_THIN_CRASH_724"), REBASE_DL)   # 🔁 (794) the later of both
 
 
 # ═══════════════════════════ report ═══════════════════════════
@@ -372,7 +379,7 @@ def report(floor_ms, paths=None, now_ms=None, btc=None, dry_run=False, state_pat
     import today_stack_723 as TS
     head = [f"## 👁🌊 DL {DL} DIST_THIN_CRASH — DIST shorts on thin coins (24 h vol ≤ ${VOL_CUT / 1e6:g}M) in the BTC bear crash (OBSERVE, alert only)",
             f"tag: BTC last closed 1d EMA50 < EMA200 ∧ BTC ≤ {DD_CUT:g} % below its 30-day high (closed days; market_crash leg ③ + "
-            f"distribution.btc_dd30) ∧ {VOL_COL} ≤ {VOL_CUT:.4g} · cohort on today's stack (RSI1h ≥ 74.07 + DL 651), net = re-priced booked % (Exit B)",
+            f"distribution.btc_dd30) ∧ {VOL_COL} ≤ {VOL_CUT:.4g} · cohort on today's stack (RSI1h ≥ 74.07 + DL 651), net = re-priced booked % (the DL 792 trail; 🔁 794 trail rows only)",
             f"registration evidence (in-sample, NEVER counted): {EVIDENCE}"]
     try:
         if floor_ms is None:
@@ -387,7 +394,7 @@ def report(floor_ms, paths=None, now_ms=None, btc=None, dry_run=False, state_pat
         fl = pd.Timestamp(int(floor_ms), unit="ms")
         blk = [b for b in blocked if pd.Timestamp(b[1]) >= fl]
         L = head + [(f"🧪 DRY-RUN (cohort from {since:%Y-%m-%d %H:%M} UTC — in-sample, the frozen gate is NOT read)" if dry_run else
-                     f"cohort: CLOSED {SLEEVE} fills opened ≥ {since:%Y-%m-%d %H:%M} UTC" + (" (DEPLOY_UTC)" if DEPLOY_UTC else f" (DL {DL} commit + 10 min — set DEPLOY_UTC)"))
+                     f"cohort: CLOSED {SLEEVE} fills opened ≥ {since:%Y-%m-%d %H:%M} UTC" + (" (DEPLOY_UTC)" if DEPLOY_UTC else f" (the later of the DL {DL} / {REBASE_DL} commits + 10 min — 🔁 794)"))
                     + f" · counted {len(rows)} · out by today's filters {len(blk)} · operator-closed out {n_ox}"]
         th, tk, nc = stats(cohort(rows, "THIN")), stats(cohort(rows, "THICK")), stats(cohort(rows, "NONCRASH"))
         L.append(f"  THIN in crash (tagged): {fmt(th)}")

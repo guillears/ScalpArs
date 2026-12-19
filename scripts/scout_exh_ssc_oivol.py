@@ -24,13 +24,15 @@ SHADOW PRICE    each blocked signal priced as if traded with the LIVE exit (scou
 GATE (frozen)   read ONCE: at the first prefix of ≥ 30 priced blocked signals spanning ≥ 10 UTC days (by signal time) → the one-sided
                 80 % LOWER bound of the blocked mean (day-block bootstrap, seed 582) > 0 → REVERT (false REVERT ≈ 10–16 %, power ≈ 40 %) →
                 REVERT (the filter blocked winners; switch exhaustion_ssc_oivol_block_enabled off — operator decides) · else KEEP. The verdict
-                is frozen in reports/SCOUT_EXH_SSC_OIVOL.json the first time it is reached (never recomputed). Counted signals are always a
+                is frozen in reports/SCOUT_EXH_SSC_OIVOL_609_rb793.json the first time it is reached (never recomputed). Counted signals are always a
                 signal-time PREFIX: pricing halts at the first signal it cannot price this run (path not over / network); a path that is
                 NO_DATA for good (gapped / delisted) is listed and left out. Also printed: running N · WR · mean of the blocked cohort and
                 (information) the kept EXHAUSTION fills' booked mean over the same window.
 NETWORK         fapi /fapi/v1/klines (1m, 1,440 bars, weight 10 per signal), ≥ 0.6 s apart, stops above 1,000 used weight / on 418 / 429;
                 priced results cached in reports/.exh_ssc_oivol_cache.json (gitignored; a path still short 2 h after it should be complete
                 is cached NO_DATA).
+🔁 RE-BASED 2026-12-19 (DECISION_LOG 794): EXH TP cap 7 → 6 (DL 793) → fresh count from the DL 793 deploy + 10 min (the later of the line's own
+                commit and the re-base commit; either not in git → NOT EVALUABLE) · fresh state file (the old verdict file is kept, never read).
 Usage: venv/bin/python scripts/scout_exh_ssc_oivol.py"""
 import json
 import math
@@ -50,10 +52,11 @@ DL = 582
 BLOCK = "EXH_SSC_OIVOL"
 GATE_N, GATE_DAYS = 30, 10
 HOLD_MIN = XO.HOLD_MIN
-LIVE_EXIT = dict(XO.OVERRIDE, tp_cap=7.0)     # 🔁 (609) the exit the sleeve runs: TP min(20 × ATR, 7 %) (pinned in observe_registry → ⚠ STALE on a change)
+LIVE_EXIT = dict(XO.OVERRIDE, tp_cap=6.0)     # 🔁 (609 → 794) the exit the sleeve runs: TP min(20 × ATR, 6 %) (DL 793) (pinned in observe_registry → ⚠ STALE on a change)
 DL_EXIT = 609                                  # 🔁 the count starts at the DL 609 commit (fresh state file)
 CACHE = os.path.join(_R, "reports", ".exh_ssc_oivol_cache.json")
-STATE = os.path.join(_R, "reports", "SCOUT_EXH_SSC_OIVOL_609.json")
+STATE = os.path.join(_R, "reports", "SCOUT_EXH_SSC_OIVOL_609_rb793.json")
+REBASE_DL = 793   # 🔁 (DECISION_LOG 794) EXH TP cap 7 → 6 (DL 793) → fresh count from the DL 793 deploy + 10 min (fresh _rb793 state file)
 
 
 def _f(v):
@@ -200,9 +203,9 @@ def report(journal, fills=None, now_ms=None, state_path=STATE, floor_ms="auto"):
            "unseen 2026-H2 119 · −0.16, 5 of 7 half-years negative, luck p 0.45"]
     if floor_ms == "auto":
         import scout_gatekit as GK
-        floor_ms = GK.dl_deploy_ms(DL_EXIT, label=f"EXH_SSC_OIVOL (DECISION_LOG {DL}, re-based on DL {DL_EXIT})")
+        floor_ms = GK.rebased_floor_ms(GK.dl_deploy_ms(DL_EXIT, label=f"EXH_SSC_OIVOL (DECISION_LOG {DL}, re-based on DL {DL_EXIT})"), REBASE_DL)   # 🔁 (794) the later of both
     if floor_ms is None:
-        out.append(f"  ⚠ NOT EVALUABLE — the DECISION_LOG {DL_EXIT} commit is not in git yet: nothing counted")
+        out.append(f"  ⚠ NOT EVALUABLE — the DECISION_LOG {DL_EXIT} / {REBASE_DL} commit is not in git yet: nothing counted")
         return "\n".join(out)
     XO._weight_hit[0] = False
     cache = _load(CACHE) or {}

@@ -244,3 +244,6 @@ reports/DIST_WL_2026-12-19_data/
 reports/DIST_TOPPOS30_2026-12-19_data/
 reports/DIST_FIXED_TP_2026-12-19_data/
 reports/EXH_TP6_2026-12-19_data/
+reports/SCOUT_EXH_TP6_793.json
+reports/SCOUT_*_rb79[23].json
+reports/.*_rb792*.json

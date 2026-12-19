@@ -50,7 +50,7 @@ def _frame(n, start="2026-12-01"):
         rows.append(dict(opened_at=str(o), pair=f"P{i}USDT", direction="SHORT", status="CLOSED", entry_strategy="DISTRIBUTION_SHORT",
                          pnl=0.0, pnl_percentage=0.0, close_reason="STOP_LOSS", notional_value=1000, entry_price=100.0, entry_dist_tp_pct=10.0,
                          entry_dist_sl_pct=3.0, entry_dist_model_slip_pct=0.0, entry_depth_mode=None, entry_depth_walk_pct=None,
-                         entry_dist_atr_pct=2.0))
+                         entry_dist_atr_pct=2.0, distribution_trail_k=1.0))   # 🔁 (794) DL 792 trail rows: "today" = the booked trail
     a = pd.DataFrame(rows)
     a["o"] = pd.to_datetime(a.opened_at)
     return a

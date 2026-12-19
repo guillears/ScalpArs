@@ -125,7 +125,8 @@ def test_not_evaluable_without_the_commit(monkeypatch):
 
 def test_registry_and_scout_hook():
     assert "scout_exh_early_spike_648.py" in OR.classified()
-    assert OR.BOOKED["scout_exh_early_spike_648.py"]["exhaustion_tp_cap_pct"] == 7.0
+    assert OR.BOOKED["scout_exh_early_spike_648.py"]["exhaustion_tp_cap_pct"] == 6.0   # 🔁 (794) re-based on the DL 793 TP-6 exit
+    assert B.REBASE_DL == 793 and B.STATE.endswith("SCOUT_EXH_EARLY_SPIKE_648_rb793.json")
     op = _src("scripts/opportunity_scout.py")
     assert "import scout_exh_early_spike_648 as _ees" in op and "_rg_sec += _ees.run(now_ms)" in op
     assert "reports/SCOUT_EXH_EARLY_SPIKE_648.json" in _src(".gitignore")

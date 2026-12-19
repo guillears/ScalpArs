@@ -26,7 +26,7 @@ def _src(p):
 def test_config_values_and_evidence_comments():
     import config as C
     c = _cfg()
-    assert c["frenzy_willy_ht_tp_pct"] == 6.0 and c["exhaustion_tp_cap_pct"] == 7.0
+    assert c["frenzy_willy_ht_tp_pct"] == 6.0 and c["exhaustion_tp_cap_pct"] == 6.0                # 🎯 (793) EXH TP cap 7 → 6
     assert c["exhaustion_tp_atr_mult"] == 20.0 and c["exhaustion_sl_cap_pct"] == 6.0 and c["frenzy_willy_stop_pct"] == 4.0   # unchanged
     th = C.SignalThresholds()
     assert th.frenzy_willy_ht_tp_pct == 0.0 and th.exhaustion_tp_cap_pct == 5.0                    # code defaults unchanged
@@ -34,8 +34,8 @@ def test_config_values_and_evidence_comments():
     assert "DL 608" in s and "scripts/scout_ht_tp6_608.py" in s and "DECISION_LOG 609" in s and "scripts/scout_exh_tp7_609.py" in s
     from services.exhaustion import exhaustion_config_errors, exhaustion_params, exit_levels
     t = NS(**dict(th.model_dump(), **c))
-    assert exhaustion_config_errors(t) == [] and exhaustion_params(t)["tp_cap"] == 7.0
-    assert exit_levels(3.0, t) == (7.0, 4.5) and exit_levels(0.2, t) == (4.0, 0.3)                  # min(20 × ATR, 7) / min(1.5 × ATR, 6)
+    assert exhaustion_config_errors(t) == [] and exhaustion_params(t)["tp_cap"] == 6.0
+    assert exit_levels(3.0, t) == (6.0, 4.5) and exit_levels(0.2, t) == (4.0, 0.3)                  # min(20 × ATR, 6) / min(1.5 × ATR, 6) (DL 793)
     from services.frenzy import frenzy_willy_ht_tp
     assert frenzy_willy_ht_tp(t) == 6.0
 
@@ -49,14 +49,14 @@ def test_open_exh_row_stamped_tp10_runs_the_new_cap():
     from services.exhaustion import row_levels, exhaustion_exit_for, rtp_net_tp
     from services.resting_tp import _exhaustion_row_target
     t = NS(**dict(C.SignalThresholds().model_dump(), **_cfg()))
-    assert row_levels(dict(entry_exh_tp_pct=10.0, entry_exh_sl_pct=6.0), t) == (7.0, 6.0)
+    assert row_levels(dict(entry_exh_tp_pct=10.0, entry_exh_sl_pct=6.0), t) == (6.0, 6.0)          # (793) today's cap 6
     assert row_levels(dict(entry_exh_tp_pct=5.5, entry_exh_sl_pct=4.0), t) == (5.5, 4.0)
     row = dict(entry_exh_tp_pct=10.0, entry_exh_sl_pct=6.0)
     assert exhaustion_exit_for(100.0, 92.9, 60, t, row=row, resting_tp=True)[0] is False          # the maker limit books it, not software
     assert exhaustion_exit_for(100.0, 106.1, 60, t, row=row, resting_tp=True)[:2] == (True, "STOP_LOSS")
     r = NS(entry_strategy="EXHAUSTION_SHORT", entry_price=100.0, quantity=10.0, entry_fee=0.45, entry_exh_tp_pct=10.0, entry_exh_sl_pct=6.0)
     tgt = _exhaustion_row_target(t, r)
-    assert tgt is not None and tgt[0] == pytest.approx(rtp_net_tp(100.0, 0.045, 0.00018, 7.0), abs=1e-6)   # the limit target = the 7 % level
+    assert tgt is not None and tgt[0] == pytest.approx(rtp_net_tp(100.0, 0.045, 0.00018, 6.0), abs=1e-6)   # the limit target = today's 6 % level (793)
 
 
 def test_exit_era_609():
@@ -204,9 +204,10 @@ def _bars(te, path):
 
 
 def test_exh_tp7_report_prices_both_tps_and_reads_the_row_levels(tmp_path):
+    """⛔ (794) the module is RETIRED (unhooked) but kept: its TP-7-era read still prices both TPs at an explicit TP-7 cap."""
     import config as C
     import scout_exh_tp7_609 as X
-    th = NS(**dict(C.SignalThresholds().model_dump(), **_cfg()))
+    th = NS(**dict(C.SignalThresholds().model_dump(), **dict(_cfg(), exhaustion_tp_cap_pct=7.0)))
     T0 = pd.Timestamp("2026-11-25")
     rows = []
     for i in range(3):
@@ -229,21 +230,25 @@ def test_exh_tp7_report_prices_both_tps_and_reads_the_row_levels(tmp_path):
 
 def test_registry_hooks_gitignore():
     import observe_registry as OR
-    assert OR.EXIT["scout_exh_tp7_609.py"]["walks"]["exhaustion_tp_cap_pct"] == 7.0 and OR.BOOKED["scout_ht_tp6_608.py"]["frenzy_willy_ht_tp_pct"] == 6.0
+    assert OR.EXIT["scout_exh_tp6_793.py"]["walks"]["exhaustion_tp_cap_pct"] == 6.0 and OR.BOOKED["scout_ht_tp6_608.py"]["frenzy_willy_ht_tp_pct"] == 6.0
+    assert "scout_exh_tp7_609.py" in OR.NONE and "scout_exh_tp7_609.py" not in OR.EXIT                    # ⛔ (794) retired, superseded by DL 793
     rows = {r[0]: r for r in OR.status(_cfg())}
-    for f in ("scout_exh_tp7_609.py", "scout_ht_tp6_608.py", "scout_exhaustion_short.py", "scout_exh_after_drop.py", "scout_exh_wide_585.py",
+    for f in ("scout_exh_tp6_793.py", "scout_ht_tp6_608.py", "scout_exhaustion_short.py", "scout_exh_after_drop.py", "scout_exh_wide_585.py",
               "scout_exh_ssc_oivol.py", "scout_willy_ht_lines.py", "scout_willy_failed_spike_watch.py", "scout_blocked_filters.py"):
         assert rows[f][4] == "OK", (f, rows[f])
     assert "scout_exh_exit_override.py" in OR.NONE
     sc = _src("scripts/opportunity_scout.py")
-    assert "_tp7.report(now_ms=now_ms)" in sc and "_ht6.report(now_ms=now_ms)" in sc and "_exo.report(" not in sc
+    assert "_tp7.report(now_ms=now_ms)" not in sc and "import scout_exh_tp7_609" not in sc                # ⛔ (794) unhooked
+    assert "_tp6.report(now_ms=now_ms)" in sc and "_ht6.report(now_ms=now_ms)" in sc and "_exo.report(" not in sc
     gi = _src(".gitignore").split()
     for f in ("reports/SCOUT_EXH_TP7_609.json", "reports/SCOUT_HT_TP6_608.json", "reports/SCOUT_EXH_SSC_OIVOL_609.json",
               "reports/SCOUT_EXH_AFTER_DROP_609.json", "reports/SCOUT_EXH_WIDE_585_609.json"):
         assert f in gi
     import scout_exh_after_drop as AD, scout_exh_wide_585 as WD, scout_exh_ssc_oivol as SO
     assert AD.BE_WR == 0.422 and AD.DL_EXIT == 609 and WD.DL_EXIT == 609 and SO.DL_EXIT == 609
-    assert AD.STATE.endswith("SCOUT_EXH_AFTER_DROP_609.json") and WD.STATE.endswith("SCOUT_EXH_WIDE_585_609.json") and SO.STATE.endswith("SCOUT_EXH_SSC_OIVOL_609.json")
+    # 🔁 (794) re-based on the DL 793 TP-6 exit: fresh state files (the TP-7-era files above stay ignored, never read)
+    assert AD.STATE.endswith("SCOUT_EXH_AFTER_DROP_609_rb793.json") and WD.STATE.endswith("SCOUT_EXH_WIDE_585_609_rb793.json")
+    assert SO.STATE.endswith("SCOUT_EXH_SSC_OIVOL_609_rb793.json") and AD.REBASE_DL == WD.REBASE_DL == SO.REBASE_DL == 793
 
 
 def test_dashboard_gates_read_the_tp7_era():
@@ -254,7 +259,7 @@ def test_dashboard_gates_read_the_tp7_era():
 
 def test_open_orders_stop_line_ui_and_exports():
     h = _src("templates/index.html")
-    assert "TP cap 7 % (DECISION_LOG 609" in h and "exit override DL 579 (TP ≈ 10 %" not in h
+    assert "TP cap 6 % (DECISION_LOG 793" in h and "exit override DL 579 (TP ≈ 10 %" not in h          # 🎯 (793) the badge text
     assert "_exTp = Number(o.exit_tp_pct) > 0 ? Number(o.exit_tp_pct) : (Number(o.entry_exh_tp_pct) > 0 && Number(o.entry_exh_tp_pct) <= _exCap + 1e-9)" in h    # the badge shows the clamped level
     m = _src("main.py")
     i = m.index("_stop_at_pct = None")

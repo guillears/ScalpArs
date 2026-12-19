@@ -439,13 +439,19 @@ def test_scout_gate_frozen_once(tmp_path):
     rows = [dict(opened_at=str(t0 + pd.Timedelta(hours=9 * i)), pair=f"P{i}USDT", direction="SHORT", status="CLOSED",
                  entry_strategy="DISTRIBUTION_SHORT", pnl=-1.0, pnl_percentage=-1.0, close_reason="STOP_LOSS", notional_value=1000.0,
                  entry_dist_model_slip_pct=0.05, entry_dist_q5_usd=1e6, entry_depth_mode=None, entry_depth_walk_pct=None,
-                 entry_dist_rsi1h=80.0) for i in range(31)]   # 🔧 (723) the gate counts today's stack: every real fill carries its RSI1h stamp
+                 entry_dist_rsi1h=80.0, distribution_trail_k=1.0) for i in range(31)]   # 🔧 (723) today's stack: RSI1h stamp · 🔁 (794) trail rows
     fr = pd.DataFrame(rows); fr["o"] = pd.to_datetime(fr.opened_at)
     st = str(tmp_path / "s.json")
-    txt = S.report(frame=fr, since_ms=int(t0.value // 10**6), state_path=st, tally={"OPENED": 31, "DIST_POS_CHG": 5})
+    nj = pd.DataFrame(columns=list(S.JCOLS))                                                     # (794) no journal → no network pricing
+    exit_b = fr.iloc[:1].assign(opened_at=str(t0 + pd.Timedelta(hours=1)), pair="EXBUSDT", distribution_trail_k=None)
+    exit_b["o"] = pd.to_datetime(exit_b.opened_at)
+    txt = S.report(frame=pd.concat([fr, exit_b], ignore_index=True), since_ms=int(t0.value // 10**6), state_path=st,
+                   tally={"OPENED": 31, "DIST_POS_CHG": 5}, journal=nj, state_kept=str(tmp_path / "k.json"), state_blocked=str(tmp_path / "b.json"))
+    assert "1 Exit B fill(s) after the floor — out (trail rows only)" in txt                   # 🔁 (794) only the trail rows count
     assert "FROZEN" in txt and "OFF" in txt and "distribution_short_enabled" in txt and "DIST_POS_CHG 5" in txt
     good = fr.assign(pnl_percentage=2.0, close_reason="FRENZY_TP")
-    assert "FROZEN" in S.report(frame=good, since_ms=int(t0.value // 10**6), state_path=st, tally={}) and \
+    assert "FROZEN" in S.report(frame=good, since_ms=int(t0.value // 10**6), state_path=st, tally={}, journal=nj,
+                                state_kept=str(tmp_path / "k.json"), state_blocked=str(tmp_path / "b.json")) and \
         json.load(open(st))["verdict"] == "OFF"                                                       # frozen once: a later read never re-decides
 
 
@@ -527,7 +533,8 @@ def test_rsi1h_gates(tmp_path):
     # the report: kept side from the fills frame, blocked side from the journal through an injected pricer (no network)
     fills = pd.DataFrame([dict(opened_at=str(pd.Timestamp(t0) + pd.Timedelta(hours=5 * i)), pair=f"K{i}USDT", direction="SHORT", status="CLOSED",
                                entry_strategy="DISTRIBUTION_SHORT", pnl=1.0, pnl_percentage=0.2, close_reason="MAX_HOLD_TIME", notional_value=3000.0,
-                               entry_dist_model_slip_pct=0.0, entry_dist_q5_usd=1e6, entry_depth_mode=None, entry_depth_walk_pct=None) for i in range(65)])
+                               entry_dist_model_slip_pct=0.0, entry_dist_q5_usd=1e6, entry_depth_mode=None, entry_depth_walk_pct=None,
+                               distribution_trail_k=1.0) for i in range(65)])                     # 🔁 (794) trail rows
     fills["o"] = pd.to_datetime(fills.opened_at)
     jr = pd.DataFrame([dict(e="DISTRIBUTION", pair=f"B{i}USDT", dist_signal_at=(t0 + dt.timedelta(hours=9 * i)).strftime("%Y-%m-%dT%H:%M:%S"),
                             dist_status="BLOCKED", dist_block="DIST_RSI1H", dist_decision_price=1.0, dist_tp_pct=8.0, dist_sl_pct=3.0,
@@ -544,6 +551,16 @@ def test_rsi1h_gates(tmp_path):
     assert json.load(open(tmp_path / "k.json"))["verdict"] == "DISARM" and json.load(open(tmp_path / "b.json"))["verdict"] == "BLOCKS_WINNERS"
     import observe_registry as R
     assert R.BOOKED["scout_distribution_586.py"]["distribution_rsi1h_min"] == 74.07
+    assert R.BOOKED["scout_distribution_586.py"]["distribution_trail_enabled"] is True and S.REBASE_DL == 792   # 🔁 (794) pinned to the trail
+    assert S.STATE.endswith("_rb792.json") and S.STATE_KEPT.endswith("_rb792.json") and S.STATE_BLOCKED.endswith("_rb792.json")
+    called = []
+    orig = S._trail_pricer
+    S._trail_pricer = lambda *a, **k: called.append(a[:5]) or (0.5, "TRAIL")                     # the default pricer = the live trail
+    try:
+        rows_, _l, _h = S.price_blocked(jr.iloc[:1], int(pd.Timestamp(t0).value // 10**6), None, None, None, None)
+    finally:
+        S._trail_pricer = orig
+    assert rows_ == [(jr.iloc[0].dist_signal_at[:10], 0.5)] and called and called[0][4] == 3.0      # the journaled stop handed to the trail
     gi = open(os.path.join(ROOT, ".gitignore")).read()
     assert "reports/SCOUT_DIST_RSI1H_KEPT_586.json" in gi and "reports/SCOUT_DIST_RSI1H_BLOCKED_586.json" in gi and "reports/.dist_rsi1h_cache.json" in gi
 
@@ -758,7 +775,7 @@ def test_dist_tp_shadow_605():
     # report(): a stopped fetch holds and never freezes; NOT_EVALUABLE leaves; the read freezes ONCE
     t0 = pd.Timestamp("2026-12-01 00:00:20")
     fr = pd.DataFrame([dict(pair=f"P{i}USDT", o=t0 + pd.Timedelta(hours=10 * i), entry_price=100.0, entry_dist_tp_pct=10.0, entry_dist_sl_pct=6.0,
-                            entry_dist_model_slip_pct=0.1, pnl_percentage=9.0, close_reason="TP") for i in range(35)])
+                            entry_dist_model_slip_pct=0.1, pnl_percentage=9.0, close_reason="TP", distribution_trail_k=1.0) for i in range(35)])   # 🔁 (794) trail rows
     def bars_fn(p, t, now):
         if p == "P0USDT":
             return []
@@ -781,5 +798,5 @@ def test_dist_tp_shadow_605():
     json.dump(st, open(sp, "w"))
     o3 = "\n".join(S.report(frame=fr, since_ms=fl, state_path=sp, now_ms=now, newest=pd.Timestamp(now, unit="ms"), bars_fn=bars_fn))
     assert "TP 5: X" in o3                                                                    # frozen once, never re-decided
-    assert R.EXIT["scout_dist_tp_shadow.py"]["dl"] == "605 · 647 · 728" and S.DL == 605   # 🪢 (647) the trail line rides the file
+    assert R.EXIT["scout_dist_tp_shadow.py"]["dl"] == "605 · 647 · 728 · 794" and S.DL == 605   # 🪢 (647) the trail line rides the file · 🔁 (794)
     assert "import scout_dist_tp_shadow as _dtp605" in open(os.path.join(ROOT, "scripts", "opportunity_scout.py"), encoding="utf-8").read()

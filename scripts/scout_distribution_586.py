@@ -22,7 +22,14 @@ JOURNAL         e=DISTRIBUTION rows of the decisions exports: the tally per stat
 STATE           reports/SCOUT_DISTRIBUTION_586.json · SCOUT_DIST_RSI1H_KEPT_586.json · SCOUT_DIST_RSI1H_BLOCKED_586.json (gitignored) — frozen once;
                 priced blocked signals cached in reports/.dist_rsi1h_cache.json (gitignored).
 NETWORK         (b) only: fapi 1m klines (1,440 bars, weight 10 per blocked signal; scout_exh_exit_override's budget: ≥ 0.6 s apart, stops above
-                1,000 used weight / on 418 / 429). Usage: venv/bin/python -I scripts/scout_distribution_586.py"""
+                1,000 used weight / on 418 / 429).
+🔁 RE-BASED 2026-12-19 (DECISION_LOG 794): DIST Exit B → the trail (DL 792) → every gate counts from the LATER of the DL 586 commit and the
+                DL 792 commit + 10 min (either not in git → NOT EVALUABLE): the sleeve gate and (a) KEPT read only TRAIL fills (distribution_trail_k
+                > 0 — their booked % is the live exit); (b) BLOCKED prices each DIST_RSI1H refusal with the LIVE trail (scout_dist_trail_792.
+                price_signal_trail: own stop, no TP, arm +0.40 net, line max(best − 1.0 × ATR5, +0.10), 24 h; ATR5 = the 5m Wilder ATR(14) of the
+                8 h of 1m bars before the signal; extra 1m fetch per signal) — blocked vs kept both post-792. Fresh state files *_rb792.json (the
+                Exit B-era verdict files are kept, never read). ⚠ KEPT_MIN / BLK_LB +0.30 stay the pre-committed Exit B-study bars (not re-fit).
+Usage: venv/bin/python -I scripts/scout_distribution_586.py"""
 import json
 import os
 import sys
@@ -42,15 +49,32 @@ from services.distribution import upper_bound_gate, DISTRIBUTION_SHORT   # noqa:
 DL = 586
 COLS = ("opened_at", "pair", "direction", "status", "entry_strategy", "pnl", "pnl_percentage", "close_reason", "notional_value",
         "entry_dist_model_slip_pct", "entry_dist_q5_usd", "entry_depth_mode", "entry_depth_walk_pct",
-        "closed_at", "entry_funding_rate", "entry_dist_rsi1h")   # 🔧 (723) today's-stack read: RSI1h + DIST_CRASH_FUNDING on the live config
+        "closed_at", "entry_funding_rate", "entry_dist_rsi1h",   # 🔧 (723) today's-stack read: RSI1h + DIST_CRASH_FUNDING on the live config
+        "distribution_trail_k")   # 🔁 (794) trail rows only
 DEC_PATTERNS = (os.path.expanduser("~/Downloads/scalpars_decisions_*.csv"),)
-STATE = os.path.join(_R, "reports", "SCOUT_DISTRIBUTION_586.json")
-STATE_KEPT = os.path.join(_R, "reports", "SCOUT_DIST_RSI1H_KEPT_586.json")
-STATE_BLOCKED = os.path.join(_R, "reports", "SCOUT_DIST_RSI1H_BLOCKED_586.json")
+STATE = os.path.join(_R, "reports", "SCOUT_DISTRIBUTION_586_rb792.json")
+STATE_KEPT = os.path.join(_R, "reports", "SCOUT_DIST_RSI1H_KEPT_586_rb792.json")
+STATE_BLOCKED = os.path.join(_R, "reports", "SCOUT_DIST_RSI1H_BLOCKED_586_rb792.json")
+REBASE_DL = 792   # 🔁 (DECISION_LOG 794) DIST Exit B → the trail → fresh count from the DL 792 deploy + 10 min (fresh _rb792 state files)
 CACHE_BLOCKED = os.path.join(_R, "reports", ".dist_rsi1h_cache.json")
 KEPT_N, KEPT_DAYS, KEPT_MIN = 60, 10, 0.30
 BLK_N, BLK_DAYS, BLK_LB = 30, 10, 0.30
-EXIT_B = dict(tp_atr=20.0, tp_cap=10.0, sl_atr=1.5, sl_cap=6.0, hold_h=24.0)
+EXIT_B = dict(tp_atr=20.0, tp_cap=10.0, sl_atr=1.5, sl_cap=6.0, hold_h=24.0)   # the stop half is the trail's too (min(1.5 × ATR, 6 %)); the TP is unused
+
+
+def trail_rows(a):
+    """🔁 (794) the rows that ran the DL 792 trail (distribution_trail_k > 0); a frame without the column → none. Pure."""
+    if a is None or not len(a):
+        return a
+    if "distribution_trail_k" not in a.columns:
+        return a.iloc[0:0]
+    return a[(pd.to_numeric(a.distribution_trail_k, errors="coerce") > 0).values]
+
+
+def _trail_pricer(pair, t_ms, entry, tp, sl, slip, cache, now_ms=None):
+    """🔁 (794) the default blocked-signal pricer: the LIVE DIST trail (scout_dist_trail_792.price_signal_trail; tp unused)."""
+    import scout_dist_trail_792 as T792
+    return T792.price_signal_trail(pair, t_ms, entry, tp, sl, slip, cache, now_ms)
 JCOLS = ("e", "pair", "dist_signal_at", "dist_status", "dist_block", "dist_decision_price", "dist_tp_pct", "dist_sl_pct", "dist_atr_pct",
          "dist_q5_usd", "dist_rsi1h")
 
@@ -123,12 +147,13 @@ def load_journal(paths=None):
 
 
 def price_blocked(journal, floor_ms, slip_notional=None, now_ms=None, pricer=None, cache_path=CACHE_BLOCKED, block="DIST_RSI1H"):
-    """→ (rows [(day, net)], lines, halted) for the journal rows blocked with `block` (default DIST_RSI1H) ≥ floor_ms, priced with Exit B (pricer = the injectable
-    scout_exh_ssc_oivol.price_signal). Stops at the first unpriceable-yet signal (the counted rows stay a prefix)."""
+    """→ (rows [(day, net)], lines, halted) for the journal rows blocked with `block` (default DIST_RSI1H) ≥ floor_ms, priced with the LIVE
+    trail (🔁 794; pricer = injectable, the scout_exh_ssc_oivol.price_signal signature; default _trail_pricer). Stops at the first
+    unpriceable-yet signal (the counted rows stay a prefix)."""
     import scout_exh_ssc_oivol as SO
     import scout_exh_exit_override as XO
     from services.exhaustion import model_slip_pct
-    pricer = pricer or SO.price_signal
+    pricer = pricer or _trail_pricer
     cache = (SO._load(cache_path) or {}) if cache_path else {}
     out, lines, halted = [], [], None
     if journal is None or not len(journal):
@@ -159,7 +184,7 @@ def price_blocked(journal, floor_ms, slip_notional=None, now_ms=None, pricer=Non
             lines.append(f"    {r.pair} {str(r.dist_signal_at)[:16]}: NO_DATA")
             continue
         out.append((r.t_.strftime("%Y-%m-%d"), float(p[0])))
-        lines.append(f"    {r.pair} {str(r.dist_signal_at)[:16]} RSI1h {getattr(r, 'dist_rsi1h', None)} · TP {tp:.2f} / SL {sl:.2f} → {p[0]:+.2f} % ({p[1]})")
+        lines.append(f"    {r.pair} {str(r.dist_signal_at)[:16]} RSI1h {getattr(r, 'dist_rsi1h', None)} · SL {sl:.2f} (trail) → {p[0]:+.2f} % ({p[1]})")
     if cache_path:
         SO._save(cache, cache_path)
     return out, lines, halted
@@ -187,7 +212,7 @@ STACK_FROM_DL = 723   # 🔧 the sleeve gate counts TODAY'S-STACK fills from DL 
 def today_stack_rows(a, btc_daily=None, cfg_path=None, fetch=True, now_ms=None):
     """🔧 (DECISION_LOG 723, operator 2026-12-11 "yes fix the four scouts") the gate cohort ON TODAY'S STACK: every fill judged with the LIVE
     RSI1h (DL 586) and DIST_CRASH_FUNDING (DL 651) config (scripts/today_stack_723.dist_today_stack; BTC 30-day drawdown from the local
-    5m cache, + fapi 1d when fetch). Exit B unchanged since DL 586 → no re-price. → (rows [(open dt, net)], kept frame, blocked, unread)."""
+    5m cache, + fapi 1d when fetch). The booked % is the live exit (🔁 794: trail rows only, from the DL 792 floor) → no re-price. → (rows [(open dt, net)], kept frame, blocked, unread)."""
     import today_stack_723 as TS
     if btc_daily is None:
         btc_daily = TS.btc_daily_rows(fetch=fetch, now_ms=now_ms)
@@ -200,11 +225,15 @@ def report(frame=None, since_ms=None, state_path=STATE, now_ms=None, tally=None,
            state_kept=STATE_KEPT, state_blocked=STATE_BLOCKED, cache_path=CACHE_BLOCKED, btc_daily=None, cfg_path=None):
     out = [f"## 📉 DL {DL} DISTRIBUTION_SHORT — revert gate (alert only)"]
     if since_ms is None:
-        since_ms = _GK.dl_deploy_ms(DL, lag_min=10, label="DL 586 DISTRIBUTION_SHORT")
+        since_ms = _GK.rebased_floor_ms(_GK.dl_deploy_ms(DL, lag_min=10, label="DL 586 DISTRIBUTION_SHORT"), REBASE_DL)   # 🔁 (794) the later of both
     if since_ms is None:
-        return "\n".join(out + [f"⚠ NOT EVALUABLE — the DECISION_LOG {DL} commit is not in git yet; nothing is counted."])
+        return "\n".join(out + [f"⚠ NOT EVALUABLE — the DECISION_LOG {DL} / {REBASE_DL} commit is not in git yet; nothing is counted."])
     a = _W.load(sleeve=DISTRIBUTION_SHORT, cols=COLS) if frame is None else frame
     a = a[a.o >= pd.Timestamp(int(since_ms), unit="ms")] if len(a) else a
+    n_all = len(a)
+    a = trail_rows(a)                               # 🔁 (794) kept side = trail fills only (the live exit)
+    if n_all > len(a):
+        out.append(f"  🔁 (794) {n_all - len(a)} Exit B fill(s) after the floor — out (trail rows only)")
     rows = []
     nets = []
     for r in a.itertuples():

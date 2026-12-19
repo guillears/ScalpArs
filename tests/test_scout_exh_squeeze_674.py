@@ -276,9 +276,23 @@ def test_dcr_dd_counts_every_calendar_day_and_first_day_losses():
 
 
 def test_registry_scout_hook_and_state_files():
-    assert "scout_exh_squeeze_674.py" in OR.classified() and OR.BOOKED["scout_exh_squeeze_674.py"]["exhaustion_tp_cap_pct"] == 7.0
+    assert "scout_exh_squeeze_674.py" in OR.classified() and OR.BOOKED["scout_exh_squeeze_674.py"]["exhaustion_tp_cap_pct"] == 6.0   # 🔁 (794) TP-6 exit
+    assert S.REBASE_DL == 793 and S.STATE.endswith("SCOUT_EXH_SQUEEZE_674_rb793.json") and S.CACHE.endswith("SCOUT_EXH_SQUEEZE_674_CACHE.json")
     op = open(os.path.join(ROOT, "scripts", "opportunity_scout.py")).read()
     assert "import scout_exh_squeeze_674 as _esq" in op and "_rg_sec += _esq.run(now_ms)" in op
     gi = open(os.path.join(ROOT, ".gitignore")).read()
     assert "reports/SCOUT_EXH_SQUEEZE_674.json" in gi and "reports/SCOUT_EXH_SQUEEZE_674_CACHE.json" in gi
     assert "EXH_SQUEEZE_RISING" in open(os.path.join(ROOT, "CLAUDE_CURRENT_STATE.md")).read() and "scout_exh_squeeze_674" in open(os.path.join(ROOT, "reports", "NEXT_BATCH_REVIEW_PLAN.md")).read()
+
+
+def test_booked_today_rebased_794():
+    """🔁 (DECISION_LOG 794) a row's booked % is today's exit only when its TP-7-era stamp is ≤ today's cap (6 since DL 793); a stamp above
+    the cap (a TP-7 hit range / a row open at the deploy) is re-walked at today's levels."""
+    th6 = SimpleNamespace(**dict(vars(TH), exhaustion_tp_cap_pct=6.0))
+    o = pd.Timestamp("2026-12-10 10:00")
+    assert S.booked_today(dict(entry_exh_tp_pct=6.0, entry_exh_atr_pct=0.5, o=o), th6) is True          # TP 6 era
+    assert S.booked_today(dict(entry_exh_tp_pct=5.5, entry_exh_atr_pct=0.275, o=o), th6) is True        # 20 × ATR under both caps — same exit
+    assert S.booked_today(dict(entry_exh_tp_pct=7.0, entry_exh_atr_pct=2.0, o=o), th6) is False         # TP 7 stamp → re-walked at 6
+    assert S.booked_today(dict(entry_exh_tp_pct=7.0, entry_exh_atr_pct=2.0, o=o), TH) is True           # under a TP-7 config it is booked
+    assert S.booked_today(dict(entry_exh_tp_pct=10.0, entry_exh_atr_pct=2.0, o=o), th6) is False        # TP-10 era
+    assert S.booked_today(dict(entry_exh_tp_pct=None, entry_exh_atr_pct=2.0, o=o), th6) is False

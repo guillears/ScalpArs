@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """🚫🔭 Scout — NOSPOT_SHORT booked fills (DECISION_LOG 727, 2026-12-11, operator "yes build it"; size 0.5 inv × 0.25 lev, same as EXH, its own fields; 0.2 × 0.25 since DL 770).
-OBSERVE / ALERT only: never changes config, never calls the bot API; writes only reports/SCOUT_NOSPOT_SHORT_727.json (the frozen verdicts, gitignored).
+OBSERVE / ALERT only: never changes config, never calls the bot API; writes only reports/SCOUT_NOSPOT_SHORT_727_rb793.json (the frozen verdicts).
 
 COHORT   NOSPOT_SHORT fills from the orders exports, OPEN and CLOSED (dedup (opened_at, pair, direction), CLOSED wins, operator-closed out), opened-
          time order. Each fill's NET % = booked % (fees + funding) re-priced with the modelled slippage exactly like EXH's gate (scout_exh_wide_585.
@@ -20,6 +20,9 @@ LAG      the read is also split by the crowd-read lag (entry_nospot_gla_ts_lag_s
 BLIND SPOT the NOSPOT journal (e=NOSPOT) only holds signals that reached NOSPOT: an EXH_NO_SPOT signal EXH returned on earlier — EXH_PAIR_HELD (EXH checks the
          held coin BEFORE the spot list), a Binance ban / EXH budget refusal or an unreadable spot-market list (EXH_NO_DATA) — has NO NospotSignal row.
          Research reading EXH fills by entry_exh_* columns must filter entry_strategy == EXHAUSTION_SHORT (NOSPOT fills carry the same stamps).
+🔁 RE-BASED 2026-12-19 (DECISION_LOG 794): EXH TP cap 7 → 6 (DL 793 — NOSPOT runs EXHAUSTION's exit) → an exit change restarts the count (go-live ①):
+         only fills opened ≥ the DL 793 commit + 10 min are counted (not in git → NOT EVALUABLE, nothing counted) · fresh state file
+         reports/SCOUT_NOSPOT_SHORT_727_rb793.json (the old verdicts are kept, never read).
 Usage: venv/bin/python -I scripts/scout_nospot_short_727.py"""
 import json
 import math
@@ -41,7 +44,8 @@ import export_glob as _EG                    # noqa: E402
 from services.nospot import (NOSPOT_SHORT, revert_gate, gate_prefix, REVERT_N, GOLIVE_N, GOLIVE_DAYS, GOLIVE_COIN_MAX)   # noqa: E402
 
 DL = 727
-STATE = os.path.join(_R, "reports", "SCOUT_NOSPOT_SHORT_727.json")
+STATE = os.path.join(_R, "reports", "SCOUT_NOSPOT_SHORT_727_rb793.json")
+REBASE_DL = 793   # 🔁 (DECISION_LOG 794) EXH TP cap 7 → 6 → fresh count from the DL 793 deploy + 10 min (fresh _rb793 state file)
 LB_Q, BOOT_N, BOOT_SEED = 0.80, 2000, 727
 ONE_SIZE_X = 0.244     # notional ÷ equity of one fill at today's size (0.2 × 5× since DL 770 = 0.2 × 0.24375 × 5; was 0.61 at 0.5 × 5×); shown, never deciding
 COLS = ("opened_at", "closed_at", "pair", "direction", "status", "entry_strategy", "pnl_percentage", "close_reason", "entry_nospot_gla_chg1h",
@@ -249,13 +253,20 @@ def counted(frame):
     return frame.iloc[:k].reset_index(drop=True), pd.Series(pre, dtype=float), len(frame) - k
 
 
-def report(frame=None, dec=None, now_ms=None, state_path=STATE):
+def report(frame=None, dec=None, now_ms=None, state_path=STATE, since_ms="auto"):
+    """since_ms "auto" → the DL 793 commit + 10 min (🔁 794 re-base; not in git → NOT EVALUABLE) · a number = the cut given · None → no cut."""
     now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
+    if isinstance(since_ms, str) and since_ms == "auto":
+        since_ms = _W._GK.dl_deploy_ms(REBASE_DL, lag_min=10, label=f"NOSPOT_SHORT (DL {DL}, re-based on DL {REBASE_DL})")
+        if since_ms is None:
+            return [f"## 🚫🔭 DL {DL} NOSPOT_SHORT", "", f"  ⚠ NOT EVALUABLE — the DECISION_LOG {REBASE_DL} commit is not in git yet; nothing is counted.", ""]
     f = load() if frame is None else frame
     d = decisions() if dec is None else dec
     f = with_open(f, open_positions(d))   # the open fills live only in the decisions export → they end the counted prefix (never a frozen read past them)
+    if since_ms is not None and f is not None and len(f):   # 🔁 (794) the TP-6 exit era only
+        f = f[pd.to_datetime(f.o) >= pd.Timestamp(int(since_ms), unit="ms")].reset_index(drop=True)
     L = [f"## 🚫🔭 DL {DL} NOSPOT_SHORT — fills NET of the modelled slippage (paper; EXH signal on a no-spot coin · vol_decay ≥ 0.9685 · crowd adding "
-         f"longs · EXHAUSTION's exit; the alerts never switch anything)", ""]
+         f"longs · EXHAUSTION's exit (TP cap 6, DL 793 — counted from that deploy); the alerts never switch anything)", ""]
     g, x, wait = counted(f)
     if wait:
         L.append(f"  {wait} fill(s) wait behind the counted prefix (the first is OPEN or unpriced)")

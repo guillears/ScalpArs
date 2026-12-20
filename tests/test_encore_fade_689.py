@@ -131,7 +131,7 @@ def test_config_ui_exports_parity():
     assert js["encore_fade_exit_min_gain_pct"] == 30.0
     html = open(os.path.join(ROOT, "templates", "index.html"), encoding="utf-8").read()
     assert html.count('id="config-enc-fade-gain"') == 1 and "['config-enc-fade-gain', 'encore_fade_exit_min_gain_pct', 30.0]" in html
-    assert html.count("🫗 buyers-fade exit (DL 689)") == 1 and "🫗 fade ${" in html and "🫗 buyers-fade exit once the best gain" in html
+    assert html.count("🫗 buyers-fade exit (DL 689)") == 1 and "🫗 fade ${" in html and "Buyers-fade sale possible from +${_enFadeG}%" in html   # 💬 DL 796: the open-orders hover names the fade arm
     main = open(os.path.join(ROOT, "main.py"), encoding="utf-8").read()
     assert "fade from +%g %% / " in main
     errs = X.encore_config_errors(TH(encore_fade_exit_min_gain_pct=5.0))

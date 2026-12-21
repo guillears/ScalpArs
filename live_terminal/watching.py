@@ -148,6 +148,7 @@ def watching(th: Any, flags: Optional[dict], willy_pending: Optional[dict], exh_
                                    **({"rsi": round(rsi, 1)} if rsi is not None else ({"rsi_unread": True} if m["exh"] else {}))})
 
         # 🩳 Flatbase: FLAT base waiting for the S4 4-hour close (or its FB_CONFIRM wait)
+        _pxg = lambda v: (f"{float(v):g}" if _f(v) is not None else str(v))   # (802 review) 0.02856, never a float repr tail
         if on("flatbase_short_enabled"):
             from services.flatbase import flatbase_params
             fbp = flatbase_params(th)
@@ -160,8 +161,11 @@ def watching(th: Any, flags: Optional[dict], willy_pending: Optional[dict], exh_
                 cf = rec.get("confirm")
                 if isinstance(cf, dict) and cf.get("close_ms"):
                     until = int(cf["close_ms"] + float(cf.get("hours") or 0) * 3_600_000)
+                    # 💬 (operator 12-20: "flatbase confirm, but not flatbase open order is confusing") the chip names the condition, not "confirm"
                     r["chips"].append({"sleeve": "Flatbase", "state": "confirm", "until_ms": until,
-                                       "text": f"S4 seen — waiting for a 4 h close below {cf.get('px')}"})
+                                       "label": f"Flatbase signal · may short on a 4 h close < {_pxg(cf.get('px'))}",
+                                       "text": f"S4 signal seen — NO order yet: Flatbase shorts only if a 4-hour candle closes below {_pxg(cf.get('px'))} "
+                                               f"before the time shown (FB_CONFIRM, DECISION_LOG 428) and the entry filters still pass; else no trade"})
                 else:
                     rng = (f"base range {flat * 100:.0f} %" + (" (above the flat cut — will end NOT_FLAT)" if flat > float(fbp["flat_max"]) else "")
                            + " — ") if flat is not None else ""

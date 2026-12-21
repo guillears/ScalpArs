@@ -50,6 +50,7 @@ def test_watching_lists_every_tracked_coin_with_its_deadline_armed_first():
                                            "text": "armed — waiting for the first red 5m candle"}
     assert by["SKYAIUSDT"]["chips"][1]["until_ms"] == NOW - H + 72 * H and by["SKYAIUSDT"]["run_pct"] == 23.4
     assert by["UMAUSDT"]["chips"][0]["state"] == "confirm" and by["UMAUSDT"]["chips"][0]["until_ms"] == NOW + 20 * H
+    assert by["UMAUSDT"]["chips"][0]["label"].startswith("Flatbase signal · may short on a 4 h close < ") and "NO order yet" in by["UMAUSDT"]["chips"][0]["text"]   # (12-20) not "confirm"
     assert by["API3USDT"]["chips"][0]["state"] == "waiting" and "base range 43 %" in by["API3USDT"]["chips"][0]["text"]
     assert by["API3USDT"]["chips"][0]["until_ms"] == NOW - 3 * H + 96 * H                    # Flatbase's own max_h (96 h)
     assert by["NMRUSDT"]["chips"][0]["until_ms"] == NOW + 20 * H

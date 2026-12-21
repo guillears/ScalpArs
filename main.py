@@ -1205,6 +1205,9 @@ async def terminal_history(hours: float = 24.0, db: AsyncSession = Depends(get_d
         return []
 
 
+_ENCORE_PX_CACHE: dict = {}   # pair → (monotonic s, last price) — WATCHING NOW's ENCORE price, display only
+
+
 @app.get("/api/terminal/encore")
 async def terminal_encore(db: AsyncSession = Depends(get_db)):
     """🔁💰 (DECISION_LOG 708) WATCHING NOW's ENCORE chips: ENCORE_LONG setups that can buy now (WAIT_UP: HT's +6 proven, waiting for a 5m
@@ -1212,7 +1215,27 @@ async def terminal_encore(db: AsyncSession = Depends(get_db)):
     import time as _t
     from live_terminal.watching import encore_armed
     try:
-        return await encore_armed(db, bool(trading_engine.is_paper_mode), config.trading_config.thresholds, int(_t.time() * 1000))
+        rows = await encore_armed(db, bool(trading_engine.is_paper_mode), config.trading_config.thresholds, int(_t.time() * 1000))
+        # 💲 (operator 12-20: "add current price if possible") the coin's last price beside its level — one public ticker read per armed coin
+        # (≤ MAX_ROWS), cached 20 s across browsers, 2.5 s cap; a failed / banned read just leaves the price out. Display only.
+        now = _t.monotonic()
+
+        async def _px(pair):
+            c = _ENCORE_PX_CACHE.get(pair)
+            if c and now - c[0] < 20:
+                return c[1]
+            try:
+                p = float(await asyncio.wait_for(binance_service.get_current_price(f"{pair[:-4]}/USDT:USDT"), 2.5)) or None
+            except Exception:
+                p = None
+            _ENCORE_PX_CACHE[pair] = (now, p)          # a failed read is cached too (20 s) — no per-poll retries / error-log spam during a ban
+            return p
+        prices = await asyncio.gather(*[_px(r["pair"]) for r in rows]) if rows else []
+        for r, p in zip(rows, prices):
+            if p and r.get("level"):
+                r["price"] = p
+                r["price_vs_level_pct"] = (p / float(r["level"]) - 1) * 100
+        return rows
     except Exception as e:
         logger.warning(f"[TERMINAL_ENCORE] read failed (display only): {str(e)[:120]}")
         return []
@@ -2452,7 +2475,7 @@ async def get_open_orders(db: AsyncSession = Depends(get_db)):
             _stop_at_pct = round(float(_stop_at_pct), 2) if _stop_at_pct else None
         except Exception:
             _stop_at_pct = None
-        # 💸 (DECISION_LOG 539) the shown current % includes the funding accrued so far (best / worst stay price-only, clamped around it)
+        # 💸 (DECISION_LOG 539) the shown current % includes the funding accrued so far (best / worst = price + fees only (DL 800), not clamped to it)
         _pct_shown = pnl_pct + (float(getattr(o, 'funding_fee_usd', None) or 0.0) / (o.entry_price * o.quantity) * 100
                                 if o.entry_price and o.quantity else 0.0)
         
@@ -2539,12 +2562,12 @@ async def get_open_orders(db: AsyncSession = Depends(get_db)):
             # persistence. See CLAUDE.md "Peak/Trough P&L Invariant Bug + Option A Fix".
             "peak_pnl": round(max(
                 cached_peak_pnl if cached_peak_pnl is not None else (o.peak_pnl or 0),
-                pnl_pct, _pct_shown,   # 💸 (539 review) the shown current % (funding in) never sits outside best / worst
-            ), 2),
+                pnl_pct,   # 📈 (DL 800, operator 12-20: "the peak P&L column is not showing the actual peak, it kept changing") price + fees only = the
+            ), 2),         # number the exits read; the funding-in shown % was mixed in here (DL 539 review) and made the best tick up/down with funding + price
             # 📉 Worst P&L % (operator 2026-10-24) — the trough, same source order + invariant as the peak: cache, then DB, never above current
             "trough_pnl": round(min(
                 cached_trough_pnl if cached_trough_pnl is not None else (o.trough_pnl or 0),
-                pnl_pct, _pct_shown,
+                pnl_pct,   # 📈 (DL 800) price + fees only, as the peak
             ), 2),
             # 💸 (DECISION_LOG 539) the open P&L shown includes the funding accrued so far (best / worst above stay price-only)
             "pnl": round(pnl + float(getattr(o, 'funding_fee_usd', None) or 0.0), 2),
@@ -3233,6 +3256,7 @@ async def get_closed_orders(db: AsyncSession = Depends(get_db)):
             "entry_btc_regime": o.entry_btc_regime,
             "exit_btc_regime": o.exit_btc_regime,
             "entry_strategy": getattr(o, 'entry_strategy', None),  # Jun 22: Strategy column in Closed Orders table
+            "encore_atr1h": getattr(o, 'encore_atr1h', None),      # 🔁💰 (797) the ENC-L badge hover's "ATR(1h) last read" on closed rows
             # Jul 29: door-membership badge fields (display-only — RSICEIL band / DB-UP band / PVR tier)
             "entry_rsi": getattr(o, 'entry_rsi', None),
             "entry_btc_1h_slope": getattr(o, 'entry_btc_1h_slope', None),

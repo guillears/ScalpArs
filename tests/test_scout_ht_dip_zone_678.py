@@ -119,3 +119,67 @@ def test_config_registry_hooks_and_plan():
     assert "scout_ht_dip_zone_678.py" in plan and "FIRST" in plan
     assert "scout_ht_dip_zone_678.py" in open(os.path.join(ROOT, "CLAUDE_CURRENT_STATE.md"), encoding="utf-8").read()
     assert "SCOUT_HT_DIP_ZONE_678.json" in open(os.path.join(ROOT, ".gitignore"), encoding="utf-8").read()
+
+
+# 📉 (DECISION_LOG 799) zone × BTC 1 h observe line
+def _m5(closes, t0_ms):
+    return pd.DataFrame({"open_time": [t0_ms + i * S.M5 for i in range(len(closes))], "c": closes})
+
+
+def test_btc_ret1h_uses_the_last_closed_bar_and_12_bars_earlier():
+    t0 = int(T0.value // 10**6)
+    m5 = _m5([100.0] * 12 + [99.0, 101.0], t0)          # bar 12 closes 99, bar 13 (still open at the fill) 101
+    o = t0 + 13 * S.M5 + 60_000                          # fill 1 min into bar 13 → last closed = bar 12, vs bar 0
+    assert S.btc_ret1h(o, m5) == pytest.approx(-1.0)
+    assert S.btc_ret1h(t0 + 5 * S.M5, m5) is None and S.btc_ret1h(o, None) is None
+
+
+def test_b1h_bar_frozen_rules():
+    d = [f"2026-12-{10 + i:02d}" for i in range(8)]
+    assert S.b1h_bar([-4.0] * 7, [6.0], d[:7])[0] == "COLLECTING"
+    assert S.b1h_bar([-4.0] * 8, [6.0], ["2026-12-10"] * 8)[0] == "COLLECTING"          # < 6 days
+    assert S.b1h_bar([-4.0] * 5 + [6.0] * 3, [6.0] * 4, d)[0] == "FILTER CANDIDATE"
+    assert S.b1h_bar([6.0] * 5 + [-4.0] * 3, [6.0], d)[0] == "RETIRED"                  # DOWN avg ≥ 0
+    assert S.b1h_bar([-4.0] * 5 + [6.0] * 3, [-4.0] * 4, d)[0] == "KEEP OBSERVING"     # not below UP
+    assert S.b1h_bar([-4.0] * 5 + [6.0] * 3, [-4.0] * 4, d, final=True)[0] == "COLLECTING"   # second read waits for 15
+    assert S.b1h_bar([-4.0] * 5 + [6.0] * 3, [], d)[0] == "KEEP OBSERVING"             # no UP fill → nothing to compare, never a candidate
+
+
+def test_b1h_section_counts_only_after_the_commit_and_freezes(tmp_path):
+    t0 = int(T0.value // 10**6)
+    m5 = _m5([100.0 - 0.01 * i for i in range(400)], t0)                               # BTC always falling → DOWN
+    z = pd.DataFrame({"o": [T0 + pd.Timedelta(hours=3 + 24 * i) for i in range(9)], "p": [-4.0] * 6 + [6.0] * 3})
+    z["c"] = z.o + pd.Timedelta(hours=1)
+    st = {}
+    L = "\n".join(S.b1h_section(z, t0 + 20 * 86400000, st, True, str(tmp_path / "s.json"), m5=m5, since_ms=t0))
+    assert "DOWN:" in L and "UNREAD" in L                                               # fills past the m5 cache end are UNREAD
+    L2 = "\n".join(S.b1h_section(z, t0, {}, True, None, m5=m5, since_ms=t0 + 10**12))
+    assert "DOWN: none yet" in L2
+    assert "NOT EVALUABLE" not in L
+
+
+def test_b1h_section_v3_row_counts_only_btc_falls_beyond_020():
+    t0 = int(T0.value // 10**6)
+    n = 2000
+    # BTC drifts −0.001 %/bar (≈ −0.012 %/h, DOWN but not V3) except a −1 % step that makes fills in its hour V3.
+    c = [100.0 * (1 - 0.00001 * i) for i in range(n)]
+    step = 300
+    c = [v * (0.99 if i >= step else 1.0) for i, v in enumerate(c)]
+    m5 = _m5(c, t0)
+    z = pd.DataFrame({"o": [T0 + pd.Timedelta(minutes=5 * (step + 3)), T0 + pd.Timedelta(minutes=5 * (step + 100))], "p": [-4.0, 6.0]})
+    z["c"] = z.o + pd.Timedelta(hours=1)
+    L = S.b1h_section(z, t0 + 30 * 86400000, {}, True, None, m5=m5, since_ms=t0)
+    row = next(x for x in L if "of which BTC fell" in x)
+    assert "1 · 0 % wins" in row and "post-hoc, display only" in row
+    assert any("DOWN: 2 ·" in x for x in L)
+
+
+def test_b1h_section_v3_boundary_is_strict_020():
+    t0 = int(T0.value // 10**6)
+    c = [100.0] * 300 + [99.85] * 100 + [99.85 * 0.9975] * 100      # step −0.15 % at bar 300 (DOWN only), then −0.25 % at bar 400 (V3)
+    m5 = _m5(c, t0)
+    z = pd.DataFrame({"o": [T0 + pd.Timedelta(minutes=5 * 303), T0 + pd.Timedelta(minutes=5 * 403)], "p": [6.0, -4.0]})
+    z["c"] = z.o + pd.Timedelta(hours=1)
+    L = S.b1h_section(z, t0 + 30 * 86400000, {}, True, None, m5=m5, since_ms=t0)
+    row = next(x for x in L if "of which BTC fell" in x)
+    assert "1 · 0 % wins" in row and any("DOWN: 2 ·" in x for x in L)

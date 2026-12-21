@@ -175,7 +175,7 @@ def test_review_fixes_wired():
     assert "order.funding_fee_usd, order.funding_in_pnl = round(_fu_fb, 6), True" in s   # the live fallback close folds too
     m = _src("main.py")
     assert "order.funding_fee_usd, order.funding_in_pnl = round(_fu_rc, 6), True" in m   # reconciled closes fold too
-    assert "pnl_pct, _pct_shown," in m
+    assert "pnl_pct, _pct_shown," not in m and "pnl_pct,   # 📈 (DL 800) price + fees only, as the peak" in m   # 📈 (800) best / worst = the engine's price-only peak
     assert "fin = lambda o: f(o.funding_fee_usd) if getattr(o, 'funding_in_pnl', None) else 0.0" in _src("services/track_record.py")
     assert "if getattr(o, 'funding_in_pnl', None) else 0.0)   # 💸 (539) ex funding" in _src("services/app_trades.py")
     a = _src("services/funding_accrual.py")

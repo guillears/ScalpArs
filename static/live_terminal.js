@@ -486,7 +486,12 @@
       if (!e || !e.pair || (e.until_ms && e.until_ms < Date.now())) continue;
       let r = rows.find(x => x.pair === e.pair);
       if (!r) { r = { pair: e.pair, spike_ms: null, run_pct: null, off_peak_pct: null, chips: [] }; rows.push(r); }
-      r.chips.push({ sleeve: 'ENCORE' + (e.level != null ? ' ≥ ' + Number(e.level).toPrecision(5) : ''), state: 'armed', until_ms: e.until_ms, text: e.text });
+      // 💲 (operator 12-20) the last price and how far it sits from the level, when the server could read it
+      const _pxTxt = (e.price > 0 && e.price_vs_level_pct != null)
+        ? ` · now ${Number(e.price).toPrecision(5)} (${e.price_vs_level_pct >= 0 ? '+' : '−'}${Math.abs(e.price_vs_level_pct).toFixed(1)} %)` : '';
+      r.chips.push({ sleeve: 'ENCORE' + (e.level != null ? ' ≥ ' + Number(e.level).toPrecision(5) : ''), state: 'armed', until_ms: e.until_ms,
+                     label: 'ENCORE' + (e.level != null ? ' ≥ ' + Number(e.level).toPrecision(5) : '') + ' armed' + _pxTxt,
+                     text: e.text + (_pxTxt ? ` — last price ${Number(e.price).toPrecision(6)}, ${Math.abs(e.price_vs_level_pct).toFixed(1)} % ${e.price_vs_level_pct >= 0 ? 'above' : 'below'} the level (read ≤ 1 min ago)` : '') });
       r.folded = false;                                   // (709) an armed ENCORE always gets a full row
     }
     const _rk = r => ((r.chips || []).some(c => c.state === 'armed') ? 0 : r.folded ? 2 : (r.chips || []).length ? 1 : 3);

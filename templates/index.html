@@ -758,8 +758,8 @@
                                 <th class="px-4 py-3 font-medium text-right">P&L</th>
                                 <th class="px-4 py-3 font-medium text-center">Flag</th>
                                 <th class="px-4 py-3 font-medium text-right">Duration</th>
-                                <th class="px-4 py-3 font-medium text-right">Peak P&L %</th>
-                                <th class="px-4 py-3 font-medium text-right" title="The lowest net P&L % this trade reached since entry">Worst P&L %</th>
+                                <th class="px-4 py-3 font-medium text-right" title="Best % so far on PRICE + fees (the number the exits read). Funding is not in it — the P&amp;L cell shows funding on its own line, so the current % with funding can sit above this best.">Peak P&L %</th>
+                                <th class="px-4 py-3 font-medium text-right" title="The lowest % this trade reached since entry, on PRICE + fees (funding not in it — the current % with funding paid can sit below this worst)">Worst P&L %</th>
                                 <th class="px-4 py-3 font-medium text-right">Entry</th>
                                 <th class="px-4 py-3 font-medium text-right">Current</th>
                                 <th class="px-4 py-3 font-medium text-right">Fee</th>
@@ -5950,7 +5950,7 @@
                             <div title="CHURN skip: market-buy share of the last 24 h at or under this (0.503) AND the volume multiple beside it → no trade. 0 = the skip rule is off."><label class="block text-xs text-gray-400 mb-1">CHURN market buys ≤</label><input type="number" step="0.001" id="config-enc-churn-taker" class="w-full bg-white/5 border border-white/10 rounded px-2 py-1 text-white text-center" value="0.503"></div>
                             <div title="CHURN skip: 24 h volume above this × its 7-day daily mean (1.613)."><label class="block text-xs text-gray-400 mb-1">CHURN volume × week ></label><input type="number" step="0.1" id="config-enc-churn-vol" class="w-full bg-white/5 border border-white/10 rounded px-2 py-1 text-white text-center" value="1.613"></div>
                             <div title="Net stop % from the fill — 10; its exchange backstop rests beyond it (a stop too wide for the leverage is refused on save)."><label class="block text-xs text-gray-400 mb-1">Stop (net %)</label><input type="number" step="0.5" id="config-enc-stop" class="w-full bg-white/5 border border-white/10 rounded px-2 py-1 text-white text-center" value="10"></div>
-                            <div title="Trail: this × ATR(1h, 14 closed hours) under the best price since the fill, refreshed each hour — 5."><label class="block text-xs text-gray-400 mb-1">Trail × ATR(1h)</label><input type="number" step="0.5" id="config-enc-atr" class="w-full bg-white/5 border border-white/10 rounded px-2 py-1 text-white text-center" value="5"></div>
+                            <div title="Trail: this × ATR(1h) under the best price since the fill — 5. ATR(1h) = the average 1-hour range of the last 14 closed hours, re-read every hour; each open ENCORE trade shows its ATR and this × ATR (as % of the entry price) in its exit badge hover."><label class="block text-xs text-gray-400 mb-1">Trail × ATR(1h)</label><input type="number" step="0.5" id="config-enc-atr" class="w-full bg-white/5 border border-white/10 rounded px-2 py-1 text-white text-center" value="5"></div>
                             <div title="The open-interest exit is read once the best gain reached this % — 100."><label class="block text-xs text-gray-400 mb-1">OI exit from gain ≥ %</label><input type="number" step="10" id="config-enc-oi-gain" class="w-full bg-white/5 border border-white/10 rounded px-2 py-1 text-white text-center" value="100"></div>
                             <div title="Open interest (coins) down at least this % in 4 h → market exit. 0 = OFF (operator 12-01: shadow only — the −8 % moment is stamped on the order)."><label class="block text-xs text-gray-400 mb-1">OI exit drop ≥ %</label><input type="number" step="1" id="config-enc-oi-drop" class="w-full bg-white/5 border border-white/10 rounded px-2 py-1 text-white text-center" value="0"></div>
                             <div title="🫗 Buyers-fade exit (DECISION_LOG 689): once the best gain reached this %, sell on a 15m close when the best high is at most 15 min old, the price is above 12 h ago and net market buying of the last 4 h fell below half of the 4 h before. 0 = OFF (the 5 × ATR trail alone). 30."><label class="block text-xs text-gray-400 mb-1">🫗 Fade exit from gain ≥ %</label><input type="number" step="5" id="config-enc-fade-gain" class="w-full bg-white/5 border border-white/10 rounded px-2 py-1 text-white text-center" value="30"></div>
@@ -20990,10 +20990,14 @@
                         // takes over (best price gain at which the trail line passes the net stop: (stop price + k × ATR) / entry − 1) · time left. The −54 %
                         // trail line of a wide-ATR coin is no longer shown; the rule details live in the ENCORE settings box.
                         const _enActPct = (_enStopPx !== null && _enAtr > 0 && _enE > 0) ? ((_enStopPx + _enK * _enAtr) / _enE - 1) * 100 : null;
+                        // 📏 (operator 12-20: "make sure its clear whats the ATR value … and the 5xATR") the ATR(1h) itself and k × ATR, both as % of the
+                        // entry price, on their own line — the trail % is exactly best % − k × ATR % (price terms, before fees).
+                        const _enAtrPct = (_enAtr > 0 && _enE > 0) ? _enAtr / _enE * 100 : null;
+                        const _enAtrTxt = (_enAtrPct !== null && _enA !== null) ? `&#10;ATR(1h) = ${_enAtrPct.toFixed(2)}% of the entry price (average 1-hour range, re-read every hour) → ${_enK} × ATR = ${_enA}%.` : '';
                         const _enNow = _enTrailOn
-                            ? `Exit now: trail at ≈ ${_enFmt(_enLnPct)}% before fees (best ${_enFmt(_enBestPct)}% − ${_enK} × ATR(1h)${_enA !== null ? ' = ' + _enA + '% of the entry price' : ''}).`
+                            ? `Exit now: trail at ≈ ${_enFmt(_enLnPct)}% before fees = best ${_enFmt(_enBestPct)}% − ${_enK} × ATR${_enA !== null ? ' (' + _enA + '%)' : ''}.` + _enAtrTxt
                             : `Exit now: −${_enSl}% stop.&#10;` + (_enActPct !== null
-                                ? `Trail not active yet: it sits ${_enK} × ATR(1h)${_enA !== null ? ' (' + _enA + '% of the entry price)' : ''} under the best, so it only starts protecting once the best passes ≈ ${_enFmt(_enActPct)}%.`
+                                ? `Trail not active yet: it sits ${_enK} × ATR${_enA !== null ? ' (' + _enA + '%)' : ''} under the best, so it only starts protecting once the best passes ≈ ${_enFmt(_enActPct)}%.` + _enAtrTxt
                                 : `Trail not active yet (${_enAtr > 0 ? 'entry / size missing' : 'ATR(1h) not read yet'}).`);
                         const _enFadeTxt = _enFadeG > 0
                             ? (_enFadeOn ? `⚡ Buyers-fade ARMED (best ${_enFmt(_enBestPct)}% ≥ +${_enFadeG}%): a buying slowdown can sell it before the trail.` : `Buyers-fade sale possible from +${_enFadeG}%.`)
@@ -21505,6 +21509,14 @@
                 const _fb = window._cachedConfig?.thresholds || {};
                 const _n = (v, d) => (v != null && Number.isFinite(Number(v)) ? Number(v) : d);
                 return `🩳 FLATBASE_SHORT (DECISION_LOG 348, discipline override) · FRENZY episode on a FLAT 14-day base${o.entry_flatbase_flat14_pct != null ? ' (range ' + Number(o.entry_flatbase_flat14_pct).toFixed(1) + ' %)' : ''}${o.entry_flatbase_base_vol_pct != null ? ' · base daily vol ' + Number(o.entry_flatbase_base_vol_pct).toFixed(2) + ' %' + (Number(o.entry_flatbase_base_vol_pct) <= 3.732 /* = services.flatbase.QUIET_BASE_VOL_MAX_PCT (DL 654) */ ? ' 🤫 quiet (DL 654 observe)' : '') : ''} · S4: first 4-h close below the spike VWAP${o.entry_frenzy_vs_vwap_pct != null ? ' (' + Number(o.entry_frenzy_vs_vwap_pct).toFixed(2) + ' %)' : ''}${o.entry_flatbase_peak_age_h != null ? ' · peak ' + Number(o.entry_flatbase_peak_age_h).toFixed(1) + ' h before entry' : ''} · turnover ${o.entry_vol_mcap_ratio != null ? Number(o.entry_vol_mcap_ratio).toFixed(2) + '×' : 'n/a (mcap unknown)'} · exit: TP +${_n(_fb.flatbase_tp_pct, 5)} % (price −${_n(_fb.flatbase_tp_pct, 5)} %${_fb.flatbase_tp_counts_funding === true ? ' + funding paid' : ''}) / SL −${_n(_fb.flatbase_stop_pct, 10)} % (price +${_n(_fb.flatbase_stop_pct, 10)} %${_fb.flatbase_stop_counts_funding === true ? ' incl. funding paid' : ''}) / ${_n(_fb.flatbase_max_hold_hours, 72)} h · ${_fb.flatbase_shares_bot_slots !== false ? 'one bot slot' : 'no slot'}`;
+            }
+            if ((o.entry_strategy || '') === 'ENCORE_LONG') {   // 🔁💰 (677; operator 12-20 "review all ENC hovers") what the trade is, in one look
+                const _et = window._cachedConfig?.thresholds || {};
+                const _n = (v, d) => (v != null && Number.isFinite(Number(v)) ? Number(v) : d);
+                const _ea = Number(o.encore_atr1h), _ee = Number(o.entry_price), _ek = _n(_et.encore_atr_trail_mult, 5);
+                return `🔁💰 ENCORE_LONG — buys again a coin HT just sold at +6 % that keeps running: a 5m close ≥ +${_n(_et.encore_up_pct, 10)}% above HT's entry, 24 h volume ≥ $${Math.round(_n(_et.encore_min_vol_usd, 130e6) / 1e6)}M, not a churn coin.&#10;`
+                    + `Exit: −${_n(_et.encore_stop_pct, 10)}% stop · trail ${_ek} × ATR(1h) under the best price · buyers-fade sale from +${_n(_et.encore_fade_exit_min_gain_pct, 30)}% · time exit ${_n(_et.encore_max_hold_hours, 120)} h · no take profit.`
+                    + (_ea > 0 && _ee > 0 ? `&#10;ATR(1h) ${String(o.status || '').toUpperCase() === 'OPEN' ? 'now' : 'last read'} ${(_ea / _ee * 100).toFixed(2)}% of the entry price → ${_ek} × ATR = ${(_ek * _ea / _ee * 100).toFixed(1)}%.` : '');
             }
             if ((o.entry_strategy || '') !== 'MANUAL') return '';
             const m = o.manual_exit_mode || 'FIXED';

@@ -13343,3 +13343,10 @@ DCR +0.356 → +0.399 %/day. Blocked per half-year (N · WR · avg): 2023-H2 50 
 - **Sleeve backtest (514, 0.75 × 5×):** plain −0.117 %/day · DD −74 % → runner −0.031 · −73 %: WILLY is about breakeven over 2 years with either exit.
 - **Gate note:** the scout walks 1m bars and misses ONE 11-15 as a runner fill (ticks: 6 of 10, live booked − plain +7.7; scout: 5, +8.8). Not changed.
 - **Deep review** corrected two errors before the commit: 3 kept master fills missing (H, BARD, BULLA) and the plain exit under-credited when already above +0.25 at minute 30 (2 rows).
+
+## 809 · 2026-12-22 · 🔬 HT backtest checked for the DIST-trail flaw → NOT AFFECTED (exit correct; live-like entry slightly worse, within noise), NO CHANGE (operator: "analise the HT backtest please, to see if it has same issue" · "commit and push the HT check"; research only)
+- **Written first:** reports/HT_BAR_MODEL_AUDIT_2026-12-22_PREREG.md; report, _raw, scripts/HT_BAR_MODEL_AUDIT_2026-12-22.py. 336 backtest fills (HT_PREMIUM 12-21 set, before the funding guard and DL 804) + 45 real kept fills.
+- **Exit:** +6 resting / −4 / 24 h arms nothing, so the DL 807 flaw cannot occur; 0 of 381 trades has a minute holding both levels, 0 touch-only TPs. Parity on the 22 real fills opened on this exit: booked +1.95 vs model +1.87, same exit 22 of 22. 13 really booked stops average −3.91 (−4.10 assumed).
+- **Entry (registered: first trade ≥ 8 s after the signal):** −0.085 → −0.176 / fill = 0.09 < the 0.10 bar → not affected; net 3 trades, 90 % CI −0.25 … +0.06, 0.00 in 2026. Unregistered variants: + 0.05 % spread −0.236, 20 s −0.205. Real fills enter 0.10 % above the minute's open, with no effect on their average.
+- **Consequence:** HT's 2-year backtest was already a small loss (DL 755: −0.10, DD −86 % at 0.75 × 8×); confirmed, no correction to other quoted levels. HT stays on in paper; the go-live size stays the operator's decision.
+- **Deep review** corrected the first draft before the commit: "booked +2.705" was mostly re-priced on today's exit (really +2.07), and the entry effect was overstated.

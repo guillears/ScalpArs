@@ -13378,3 +13378,11 @@ DCR +0.356 → +0.399 %/day. Blocked per half-year (N · WR · avg): 2023-H2 50 
 - **The start:** new column `bot_state.nav_epoch_start_nav` = the NAV epoch's first snapshot, written once by the hourly NAV job (≈ 2 min after a restart), cleared when a new epoch starts. For an epoch older than this code: its earliest day row (that day's last write). Not assumed $1.00: this fund's BNB arrived apart from its USDT. It also counts as a peak: `nav_high_water` is built from day rows overwritten hourly, so on day one it follows the price down and red could never show.
 - **Known limit (as in 699):** past peaks are day closes, so a +5 % touched only inside a day turns green while it lasts and is not remembered after it.
 - Tests: tests/test_portfolio_colour_813.py.
+
+## 814 · 2026-12-22 · 🌡 Live mode's extra Binance requests: one shared balance read for the money cards + market-hot weight ceiling 500 → 1000 (operator: "yes build both, reviews, commit and push"; no trading rule changes)
+- **Seen:** from go-live the hourly market-hot read (489) was skipped at 16:00 and 17:00 UTC: IP weight 507–850 against its own 500 ceiling (1,025 right after a restart; Binance allows 2,400). Paper, 2 days: 52 good reads.
+- **Cause (estimated from the poll logs + the code, not measured per call):** live reads the real account. /api/balance ≈ 73 / min, /api/investors ≈ 72, leftover reduce-only orders ≤ 40, deposits ≈ 30, position reconcile ≈ 20 → ≈ 235 extra, ≈ 175 of it only while a dashboard is open. The 850 peak is not fully explained.
+- **Change 1:** `get_balance_shared()`: the two money cards share one account read (≈ −60 / min per open dashboard). /api/balance never shows an older balance, only joins a read already under way; /api/investors and the P&L calendar may reuse one < 4 s old. Orders, sizing, NAV writes and share pricing keep their own fresh read.
+- **Change 2:** `mkt_up4h.WEIGHT_CEILING` 500 → 1000. The reading is research data for the live sleeves (its one filter, ML_MKT_HOT, is for momentum longs, which are off).
+- **Check:** the next hourly reads must log a value instead of "skipped".
+- Tests: tests/test_balance_shared_814.py · tests/test_mkt_up4h_v2.py.

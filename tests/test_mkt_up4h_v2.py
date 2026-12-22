@@ -394,7 +394,7 @@ def test_no_read_while_limited_banned_or_above_the_weight_ceiling():
     async def kl(sym, interval, limit, end_ms=None):
         seen.append(sym)
         return None
-    t = MB.MktUp4hTracker(fetch_klines=kl, is_limited=lambda: False, used_weight=lambda: 900 if len(seen) >= 3 else 100, concurrency=1)
+    t = MB.MktUp4hTracker(fetch_klines=kl, is_limited=lambda: False, used_weight=lambda: MB.WEIGHT_CEILING + 1 if len(seen) >= 3 else 100, concurrency=1)
     t.universe = dict(day_ms=D0, members=[f"S{i:03d}USDT" for i in range(100)], how="stored")
     assert asyncio.run(t.refresh(now)) is None and len(seen) == 3
 
@@ -404,7 +404,7 @@ def test_engine_tracker_is_wired_to_the_shared_ban_weight_and_switch(monkeypatch
     import services.binance_service as BS
     tr = TE.mkt_up4h_tracker
     assert tr.is_limited == TE.binance_service.regime_limited and tr.used_weight == TE.binance_service.ip_used_weight_1m
-    assert tr.concurrency <= 3 and tr.call_timeout_s <= 5.0 and MB.WEIGHT_CEILING == 500                      # (DL 491) 600 → 500
+    assert tr.concurrency <= 3 and tr.call_timeout_s <= 5.0 and MB.WEIGHT_CEILING == 1000                     # (DL 814) 500 → 1000
     assert tr.read_gap_s == MB.READ_GAP_S == 0.5 and tr.cold_gap_s == MB.COLD_GAP_S == 1.5                      # the LIVE tracker is paced
     monkeypatch.setattr(BS, "_ban_until", 1e12)                                           # an active ban (or the post-ban cooldown)
     assert TE.binance_service.regime_limited() is True and tr._limited() is True

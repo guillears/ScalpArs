@@ -1833,7 +1833,7 @@ async def get_balance(db: AsyncSession = Depends(get_db)):
             "is_paper": True
         }
     else:
-        balance = await binance_service.get_balance()
+        balance = await binance_service.get_balance_shared()   # 🌡 (814) fresh, but one read for the cards that ask at the same instant
         bnb_price = await binance_service.get_bnb_price()
         bnb_usd = balance['bnb_total'] * bnb_price if bnb_price > 0 else 0
         if bnb_price > 0 and balance.get('ok', True):
@@ -14643,6 +14643,9 @@ async def _paper_book(db: AsyncSession, fresh: bool = False):
         return free, bnb, margin
 
 
+DASH_BALANCE_MAX_AGE_S = 4.0   # 🌡 (DECISION_LOG 814) a dashboard read may reuse an account read at most this old (the cards refresh every 5 s)
+
+
 async def _portfolio_components(db: AsyncSession, fresh: bool = True) -> dict:
     """Single source of truth for equity components (Jul 2, 2026 review refactor).
 
@@ -14663,7 +14666,8 @@ async def _portfolio_components(db: AsyncSession, fresh: bool = True) -> dict:
         open_orders = result.scalars().all()   # unrealized P&L of the positions open now
         realized = free + margin + bnb_usd
     else:
-        bal = await binance_service.get_balance()
+        # 🌡 (814) dashboard reads (fresh=False) reuse the account read /api/balance made this instant; NAV writes and share pricing never do
+        bal = await (binance_service.get_balance() if fresh else binance_service.get_balance_shared(DASH_BALANCE_MAX_AGE_S))
         if not bal.get('ok', True):
             raise RuntimeError("Binance balance fetch failed — refusing zero-equity fallback")
         bnb_price = await binance_service.get_bnb_price()

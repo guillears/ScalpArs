@@ -1,4 +1,4 @@
-"""🌡 (DECISION_LOG 489) MARKET-HOT BREADTH on a ROLLING top-100 (V2) — OBSERVE-ONLY. Changes no trading decision.
+"""🌡 (DECISION_LOG 489) MARKET-HOT BREADTH on a ROLLING top-100 (V2) — research data on every fill; ONE trading rule reads it: ML_MKT_HOT (momentum longs, DL 527).
 
 WHAT  Two readings stamped on EVERY fill (orders.entry_mkt_up4h_pct / orders.entry_mkt_up4h_n) — the ML_MKT_HOT measure (DECISION_LOG
       416) on the rolling universe V2 chosen by pre-registered rules in reports/ML_MKT_HOT_ROLLING_2026-11-06.md §7 / §10. It REPLACED the
@@ -55,9 +55,9 @@ EXACT_CANDIDATES = 150           # a mid-day cold build re-ranks this many (top 
 MAX_FAILED_READS = 10            # member reads still failing after the retry above this → no value for the hour
 UNIVERSE_RETRY_S = 600
 UNIVERSE_KEEP_DAYS = 3           # day lists kept in memory for the repair (older days are read back from the table)
-WEIGHT_CEILING = 500             # 🔒 the IP's X-MBX-USED-WEIGHT-1M (shared with trading) above this → no read starts (deferred). 11-06 (DL 491):
-                                 # 600 → 500 — the live 18:00 refresh read IP weight 313 incl. its own 100 reads (engine ≈ 210–310 / min); 400
-                                 # would skip busy hours, 500 stays far below Binance's 2,400 / min with the reads now paced
+WEIGHT_CEILING = 1000            # 🔒 the IP's X-MBX-USED-WEIGHT-1M (shared with trading) above this → no read starts (deferred). 12-22 (DL 814):
+                                 # 500 → 1000 — in live mode the bot + open dashboard read 507–850, so every hour was skipped; ~100 paced reads
+                                 # on top of 1000 stay under half of Binance's 2,400 / min (history: 600 → 500 on 11-06, DL 491, a paper load)
 READ_GAP_S = 0.5                 # 🔒 (11-06 tuning) the live tracker starts at most ~2 reads / s → an hour's ~100 reads spread over ~1 min
 COLD_GAP_S = 1.5                 # 🔒 … and the one-off mid-day cold ranking (~150 1d reads) over ~4 min, never a burst next to the engine
 CONCURRENCY = 3                  # 🔒 reads in flight; with READ_GAP_S the live hour's ~100 reads take ≈ 50 s (never a burst on the shared IP budget)

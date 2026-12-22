@@ -571,6 +571,19 @@ class BinanceService:
     def _last_balance_payload(self, v):
         self._last_balance_payload_raw = v
 
+    async def get_balance_shared(self, max_age_s: float = 0.0) -> Dict:
+        """🌡 (DECISION_LOG 814) get_balance for DASHBOARD reads only: calls that overlap share ONE account read (weight 5), and a caller
+        that allows it (max_age_s > 0) gets the last good payload while it is younger than that. The money cards ask for the balance twice
+        in the same instant (/api/balance + /api/investors, every 5 s). Orders, sizing, NAV writes and share pricing keep get_balance()
+        (always a fresh read). A failed read is never kept: only the calls that were already waiting for it see its ok=False."""
+        p = getattr(self, '_last_balance_payload_raw', None)
+        if p and 0.0 <= time.time() - p.get('_ts', 0) < float(max_age_s):
+            return dict(p)
+        t = getattr(self, '_balance_shared_task', None)
+        if t is None or t.done() or t.get_loop() is not asyncio.get_running_loop():
+            t = self._balance_shared_task = asyncio.ensure_future(self.get_balance())
+        return dict(await asyncio.shield(t))   # shield: a browser that disconnects never cancels the read another card waits for
+
     def invalidate_flow_caches(self):
         """Sep-7 review: called by the fund deposit/withdraw endpoints so a just-registered
         flow is visible to the return metrics immediately (not after the 10-min TTL)."""

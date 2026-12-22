@@ -909,6 +909,8 @@ async def init_db():
                     connection.execute(text("ALTER TABLE bot_state ADD COLUMN nav_epoch_start VARCHAR(10)"))
                 if 'nav_epoch_started_at' not in _bs_cols:
                     connection.execute(text("ALTER TABLE bot_state ADD COLUMN nav_epoch_started_at DATETIME"))
+                if 'nav_epoch_start_nav' not in _bs_cols:      # ⚪ (DECISION_LOG 813) NAV / share at the epoch's first snapshot
+                    connection.execute(text("ALTER TABLE bot_state ADD COLUMN nav_epoch_start_nav FLOAT"))
             if 'orders' in inspector.get_table_names():   # 🔒 Oct-8 (251, round-3): the WILLY hold's per-open read (status, entry_strategy, is_paper)
                 connection.execute(text("CREATE INDEX IF NOT EXISTS ix_orders_status_strategy ON orders (status, entry_strategy, is_paper)"))
                 # 🧾 (DECISION_LOG 329) one row per Binance-app episode — the recorder's idempotency (SQLite: NULLs never collide)

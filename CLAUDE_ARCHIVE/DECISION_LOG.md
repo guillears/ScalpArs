@@ -13372,3 +13372,9 @@ DCR +0.356 → +0.399 %/day. Blocked per half-year (N · WR · avg): 2023-H2 50 
 - **Bug:** live_terminal/stream.py compared `get_ban_status()` (a dict) with a time → TypeError, caught → the "api" light was always red AND `ban_active` stayed False, so the gate wall said "BINANCE BAN pass" even during a real ban. The engine's own ban checks read the dict correctly (never affected).
 - **Fix:** read `["banned"]`. Test: tests/test_lt_ban_light_812.py (none / real / expired ban).
 - **Also:** "[PERF] No closed orders found" WARNING → INFO: it showed as an orange tape row and counted in "ERR 1h" (warnings + errors) on every empty live batch.
+
+## 813 · 2026-12-22 · ⚪ Total Portfolio Value colour: white while the fund is starting out (operator: "what about in initial balance? shouldnt be white ? there is no peak yet to track … if it goes 15% to turn it red, or 5% above green" · "yes build it, reviews, commit and push"; display only, extends 699)
+- **Rule:** white until the peak of NAV / share has been 5 % above the fund's start · then 699's bands (green ≤ 5 % below the peak, white 5–15 %) · red at any stage > 15 % below the peak. Before: green on day one with nothing earned, and up to 5 % under the start.
+- **The start:** new column `bot_state.nav_epoch_start_nav` = the NAV epoch's first snapshot, written once by the hourly NAV job (≈ 2 min after a restart), cleared when a new epoch starts. For an epoch older than this code: its earliest day row (that day's last write). Not assumed $1.00: this fund's BNB arrived apart from its USDT. It also counts as a peak: `nav_high_water` is built from day rows overwritten hourly, so on day one it follows the price down and red could never show.
+- **Known limit (as in 699):** past peaks are day closes, so a +5 % touched only inside a day turns green while it lasts and is not remembered after it.
+- Tests: tests/test_portfolio_colour_813.py.

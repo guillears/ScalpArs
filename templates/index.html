@@ -23339,22 +23339,30 @@
             el.classList.remove('hidden');
         }
 
-        // 🟢 (DECISION_LOG 699) Total Portfolio Value colour = how far NAV / share is from its high-water mark (both from /api/investors —
-        // deposits and withdrawals move shares, never NAV / share): green within PF_GREEN_PCT of the peak (or at a new high) · white
-        // PF_GREEN_PCT–PF_RED_PCT below · red more than PF_RED_PCT below. Unknown NAV → white. The hover explains the colour shown. Never throws.
+        // 🟢 (DECISION_LOG 699 → 813) Total Portfolio Value colour, from NAV / share (/api/investors — deposits and withdrawals move shares,
+        // never NAV / share). Starting out (the peak never PF_GREEN_PCT above the fund's start): white. After that: green within PF_GREEN_PCT
+        // of the peak, white PF_GREEN_PCT–PF_RED_PCT below. Red at any stage: more than PF_RED_PCT below the peak (the start counts as a peak).
+        // Unknown NAV → white; unknown start → never green. The hover explains the colour shown. Never throws.
         const PF_GREEN_PCT = 5, PF_RED_PCT = 15;
+        function _pfColor(n, h, s) {   // pure → {c: 'green' | 'white' | 'red', starting, below, peak} · null = unknown
+            if (!(isFinite(n) && isFinite(h) && n > 0 && h > 0)) return null;
+            const known = isFinite(s) && s > 0, peak = known ? Math.max(h, s) : h;
+            const below = Math.max(0, (1 - n / peak) * 100), starting = !known || peak < s * (1 + PF_GREEN_PCT / 100) - 1e-9;
+            return { c: below > PF_RED_PCT + 1e-9 ? 'red' : (starting || below > PF_GREEN_PCT + 1e-9) ? 'white' : 'green', starting, below, peak };
+        }
         window._paintPortfolioColor = function () {
             try {
                 const el = document.getElementById('total-portfolio'); if (!el) return;
-                const n = Number(window._navNow), h = Number(window._navHwm);
+                const n = Number(window._navNow), s = Number(window._navStart), r = _pfColor(n, Number(window._navHwm), s);
                 let cls = 'text-white', tip;
-                const rule = `Green = within ${PF_GREEN_PCT} % of the peak (or a new high) · white = ${PF_GREEN_PCT}–${PF_RED_PCT} % below · red = more than ${PF_RED_PCT} % below.\nNAV / share, so deposits and withdrawals never change the colour.`;
-                if (isFinite(n) && isFinite(h) && n > 0 && h > 0) {
-                    const below = Math.max(0, (1 - n / h) * 100);
-                    const where = below < 0.005 ? `is at its peak $${h.toFixed(4)}` : `is ${below.toFixed(1)} % below its peak $${h.toFixed(4)}`;
-                    if (below <= PF_GREEN_PCT) { cls = 'text-emerald-400'; tip = `🟢 Green: NAV / share $${n.toFixed(4)} ${where}.`; }
-                    else if (below <= PF_RED_PCT) { cls = 'text-white'; tip = `⚪ White: NAV / share $${n.toFixed(4)} ${where}.`; }
-                    else { cls = 'text-red-400'; tip = `🔴 Red: NAV / share $${n.toFixed(4)} ${where}.`; }
+                const rule = `White until the fund has been ${PF_GREEN_PCT} % above its start. Then green = within ${PF_GREEN_PCT} % of the peak · white = ${PF_GREEN_PCT}–${PF_RED_PCT} % below. Red = more than ${PF_RED_PCT} % below the peak, at any time.\nNAV / share, so deposits and withdrawals never change the colour.`;
+                if (r) {
+                    const where = r.below < 0.005 ? `is at its peak $${r.peak.toFixed(4)}` : `is ${r.below.toFixed(1)} % below its peak $${r.peak.toFixed(4)}`;
+                    cls = { green: 'text-emerald-400', white: 'text-white', red: 'text-red-400' }[r.c];
+                    tip = `${{ green: '🟢 Green', white: '⚪ White', red: '🔴 Red' }[r.c]}: NAV / share $${n.toFixed(4)} `
+                        + (r.c === 'white' && r.starting
+                            ? (s > 0 ? `is ${n >= s ? '+' : '−'}${Math.abs((n / s - 1) * 100).toFixed(1)} % from its start $${s.toFixed(4)}; green starts at $${(s * (1 + PF_GREEN_PCT / 100)).toFixed(4)}.` : '— its start is recorded within an hour of the first deposit.')
+                            : `${where}.`);
                 } else {
                     tip = '⚪ White: the NAV / share peak is not known yet (Portfolio Management loads it).';
                 }
@@ -23370,7 +23378,7 @@
 
                 document.getElementById('portfolio-total-value').textContent = `$${data.portfolio_value.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2})}`;
                 document.getElementById('portfolio-nav').textContent = `$${data.nav_per_share.toFixed(4)}`;
-                window._navNow = data.nav_per_share; window._navHwm = data.nav_high_water;   // 🟢 (699) the card colour
+                window._navNow = data.nav_per_share; window._navHwm = data.nav_high_water; window._navStart = data.nav_epoch_start_nav;   // 🟢 (699) the card colour
                 if (window._paintPortfolioColor) window._paintPortfolioColor();
                 document.getElementById('portfolio-total-shares').textContent = data.total_shares.toFixed(2);
                 window._navTotalShares = data.total_shares || 0;   // 📈 (337) the epoch button / first-deposit warning read it

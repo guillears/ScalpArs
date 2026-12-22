@@ -43,7 +43,6 @@ def test_off_sleeve_chips_hidden_after_paint():
 def test_portfolio_colour_bands_and_hover():
     assert "const PF_GREEN_PCT = 5, PF_RED_PCT = 15;" in UI
     i = UI.index("window._paintPortfolioColor = function ()")
-    fn = UI[i:UI.index("};", i)]
-    assert "below <= PF_GREEN_PCT" in fn and "below <= PF_RED_PCT" in fn and "el.dataset.tip" in fn
+    assert "el.dataset.tip" in UI[i:UI.index("async function loadInvestors()", i)]     # the bands themselves: tests/test_portfolio_colour_813.py
     assert "window._navNow = data.nav_per_share; window._navHwm = data.nav_high_water;" in UI
     assert re.search(r'id="total-portfolio"[^>]*data-tip="', UI)

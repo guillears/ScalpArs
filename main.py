@@ -660,6 +660,28 @@ async def bnb_swap_loop():
         await asyncio.sleep(interval)
 
 
+async def _nav_start_value(db: AsyncSession, nav: float, now_utc: datetime):
+    """⚪ (DECISION_LOG 813) the epoch's starting NAV / share, still to be recorded → (BotState row, value) or None: its earliest snapshot,
+    else the one being written now. READS ONLY — the caller assigns it right before its locked_commit (a dirty row here would autoflush at
+    the next SELECT and take the SQLite file lock outside the write queue). A write stamped before the epoch began (the 337 race) records
+    nothing. Display only: never raises."""
+    try:
+        st = (await db.execute(select(BotState).limit(1))).scalar_one_or_none()
+        if st is None or st.nav_epoch_start_nav is not None:
+            return None
+        if st.nav_epoch_started_at is not None and now_utc < st.nav_epoch_started_at:
+            return None
+        q = select(NavSnapshot.nav_per_share)
+        clause = _nav_epoch_clause(st.nav_epoch_start, st.nav_epoch_started_at)
+        if clause is not None:
+            q = q.where(clause)
+        first = (await db.execute(q.order_by(NavSnapshot.date).limit(1))).scalar()
+        return st, round(float(first or nav), 6)
+    except Exception as e:
+        logger.warning(f"[NAV_EPOCH] starting NAV / share not recorded ({str(e)[:80]}) — retried next hour")
+        return None
+
+
 async def _nav_snapshot_once(db: AsyncSession, now_utc: datetime = None) -> bool:
     """One hourly NAV upsert (body of nav_snapshot_loop; split out so the epoch race is testable). Returns True if a row
     was written. 📈 (DECISION_LOG 337, review I1) the write time is taken FIRST — before the shares / equity reads — so
@@ -679,6 +701,7 @@ async def _nav_snapshot_once(db: AsyncSession, now_utc: datetime = None) -> bool
     await _nav_unbooked_check(db, portfolio)   # (422) flag only until it has been seen on real live data
     nav = portfolio / total_shares
     today = _nav_day_utc3(_now_utc)
+    _start = await _nav_start_value(db, nav, _now_utc)   # ⚪ (813) read before the day row below is overwritten
     snap = (await db.execute(select(NavSnapshot).where(NavSnapshot.date == today))).scalar_one_or_none()
     if snap:
         _ep_day, _ep_at = await _get_nav_epoch(db)
@@ -693,7 +716,11 @@ async def _nav_snapshot_once(db: AsyncSession, now_utc: datetime = None) -> bool
     else:
         db.add(NavSnapshot(date=today, portfolio_value=round(portfolio, 2), total_shares=round(total_shares, 6),
                            nav_per_share=round(nav, 6), updated_at=_now_utc))
+    if _start is not None:
+        _start[0].nav_epoch_start_nav = _start[1]
     await locked_commit(db)
+    if _start is not None:
+        logger.info(f"[NAV_EPOCH] starting NAV / share recorded: {_start[1]}")
     return True
 
 
@@ -14739,7 +14766,7 @@ async def _get_nav_epoch(db: AsyncSession):
 
 
 async def _set_nav_epoch(db: AsyncSession, reason: str, now_utc: datetime = None):
-    """Start a new NAV history NOW. Writes ONLY the two BotState epoch fields — no snapshot is touched.
+    """Start a new NAV history NOW. Writes ONLY the three BotState epoch fields — no snapshot is touched.
     The caller commits. Returns (epoch_start, epoch_started_at); raises RuntimeError if BotState is missing."""
     st = (await db.execute(select(BotState).limit(1))).scalar_one_or_none()
     if st is None:
@@ -14747,6 +14774,7 @@ async def _set_nav_epoch(db: AsyncSession, reason: str, now_utc: datetime = None
     now_utc = now_utc or datetime.utcnow()
     st.nav_epoch_start = _nav_day_utc3(now_utc)
     st.nav_epoch_started_at = now_utc
+    st.nav_epoch_start_nav = None                 # ⚪ (813) the next snapshot records the new start
     logger.info(f"[NAV_EPOCH] New NAV history starts {st.nav_epoch_start} ({now_utc.isoformat()} UTC) — reason: {reason}. "
                 f"Earlier nav_snapshots rows are KEPT (display boundary only).")
     return st.nav_epoch_start, st.nav_epoch_started_at
@@ -15238,6 +15266,7 @@ async def list_investors(db: AsyncSession = Depends(get_db)):
         "nav_high_water": round(high_water, 6),
         "nav_unbooked_usd": _NAV_UNBOOKED.get("usd"),                          # (422) live outside money that does not match the ledger
         "nav_epoch_start": _ep_day,                                            # 📈 (337) None = no epoch (whole history)
+        "nav_epoch_start_nav": (await db.execute(select(BotState.nav_epoch_start_nav).limit(1))).scalar(),   # ⚪ (813) card colour; None = not recorded yet
         "nav_epoch_started_at": (_ep_at.isoformat() + "Z") if _ep_at else None,
         "reserve": _reserve,
         "tradeable": _tradeable,

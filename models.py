@@ -1338,6 +1338,9 @@ class BotState(Base):
     # after nav_epoch_started_at (UTC naive) — so the epoch day's pre-epoch row never leaks in. NULL = no epoch (whole table).
     nav_epoch_start = Column(String(10), nullable=True)      # YYYY-MM-DD, UTC-3 calendar day (matches NavSnapshot.date)
     nav_epoch_started_at = Column(DateTime, nullable=True)   # exact moment (UTC naive, same clock as NavSnapshot.updated_at)
+    # ⚪ (DECISION_LOG 813) NAV / share when this epoch began = its first snapshot (day rows are overwritten hourly, so it is kept here).
+    # Read only by the Total Portfolio Value colour (white until the peak is 5 % above it). NULL = not recorded yet.
+    nav_epoch_start_nav = Column(Float, nullable=True)
 
     # BTC regime tracking — persisted across restarts so regime age survives
     # downtime. Updated each scan cycle when BTC regime classification changes.

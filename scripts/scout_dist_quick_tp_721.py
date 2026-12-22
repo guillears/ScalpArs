@@ -17,10 +17,6 @@ RULE       ticks (scripts/quick_tp_ticks.py) from the recorded entry (opened_at,
            first 30 → Σ 0 → RETIRE). Before 30: COLLECTING. Open-time order; a still-open fill ends the prefix. The verdict is written once
            to reports/.dist_quick_tp_gate.json and never re-read.
            Shown beside it: daily compound at ONE size 0.5 × 0.24375 × 5 (DL 503, the B29 DIST study size), booked vs shadow.
-🔁 RE-BASED 2026-12-19 (DECISION_LOG 794): DIST Exit B → the trail (DL 792) → the cohort = TRAIL fills only (distribution_trail_k > 0) opened
-           ≥ the LATER of DEPLOY_UTC / the DL 721 commit + 10 min and the DL 792 commit + 10 min (either missing → NOT EVALUABLE); a non-fired fill
-           keeps its booked % (= the live trail exit); no own-TP check any more (the trail has no TP); fresh gate key DIST_QUICK_TP_RB792@721 in
-           reports/.dist_quick_tp_rb792_gate.json (the Exit B-era file is kept, never read).
 Usage      venv/bin/python -I scripts/scout_dist_quick_tp_721.py [--since ISO (DRY-RUN, in-sample, gate not read)] [export.csv …]"""
 import os
 import sys
@@ -35,19 +31,18 @@ import quick_tp_ticks as Q          # noqa: E402
 import scout_gatekit as _GK         # noqa: E402
 
 DL = 721
-REBASE_DL = 792   # 🔁 (DECISION_LOG 794) DIST Exit B → the trail → fresh count from the DL 792 deploy + 10 min (fresh gate key / file)
 # ⚠ PLACEHOLDER — set to the DECISION_LOG 721 deploy (push time, UTC), e.g. "2026-12-11 18:30". None = the DL 721 commit + 10 min from git.
 DEPLOY_UTC = None
-CFG = dict(key="DIST_QUICK_TP_RB792", dl=DL, sleeve="DISTRIBUTION_SHORT", strategy="DISTRIBUTION_SHORT", X=4.0, T=5.0, thru=0.05, n_gate=30,
-           one_size=0.5 * 0.24375 * 5, own_tp_col=False, require_col="distribution_trail_k", rebase_note="DL 794: the DL 792 trail rows",
-           exit_txt="the DL 792 trail: no TP · arms at best net ≥ +0.40 · exit max(best − 1.0 × entry ATR, +0.10) net · own stop min(1.5 × ATR, 6 %) · hold 24 h",
+CFG = dict(key="DIST_QUICK_TP", dl=DL, sleeve="DISTRIBUTION_SHORT", strategy="DISTRIBUTION_SHORT", X=4.0, T=5.0, thru=0.05, n_gate=30,
+           one_size=0.5 * 0.24375 * 5, own_tp_col=True, exit_b_only=True,
+           exit_txt="Exit B: TP min(20 × ATR, 10 %) · stop min(1.5 × ATR, 6 %) · hold 24 h",
            evidence="batch 17 fills +28.3 pts (3 give-back losers) · DCR −0.058 → +0.661 %/day · backtest −0.15 %/fill, 84 saved / 174 cut (B29_DIST_WL addendum)")
 
 
 def deploy_ms():
     if DEPLOY_UTC:
-        return _GK.rebased_floor_ms(int(pd.Timestamp(DEPLOY_UTC).value // 1_000_000), REBASE_DL)   # 🔁 (794)
-    return _GK.rebased_floor_ms(_GK.dl_deploy_ms(DL, lag_min=10, label="DIST_QUICK_TP_721"), REBASE_DL)   # 🔁 (794) the later of both
+        return int(pd.Timestamp(DEPLOY_UTC).value // 1_000_000)
+    return _GK.dl_deploy_ms(DL, lag_min=10, label="DIST_QUICK_TP_721")
 
 
 def run(now_ms=None, paths=None, floor_ms=None):

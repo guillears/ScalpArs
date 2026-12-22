@@ -57,10 +57,9 @@ EXIT = {
     "scout_fb_net_tp_653.py": dict(dl="653 · 685", sleeves="FLATBASE_SHORT", walks={"flatbase_tp_pct": 5.0, "flatbase_stop_pct": 10.0, "flatbase_tp_counts_funding": True, "flatbase_stop_counts_funding": False,
                                    "flatbase_max_hold_hours": 72.0}),
     # 📉🌡 (651) DIST_CRASH_FUNDING revert gate prices blocked DIST signals with Exit B → STALE on a DIST exit change
-    # 🔁 (794) re-based 2026-12-19: blocked signals priced with the LIVE trail (scout_dist_trail_792.price_signal_trail) → pinned to the trail
-    "scout_dist_crash_funding_651.py": dict(dl="651 · 794", sleeves="DISTRIBUTION_SHORT (blocked DIST_CRASH_FUNDING signals)", walks={"distribution_trail_enabled": True,
-                                            "distribution_trail_arm_pct": 0.4, "distribution_trail_atr_mult": 1.0, "distribution_trail_floor_pct": 0.1,
-                                            "distribution_sl_atr_mult": 1.5, "distribution_sl_cap_pct": 6.0, "distribution_max_hold_hours": 24.0}),
+    "scout_dist_crash_funding_651.py": dict(dl="651 · 807", sleeves="DISTRIBUTION_SHORT (blocked DIST_CRASH_FUNDING signals)", walks={"distribution_tp_atr_mult": 20.0,
+                                            "distribution_tp_cap_pct": 10.0, "distribution_sl_atr_mult": 1.5, "distribution_sl_cap_pct": 6.0,
+                                            "distribution_max_hold_hours": 24.0, "distribution_trail_enabled": False}),   # ↩ (807) priced with Exit B again
     # 🌡⏱ (650) EXH_BEAR80 + EXH_EARLY_SPIKE shadow revert gates price every blocked signal with the live EXHAUSTION exit → STALE on a change
     # 🫂 (694) EXH_CROWDED_SHORTS revert alert: blocked signals priced on the live EXHAUSTION exit → STALE on an exit change
     "scout_exh_crowded_694.py": dict(dl="694 · 794", sleeves="EXHAUSTION_SHORT (blocked EXH_CROWDED_SHORTS signals)", walks={"exhaustion_tp_atr_mult": 20.0,
@@ -157,26 +156,22 @@ EXIT = {
 # 4️⃣ (728) DIST_TP4_SHADOW (TP 4 % vs Exit B) rides the same file and the same Exit B pins
 # 🪢 (792) every Exit B DIST line also pins the trail OFF: the DL 792 trail replaces Exit B's TP on new fills → these lines go ⚠ STALE at that
 # deploy (their forward cohorts are Exit B fills; re-base on trail fills or retire — operator decides)
-# 🪢 (792) DIST_TRAIL revert gate: trail fills booked vs the Exit B walk at the row's own levels → pinned to the trail exit (another change → ⚠ STALE)
-# 🧰 (794) it also hosts walk_trail_792 / price_signal_trail — the live-trail pricer of blocked DIST signals (651 · 586 (b))
-EXIT["scout_dist_trail_792.py"] = dict(dl="792 · 794", sleeves="DISTRIBUTION_SHORT (trail rows)", walks={"distribution_trail_enabled": True,
-                                       "distribution_trail_arm_pct": 0.4, "distribution_trail_atr_mult": 1.0, "distribution_trail_floor_pct": 0.1,
-                                       "distribution_sl_atr_mult": 1.5, "distribution_sl_cap_pct": 6.0, "distribution_max_hold_hours": 24.0})
-_DIST_TRAIL = dict(EXIT["scout_dist_trail_792.py"]["walks"])     # 🔁 (794) the live DIST exit (DL 792): trail on, its knobs, own stop, 24 h
-# 🔁 (794) re-based 2026-12-19 on the DL 792 trail: "today" = the BOOKED trail (funding out, modelled slip — the 792 gate's booked side); the
-# TP 5 / 8 / 4 + the DL 647 trail walks unchanged; trail rows only; floors the later of each DL and DL 792 + 10 min; fresh _rb792 state
-EXIT["scout_dist_tp_shadow.py"] = dict(dl="605 · 647 · 728 · 794", sleeves="DISTRIBUTION_SHORT (trail rows)", walks=dict(_DIST_TRAIL))
+# ↩ (807) 2026-12-22: the trail is rolled back → the DIST lines run on Exit B again (pre-794 files, states and counts; the DL 792 trail rows are
+# left out by scout_gatekit.exit_b_rows); the DL 792 revert gate is decided by the operator and retired → NONE
+EXIT["scout_dist_tp_shadow.py"] = dict(dl="605 · 647 · 728 · 807", sleeves="DISTRIBUTION_SHORT", walks={"distribution_tp_atr_mult": 20.0, "distribution_tp_cap_pct": 10.0,
+                                       "distribution_sl_atr_mult": 1.5, "distribution_sl_cap_pct": 6.0, "distribution_max_hold_hours": 24.0,
+                                       "distribution_trail_enabled": False})
 # ⚡👁 (721) quick take-profit lines: a fired fill books +X − 0.07, every other fill keeps its BOOKED % under today's exit → Δ is measured
 # against the live exit; a change of the sleeve's TP / stop / hold makes the comparison stale → ⚠ STALE (re-base or retire the same day)
 EXIT["scout_fb_quick_tp_721.py"] = dict(dl="721", sleeves="FLATBASE_SHORT (+1.5 % within 2 min)", walks={
     "flatbase_tp_pct": 5.0, "flatbase_stop_pct": 10.0, "flatbase_max_hold_hours": 72.0, "flatbase_tp_counts_funding": True,
     "flatbase_stop_counts_funding": False})
-EXIT["scout_dist_quick_tp_721.py"] = dict(dl="721 · 794", sleeves="DISTRIBUTION_SHORT (+4 % within 5 min, trail rows)",   # 🔁 (794) vs the booked trail
-                                          walks=dict(_DIST_TRAIL))
+EXIT["scout_dist_quick_tp_721.py"] = dict(dl="721 · 807", sleeves="DISTRIBUTION_SHORT (+4 % within 5 min)",
+                                          walks=dict(EXIT["scout_dist_tp_shadow.py"]["walks"]))
 # 👁🌊 (724) DIST_THIN_CRASH reads BOOKED (re-priced) DIST fills on today's stack under Exit B, tagged thin coin ∧ BTC bear crash → pinned to
 # Exit B AND the filters that define its today's-stack cohort (RSI1h DL 586 · DIST_CRASH_FUNDING DL 651) — a change to either → ⚠ STALE
-EXIT["scout_dist_thin_crash_724.py"] = dict(dl="724 · 794", sleeves="DISTRIBUTION_SHORT (thin coin ∧ BTC bear crash, trail rows)", walks={   # 🔁 (794) booked trail
-    **_DIST_TRAIL, "distribution_rsi1h_min": 74.07, "distribution_crash_funding_block_enabled": True,
+EXIT["scout_dist_thin_crash_724.py"] = dict(dl="724 · 807", sleeves="DISTRIBUTION_SHORT (thin coin ∧ BTC bear crash)", walks={
+    **EXIT["scout_dist_tp_shadow.py"]["walks"], "distribution_rsi1h_min": 74.07, "distribution_crash_funding_block_enabled": True,
     "distribution_crash_btc_dd_pct": -20.0, "distribution_crash_funding_min": 0.00005})
 # 👁🌋 (724) FB_BEAR_CRASH reads REAL Flatbase fills on today's stack (re-walked on today's exit / booked) tagged by the BTC bear-crash
 # state → pinned to today's Flatbase exit (net TP +5 / price stop +10 / 72 h) AND the today's-stack filters (_FB_STACK) → a change = ⚠ STALE
@@ -270,10 +265,9 @@ BOOKED = {   # booked P&L — `era` = drops fills by WILLY exit era (registered 
                               "exhaustion_sl_cap_pct": 6.0, "exhaustion_max_hold_hours": 24.0},
     # 📉 (586) the DISTRIBUTION_SHORT revert gate (booked, re-priced) + the 🔒 RSI1h filter's two gates (kept fills booked · blocked signals
     # priced with Exit B on 1m klines) → pinned to Exit B AND the filter cut (a change to either → ⚠ STALE)
-    # 🔁 (794) re-based 2026-12-19: kept = booked TRAIL fills · blocked priced with the live trail, all from the DL 792 floor → pinned to the trail
-    "scout_distribution_586.py": {"distribution_trail_enabled": True, "distribution_trail_arm_pct": 0.4, "distribution_trail_atr_mult": 1.0,
-                                  "distribution_trail_floor_pct": 0.1, "distribution_sl_atr_mult": 1.5, "distribution_sl_cap_pct": 6.0,
-                                  "distribution_max_hold_hours": 24.0, "distribution_rsi1h_min": 74.07},
+    "scout_distribution_586.py": {"distribution_tp_atr_mult": 20.0, "distribution_tp_cap_pct": 10.0, "distribution_sl_atr_mult": 1.5,
+                                  "distribution_sl_cap_pct": 6.0, "distribution_max_hold_hours": 24.0, "distribution_rsi1h_min": 74.07,
+                                  "distribution_trail_enabled": False},
     "scout_b1h_negflank.py": None, "scout_fade_watch.py": None,
     # review M5: booked WR judged against TODAY's breakeven over FRENZY fills spanning exit eras (LONG −3 → −4, LITE pre-C)
     "scout_frenzy_entry_lines.py": {**_FZ_STOP3}, "scout_frenzy_wl_lines.py": {**_FZ_STOP3, **_NO_LITE_C}, "scout_lite_ob_thin.py": None, "scout_lite_off30.py": None,
@@ -352,6 +346,8 @@ NONE = {"scout_features.py", "scout_features_parity.py", "scout_gatekit.py", "sc
         # ⛔ RETIRED by DL 794 (superseded by scout_exh_tp6_793) — the DL 609 EXH_TP7 gate (TP 7 vs TP 10) measured an exit that no longer runs
         # (TP 6 since DL 793); unhooked, the module stays (pure walkers + its TP-7-era history read pinned at cap 7)
         "scout_exh_tp7_609.py",
+        # ⛔ (807) DIST_TRAIL revert gate retired with the trail (walk_trail_792 kept as a library for the tests)
+        "scout_dist_trail_792.py",
         # ⛔ (DECISION_LOG 530) RETIRED 2026-11-11 — unhooked from the opportunity scout, no outcome read any more:
         # decided / stale exit lines (WILLY_TP125 · WILLY_STOP · WILLY_BTC1H · WILLY_5X · FRENZY_WILLY_TP grid · LITE_C revert · LITE_LATE_BTCFALL ·
         # LITE stretch re-entry · ML regime lines · SURGE obs · heat × regime) and the 6 ARMED lines (DL 527) whose verdict now lives in

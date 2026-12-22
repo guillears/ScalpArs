@@ -327,7 +327,7 @@ def window(pair, te, win=WIN_MS, now_ms=None, fetch=True):
 
 # ─────────────────────────────────────────── orders + report (shared by both lines) ───────────────────────────────────────────
 COLS = ("opened_at", "closed_at", "pair", "direction", "status", "entry_strategy", "entry_price", "pnl_percentage", "close_reason",
-        "entry_dist_tp_pct", "distribution_trail_k")   # 🔁 (794) cfg require_col: DIST reads only its trail rows
+        "entry_dist_tp_pct", "distribution_trail_k")   # (807) cfg exit_b_only: DIST leaves its DL 792 trail rows out
 NEVER_FILLED = {"CANCELLED", "CANCELED", "FAILED", "REJECTED", "EXPIRED"}
 EXPORT_GLOB = os.path.expanduser("~/Downloads/scalpars_orders_paper_*.csv")
 
@@ -382,9 +382,9 @@ def price_rows(frame, cfg, floor_ms, now_ms=None, fetch_fn=None):
     fetch_fn = fetch_fn or window
     rows, unpriced, pend = [], [], None
     sub = frame[frame.te >= int(floor_ms)] if len(frame) else frame
-    req = cfg.get("require_col")                     # 🔁 (DECISION_LOG 794) a line re-based on an exit stored per row (DIST trail: distribution_trail_k)
-    if req and len(sub):                             # reads only the rows that ran it (> 0); a frame without the column → none
-        sub = sub[(pd.to_numeric(sub[req], errors="coerce") > 0).values] if req in sub.columns else sub.iloc[0:0]
+    if cfg.get("exit_b_only"):                       # ↩ (DECISION_LOG 807) DIST: the DL 792 trail rows are out
+        import scout_gatekit as GK
+        sub = GK.exit_b_rows(sub)
     for r in sub.itertuples():
         lab = f"{r.pair} {str(r.opened_at)[5:16]}"
         if bool(getattr(r, "open", False)):
@@ -461,9 +461,9 @@ def report(cfg, floor_ms, paths=None, now_ms=None, fetch_fn=None, dry_run=False,
         since = pd.Timestamp(int(floor_ms), unit="ms")
         L = head + [(f"🧪 DRY-RUN (cohort from {since:%Y-%m-%d %H:%M} UTC — in-sample, the frozen gate is NOT read)" if dry_run else
                      f"cohort: CLOSED {cfg['strategy']} fills opened ≥ {since:%Y-%m-%d %H:%M} UTC" + (" (DEPLOY_UTC)" if cfg.get("deploy_set") else
-                                                                                                        f" (the later of the DL {cfg['dl']} commit and its re-base commit + 10 min — set DEPLOY_UTC)"))
+                                                                                                        f" (DL {cfg['dl']} commit + 10 min — set DEPLOY_UTC)"))
                     + f" · priced {len(rows)} · unpriced {len(unp)} · operator-closed out {len(ox)}"
-                    + (f" · only rows with {cfg['require_col']} > 0 (🔁 {cfg.get('rebase_note', 're-based')})" if cfg.get("require_col") else "")]
+                    + (" · DL 792 trail rows out (↩ 807)" if cfg.get("exit_b_only") else "")]
         s = tally(rows)
         t1 = max([r["close_ms"] for r in rows] + [r["exit_ms"] or 0 for r in rows] + [int(floor_ms)])
         b0, b1 = dcr_pair(rows, cfg["one_size"], since.normalize(), pd.Timestamp(t1, unit="ms").normalize())

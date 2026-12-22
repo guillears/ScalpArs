@@ -1,6 +1,6 @@
 """🔁 DECISION_LOG 794 — re-base of the observation lines on the DL 792 DIST trail and the DL 793 EXH TP-6 exit (DL 406 rule): the live-trail
-walker for blocked DIST signals (scout_dist_trail_792.walk_trail_792 / atr5_pct / price_signal_trail), the booked-trail "today" of the DIST
-exit-variant shadows, the quick-TP trail-row filter, the DIST_CRASH_FUNDING re-base, and the registry (no in-scope line ⚠ STALE). No network."""
+walker for blocked DIST signals (scout_dist_trail_792.walk_trail_792 / atr5_pct / price_signal_trail; library only since DL 807) and the registry
+(no in-scope line ⚠ STALE). The DIST lines run on Exit B again: tests/test_dist_rollback_807.py. No network."""
 import json
 import os
 import sys
@@ -129,83 +129,6 @@ def test_price_signal_trail_caches_and_waits(monkeypatch):
     assert T.price_signal_trail("ZUSDT", T0, 100.0, None, 5.0, 0.0, c2, now_ms=T0 + 30 * HOUR, bud=T.LS.Budget()) == "NO_DATA" and c2
 
 
-# ── ② the DIST exit-variant shadows: "today" = the booked trail ──────────────────────────────────────────────────────────────────────
-
-def test_booked_today_takes_funding_out_and_reprices():
-    from types import SimpleNamespace as NS
-    r = NS(pnl_percentage=1.0, funding_fee_usd=-2.0, notional_value=1000.0, close_reason="DIST_TRAIL", distribution_trail_k=1.0)
-    assert SH.is_trail_row(r) and not SH.is_trail_row(NS(distribution_trail_k=None)) and not SH.is_trail_row(NS())
-    assert SH.booked_today(r, 0.1, 0.05) == pytest.approx(1.0 + 0.2 - 0.05 - 0.1)          # funding paid added back · entry leg · taker exit slip
-
-
-def test_dist_tp_shadow_reads_trail_rows_against_the_booked_trail(tmp_path, monkeypatch):
-    monkeypatch.setattr(SH, "N_MIN", 4)
-    monkeypatch.setattr(SH, "DAYS_MIN", 2)
-    rows = []
-    for i in range(6):
-        o = pd.Timestamp("2026-12-20") + pd.Timedelta(hours=12 * i)
-        rows.append(dict(opened_at=str(o), pair=f"P{i}USDT", direction="SHORT", status="CLOSED", entry_strategy="DISTRIBUTION_SHORT",
-                         pnl=0.0, pnl_percentage=0.5, close_reason="DIST_TRAIL", notional_value=1000.0, entry_price=100.0,
-                         entry_dist_tp_pct=10.0, entry_dist_sl_pct=3.0, entry_dist_model_slip_pct=0.0, entry_depth_mode=None,
-                         entry_depth_walk_pct=None, entry_dist_atr_pct=2.0, distribution_trail_k=(None if i == 5 else 1.0),
-                         funding_fee_usd=-1.0, closed_at=str(o + pd.Timedelta(hours=2))))
-    a = pd.DataFrame(rows)
-    a["o"] = pd.to_datetime(a.opened_at)
-
-    def give_back(pair, te, now):        # −8.1 % our way then up through the stop: TP 5 / TP 8 book, the walks never see the booked trail
-        s = (te // MIN + 1) * MIN
-        return [[s, 100, 100.2, 91.85, 92.0], [s + MIN, 92.0, 104, 91.9, 103.5]] + [[s + (2 + i) * MIN, 103, 103, 103, 103] for i in range(1500)]
-    st = tmp_path / "s.json"
-    L = "\n".join(SH.report(frame=a, since_ms=0, state_path=str(st), now_ms=TE + 30 * 86_400_000, bars_fn=give_back,
-                            newest=pd.Timestamp("2027-01-31"), tr_since_ms=0, t4_since_ms=0))
-    assert "today trail DIST_TRAIL +0.50 (funding out, re-priced)" in L                     # 0.5 + 0.1 funding paid − the 0.10 exit slip floor (review 794 F2)
-    assert "1 Exit B row(s) after the floor — out" in L and "priced 5 on" in L
-    rec = json.loads(st.read_text())["DIST_TP_SHADOW"]
-    assert rec["arms"]["TP 5"]["state"] == "SHIP CANDIDATE" and "4 of 4 fills tested (the trail has no TP)" in rec["arms"]["TP 8"]["detail"]
-    assert SH.STATE.endswith("SCOUT_DIST_TP_SHADOW_rb792.json") and SH.REBASE_DL == 792
-
-
-def test_dist_tp_shadow_floor_waits_for_both_commits(tmp_path, monkeypatch):
-    real = SH._GK.dl_deploy_ms
-    monkeypatch.setattr(SH._GK, "dl_deploy_ms", lambda dl, **k: None if dl == 792 else real(dl, **k))
-    L = "\n".join(SH.report(frame=pd.DataFrame(), state_path=str(tmp_path / "s.json"), now_ms=TE))
-    assert "NOT EVALUABLE — the DECISION_LOG 605 / 792 commit" in L
-
-
-# ── ③ quick TP: trail rows only · ④ DIST_CRASH_FUNDING priced with the trail ─────────────────────────────────────────────────────────
-
-def test_quick_tp_reads_only_trail_rows():
-    import quick_tp_ticks as Q
-    import scout_dist_quick_tp_721 as DQ
-    assert DQ.CFG["require_col"] == "distribution_trail_k" and DQ.CFG["own_tp_col"] is False and DQ.CFG["key"] == "DIST_QUICK_TP_RB792"
-    assert DQ.REBASE_DL == 792 and Q.state_file(DQ.CFG).endswith(".dist_quick_tp_rb792_gate.json")
-    fr = pd.DataFrame(dict(pair=["AUSDT", "BUSDT"], opened_at=["2026-12-20 01:00:00"] * 2, te=[TE, TE + 1], E=[100.0, 100.0], booked=[1.0, 1.0],
-                           tc=[TE + HOUR, TE + HOUR], open=[False, False], distribution_trail_k=[1.0, None]))
-    seen = []
-    rows, unp, pend = Q.price_rows(fr, DQ.CFG, 0, fetch_fn=lambda pair, te, win=None, now_ms=None: seen.append(pair) or ("OK", []))
-    assert seen == ["AUSDT"] and len(rows) == 1
-    rows, _, _ = Q.price_rows(fr.drop(columns=["distribution_trail_k"]), DQ.CFG, 0, fetch_fn=lambda *a, **k: ("OK", []))
-    assert rows == []                                                                        # no trail column → nothing read
-
-
-def test_crash_funding_651_prices_post_792_signals_with_the_trail(tmp_path, monkeypatch):
-    import scout_dist_crash_funding_651 as CF
-    import scout_distribution_586 as DS
-    assert CF.REBASE_DL == 792 and CF.STATE.endswith("SCOUT_DIST_CRASH_FUNDING_651_rb792.json")
-    jr = pd.DataFrame([dict(e="DISTRIBUTION", pair=f"B{i}USDT", dist_signal_at=f"2026-12-2{i}T10:00:00", dist_status="BLOCKED",
-                            dist_block="DIST_CRASH_FUNDING", dist_decision_price=1.0, dist_tp_pct=8.0, dist_sl_pct=3.0, dist_atr_pct=2.0,
-                            dist_q5_usd=1e5, dist_rsi1h=80.0) for i in range(3)])
-    seen = []
-    monkeypatch.setattr(DS, "_trail_pricer", lambda pair, t, e, tp, sl, slip, cache, now_ms=None: seen.append((pair, sl)) or (-1.0, "STOP"))
-    floor = int(pd.Timestamp("2026-12-21").value // 1_000_000)
-    fills = pd.DataFrame([dict(o=pd.Timestamp("2026-12-21 05:00"), notional_value=5000.0, distribution_trail_k=1.0),
-                          dict(o=pd.Timestamp("2026-12-21 06:00"), notional_value=1.0, distribution_trail_k=None),        # Exit B → not the median
-                          dict(o=pd.Timestamp("2026-12-10 06:00"), notional_value=9.0e9, distribution_trail_k=1.0)])      # before the floor
-    txt = CF.report(journal=jr, frame=fills, now_ms=TE, state_path=None, floor_ms=floor, cache_path=None)
-    assert [p for p, _ in seen] == ["B1USDT", "B2USDT"] and seen[0][1] == 3.0                 # B0 is before the floor · the journaled stop
-    assert "2/15 priced" in txt
-
-
 # ── ⑤ registry: no in-scope line STALE; the EXH_TP7 gate retired ─────────────────────────────────────────────────────────────────────
 
 IN_SCOPE = ("scout_dist_tp_shadow.py", "scout_dist_quick_tp_721.py", "scout_dist_thin_crash_724.py", "scout_dist_crash_funding_651.py",
@@ -224,7 +147,7 @@ def test_registry_in_scope_lines_follow_the_live_exits():
     assert "scout_exh_tp7_609.py" in OR.NONE and "scout_exh_tp7_609.py" not in OR.EXIT
     for f, e in OR.EXIT.items():
         if f in IN_SCOPE:
-            assert "794" in e["dl"], f
+            assert ("807" if "dist" in f else "794") in e["dl"], f
 
 
 def test_rebased_modules_carry_rebase_dl_and_fresh_state():
@@ -233,8 +156,7 @@ def test_rebased_modules_carry_rebase_dl_and_fresh_state():
             "scout_exh_regime_650": 793, "scout_exh_nospot_630": 793, "scout_exh_ssc_oivol": 793, "scout_exh_after_drop": 793,
             "scout_exh_bear80_644": 793, "scout_exh_btc_dd30_759": 793, "scout_exh_e2_741": 793, "scout_exh_early_spike_648": 793,
             "scout_exh_squeeze_674": 793, "scout_exh_toppos_771": 793, "scout_exh_wide_585": 793, "scout_exh_tp_shadow_729": 793,
-            "scout_nospot_short_727": 793, "scout_dist_tp_shadow": 792, "scout_dist_thin_crash_724": 792,
-            "scout_dist_crash_funding_651": 792, "scout_distribution_586": 792}
+            "scout_nospot_short_727": 793}   # the DIST lines went back to Exit B: tests/test_dist_rollback_807.py
     for m, dl in want.items():
         mod = importlib.import_module(m)
         assert mod.REBASE_DL == dl, m

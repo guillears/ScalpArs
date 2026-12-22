@@ -112,7 +112,7 @@ def test_config_default_json_value_and_evidence():
     th = json.load(open(os.path.join(ROOT, "trading_config.json")))["thresholds"]
     assert th["frenzy_willy_ht_lev_mult"] == 0.4
     assert (th["frenzy_willy_invest_mult"], th["frenzy_willy_lev_mult"], th["frenzy_willy_ht_size_frac"]) == (0.75, 0.25, 1.0)   # WILLY unchanged
-    assert (th["exhaustion_lev_mult"], th["distribution_lev_mult"], th["encore_lev_mult"], th["flatbase_lev_mult"]) == (0.25, 0.4, 0.25, 0.05)   # Flatbase 1×: DL 780 · DIST 8×: DL 792
+    assert (th["exhaustion_lev_mult"], th["distribution_lev_mult"], th["encore_lev_mult"], th["flatbase_lev_mult"]) == (0.25, 0.25, 0.25, 0.05)   # Flatbase 1×: DL 780 · DIST back to 5×: DL 807
     src = open(os.path.join(ROOT, "config.py"), encoding="utf-8").read()
     i = src.index("frenzy_willy_ht_lev_mult: float = 0.0")
     assert "DECISION_LOG 717" in src[i - 1500:i] and "PF 4.03" in src[i - 1500:i] and "−0.12 %/trade" in src[i - 1500:i]

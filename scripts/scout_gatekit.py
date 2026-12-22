@@ -139,6 +139,15 @@ def dl_deploy_ms(dl, lag_min=10, label=None, commits=None, root=None):
     return int(ct) * 1000 + int(lag_min) * 60_000
 
 
+def exit_b_rows(a):
+    """(DECISION_LOG 807) DIST fills that ran Exit B: drops the DL 792 trail rows (distribution_trail_k > 0, 12-19 → 12-22). A frame without the
+    column (exports before DL 792) → unchanged. Pure."""
+    if not len(a) or "distribution_trail_k" not in a.columns:
+        return a
+    import pandas as pd
+    return a[~(pd.to_numeric(a["distribution_trail_k"], errors="coerce") > 0).values]
+
+
 def rebased_floor_ms(base_ms, rebase_dl, lag_min=10, label=None, commits=None, root=None):
     """(DECISION_LOG 794) the count floor of an observation line RE-BASED on an exit change (DL 406): the LATER of the line's own floor
     (base_ms — usually its own DL commit + lag) and the re-base DL commit + lag_min. Either missing → None (NOT EVALUABLE — never

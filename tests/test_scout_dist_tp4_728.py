@@ -20,7 +20,7 @@ def _frame(n, tp=10.0, start="2026-12-01"):
         rows.append(dict(opened_at=str(o), pair=f"P{i}USDT", direction="SHORT", status="CLOSED", entry_strategy="DISTRIBUTION_SHORT",
                          pnl=0.0, pnl_percentage=0.0, close_reason="STOP_LOSS", notional_value=1000, entry_price=100.0, entry_dist_tp_pct=tp,
                          entry_dist_sl_pct=3.0, entry_dist_model_slip_pct=0.0, entry_depth_mode=None, entry_depth_walk_pct=None,
-                         entry_dist_atr_pct=2.0, distribution_trail_k=1.0))   # 🔁 (794) DL 792 trail rows: "today" = the booked trail
+                         entry_dist_atr_pct=2.0))
     a = pd.DataFrame(rows)
     a["o"] = pd.to_datetime(a.opened_at)
     return a
@@ -33,7 +33,7 @@ def _give_back(pair, te, now):      # −4.1 % our way, then through the own sto
 
 def test_constants_and_registry():
     assert (S.T4_DL, S.T4_KEY, S.T4_TP) == (728, "DIST_TP4_SHADOW", 4.0)
-    assert R.EXIT["scout_dist_tp_shadow.py"]["dl"] == "605 · 647 · 728 · 794"                       # 🔁 (794) re-based on the DL 792 trail
+    assert R.EXIT["scout_dist_tp_shadow.py"]["dl"] == "605 · 647 · 728 · 807"
 
 
 def test_tp4_walk_books_the_maker_line_and_needs_trade_through():
@@ -62,17 +62,14 @@ def test_tp4_read_freezes_once_on_its_own_key_and_keeps_the_other_keys(tmp_path,
     assert json.loads(st.read_text())["DIST_TP4_SHADOW"]["run_at"] == rec["run_at"] and "Frozen read" in L2
 
 
-def test_trail_rows_are_always_a_tp4_test_794(tmp_path, monkeypatch):
-    """🔁 (794) the live exit is the trail (no TP): a stored Exit B TP ≤ 4 % no longer takes a fill out of the TP 4 read; an Exit B row is out."""
+def test_own_tp_at_or_below_4_is_not_a_test(tmp_path, monkeypatch):
     monkeypatch.setattr(S, "N_MIN", 4)
     monkeypatch.setattr(S, "DAYS_MIN", 2)
     st = tmp_path / "s.json"
-    a = _frame(7, tp=4.0)
-    a.loc[a.index[-1], "distribution_trail_k"] = None                              # an Exit B row (inside the deploy lag) → out of every read
-    L = "\n".join(S.report(frame=a, since_ms=0, state_path=str(st), now_ms=TE + 10 * DAYMS, bars_fn=_give_back,
+    L = "\n".join(S.report(frame=_frame(6, tp=4.0), since_ms=0, state_path=str(st), now_ms=TE + 10 * DAYMS, bars_fn=_give_back,
                            newest=pd.Timestamp("2026-12-20"), tr_since_ms=0, t4_since_ms=0))
-    assert "not a test" not in L and "every listed fill (information, never counted): 6 priced" in L
-    assert "1 Exit B row(s) after the floor — out" in L and json.loads(st.read_text())["DIST_TP4_SHADOW"]["state"] == "SHIP CANDIDATE"
+    assert "6 with own TP ≤ 4 % (not a test)" in L and "every listed fill: none priced yet" in L
+    assert "DIST_TP4_SHADOW" not in (json.loads(st.read_text()) if st.exists() else {})
 
 
 def test_not_evaluable_before_the_commit(tmp_path, monkeypatch):

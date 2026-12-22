@@ -1955,8 +1955,10 @@ class SignalThresholds(BaseModel):
     # history shows max DD −65 %, worst day −22 %, Kelly/day +0.056; in-sample Kelly notional 1.15 × / 0.71 × (30 % haircut) / 0.43 × (50 %
     # haircut) (reports/DIST_WL_2026-11-18.md). Unfiltered L1 fills at Exit B: Kelly at the 95 % Wilson WR floor +0.0016; per-stop % equity =
     # stop × 0.61 = 2.2 % at the median stop (3.67 %), 3.7 % at the 6 % cap.
-    distribution_invest_mult: float = 0.5           # (DECISION_LOG 792) trading_config.json 0.75 with the trail below — HT's size, declared override
-    distribution_lev_mult: float = 0.25             # × the STRONG_BUY leverage (20 × 0.25 = 5×; JSON 0.4 = 8× since DL 792); a fill holds a bot slot (only the shared book binds)
+    distribution_invest_mult: float = 0.5           # JSON 0.5 again since DECISION_LOG 807 (0.75 × 8× ran with the trail below, 12-19 → 12-22)
+    distribution_lev_mult: float = 0.25             # × the STRONG_BUY leverage (20 × 0.25 = 5×; JSON 0.4 = 8× 12-19 → 12-22 only, DL 792 → 807); a fill holds a bot slot (only the shared book binds)
+    # ↩ ROLLED BACK 2026-12-22 (DECISION_LOG 807, operator): JSON false → Exit B. The 1m replica behind DL 792 could not arm and sell inside one
+    # minute: real ticks −0.35 %/fill (31 fills), worst-order backtest −0.30 (0 / 7 half-years) — reports/DIST_EXIT_REDO_2026-12-22.md.
     # 🪢 DIST TRAIL (DECISION_LOG 792, operator 12-19 "build it", DECLARED OVERRIDE in PAPER — reports/DIST_TRAIL_HT_2026-12-19.md): a NEW
     # DISTRIBUTION_SHORT fill (switch on, entry ATR stamp readable) stores k on the row (distribution_trail_k) and runs the momentum-long trail
     # mirrored for a short instead of Exit B's TP: no take profit (no resting limit) · arms once its best net P&L ≥ distribution_trail_arm_pct ·

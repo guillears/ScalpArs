@@ -175,7 +175,7 @@ def _dist_frame():
     a = pd.DataFrame([dict(opened_at=o, pair=p, direction="SHORT", status="CLOSED", entry_strategy="DISTRIBUTION_SHORT", pnl=x,
                            pnl_percentage=x, close_reason="STOP_LOSS" if x < 0 else "FRENZY_TP", notional_value=1000.0,
                            entry_dist_model_slip_pct=0.0, entry_dist_q5_usd=1e6, entry_depth_mode=None, entry_depth_walk_pct=None,
-                           entry_funding_rate=fr, entry_dist_rsi1h=r, distribution_trail_k=1.0) for p, o, x, fr, r in rows])   # 🔁 (794) trail rows
+                           entry_funding_rate=fr, entry_dist_rsi1h=r) for p, o, x, fr, r in rows])
     a["o"] = pd.to_datetime(a.opened_at)
     return a
 
@@ -215,7 +215,7 @@ def test_dist_freeze_written_this_run_carries_the_cohort_tag(tmp_path):
     rows = [dict(opened_at=str(t0 + pd.Timedelta(hours=9 * i)), pair=f"P{i}USDT", direction="SHORT", status="CLOSED",
                  entry_strategy="DISTRIBUTION_SHORT", pnl=-1.0, pnl_percentage=-1.0, close_reason="STOP_LOSS", notional_value=1000.0,
                  entry_dist_model_slip_pct=0.05, entry_dist_q5_usd=1e6, entry_depth_mode=None, entry_depth_walk_pct=None,
-                 entry_funding_rate=-0.001, entry_dist_rsi1h=80.0, distribution_trail_k=1.0) for i in range(31)]   # 🔁 (794) trail rows
+                 entry_funding_rate=-0.001, entry_dist_rsi1h=80.0) for i in range(31)]
     a = pd.DataFrame(rows); a["o"] = pd.to_datetime(a.opened_at)
     st = tmp_path / "s.json"
     txt = SD.report(frame=a, since_ms=int(t0.value // 10**6), state_path=str(st), tally={}, journal=pd.DataFrame(), btc_daily=[],

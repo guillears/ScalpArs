@@ -169,25 +169,19 @@ def test_report_not_evaluable_and_offline(tmp_path):
     pd.DataFrame(dict(opened_at=[ts(1), ts(2), ts(3)], closed_at=[ts(2), ts(3), ""], pair=["A", "B", "C"], direction="SHORT",
                       status=["CLOSED", "CLOSED", "OPEN"], entry_strategy="DISTRIBUTION_SHORT", pnl_percentage=[-6.0, 9.0, None],
                       close_reason=["STOP_LOSS", "FRENZY_TP", None], entry_dist_model_slip_pct=0.0, entry_dist_rsi1h=80.0,
-                      entry_funding_rate=-0.001, entry_pair_volume_24h_usd=[20e6, 90e6, 20e6],
-                      distribution_trail_k=1.0)).to_csv(f, index=False)                             # 🔁 (794) DL 792 trail rows
+                      entry_funding_rate=-0.001, entry_pair_volume_24h_usd=[20e6, 90e6, 20e6])).to_csv(f, index=False)
     L = S.report(FLOOR, paths=[str(f)], btc=btc, fetch=False, state_path=str(tmp_path / "s.json"), now_ms=(D0 + 1) * DAY)
     txt = "\n".join(L)
     assert "THIN in crash (tagged): 1 · 0%" in txt and "THICK in crash (untagged): 1 · 100%" in txt
     assert "COLLECTING 1/15" in txt and "still open" in txt
-    g = tmp_path / "scalpars_orders_paper_y.csv"                                                     # 🔁 (794) an Exit B row (no trail k) → out
-    pd.read_csv(f).assign(distribution_trail_k=[None, 1.0, 1.0]).to_csv(g, index=False)
-    txt = "\n".join(S.report(FLOOR, paths=[str(g)], btc=btc, fetch=False, state_path=str(tmp_path / "t.json"), now_ms=(D0 + 1) * DAY))
-    assert "THIN in crash (tagged): 0\n" in txt + "\n" and "THICK in crash (untagged): 1 · 100%" in txt     # the thin loser A was the Exit B row
 
 
 def test_registry_and_hook():
     import observe_registry as OR
     e = OR.EXIT["scout_dist_thin_crash_724.py"]
     assert "724" in e["dl"]
-    for k, v in OR.EXIT["scout_dist_trail_792.py"]["walks"].items():
-        assert e["walks"][k] == v                                                  # 🔁 (794) the DL 792 trail pins (was Exit B)
-    assert "794" in e["dl"] and S.REBASE_DL == 792 and S.STATE.endswith(".dist_thin_crash_gate_rb792.json")
+    for k, v in OR.EXIT["scout_dist_tp_shadow.py"]["walks"].items():
+        assert e["walks"][k] == v                                                  # DIST Exit B pins
     assert e["walks"]["distribution_rsi1h_min"] == 74.07 and e["walks"]["distribution_crash_funding_block_enabled"] is True
     assert not OR.diffs(e["walks"], {**e["walks"]})
     assert OR.diffs(e["walks"], {**e["walks"], "distribution_rsi1h_min": 70.0})   # a filter change → STALE

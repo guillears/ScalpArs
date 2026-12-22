@@ -31,7 +31,7 @@ def run(tmp_path, f, name="s.json", write=True):
 def test_live_values():
     th = json.load(open(os.path.join(ROOT, "trading_config.json")))["thresholds"]
     assert (th["frenzy_willy_invest_mult"], th["frenzy_willy_lev_mult"], th["frenzy_willy_ht_size_frac"]) == (0.75, 0.25, 1.0)
-    assert th["exhaustion_invest_mult"] == 0.5 and th["distribution_invest_mult"] == 0.75 and th["flatbase_invest_mult"] == 0.2   # EXH / FB untouched · DIST 0.75 since DL 792
+    assert th["exhaustion_invest_mult"] == 0.5 and th["distribution_invest_mult"] == 0.5 and th["flatbase_invest_mult"] == 0.2   # EXH / FB untouched · DIST back to 0.5: DL 807
 
 
 def test_ht_gate(tmp_path):

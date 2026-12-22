@@ -82,8 +82,8 @@ def test_config_errors_and_live_json():
     bad = SimpleNamespace(**{**vars(TH_ON), "distribution_trail_floor_pct": 0.5})
     assert any("distribution_trail_floor_pct" in e for e in D.distribution_config_errors(bad))
     th = json.load(open(os.path.join(ROOT, "trading_config.json")))["thresholds"]
-    assert th["distribution_trail_enabled"] is True and th["distribution_invest_mult"] == 0.75 and th["distribution_lev_mult"] == 0.4
-    assert D.distribution_config_errors(SimpleNamespace(**th)) == []            # incl. the backstop / liquidation check at 8×
+    assert th["distribution_trail_enabled"] is False and th["distribution_invest_mult"] == 0.5 and th["distribution_lev_mult"] == 0.25   # ↩ (807) rolled back
+    assert D.distribution_config_errors(SimpleNamespace(**th)) == []            # incl. the backstop / liquidation check
 
 
 def test_config_py_defaults_and_ui_wiring():

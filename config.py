@@ -1676,7 +1676,7 @@ class SignalThresholds(BaseModel):
     # cohort +1.65 in-sample (2026-H2 held out +1.25 [−0.1, +2.4] — the OOS lift CI touches 0). 🔒 Gates (scripts/scout_flatbase_short.py +
     # the FRENZY table row, ALERT only): 3 stop-outs in a row or Σ ≤ −30 pts → review · first 10 avg < 0 → review · main read at 30 fills
     # on ≥ 10 days: avg ≥ +0.5 % → step the size up · < 0 → switch off · else re-read at 60 · observe cohort vs real after 30 real fills.
-    flatbase_short_enabled: bool = True
+    flatbase_short_enabled: bool = False   # ⛔ OFF 2026-12-22 (DL 810, operator; was True): batch 11-18 → 12-22 20 fills · 40 % · −4.11 % as traded, today's filters 22 · 59 % · −1.47; no study found a fix. An open Flatbase short keeps its own exit
     flatbase_flat_max: float = 0.444              # 14-day close range at the base bar, a fraction (0.444 = 44.4 %; study tertile 44.39 %)
     flatbase_min_vol_usd: float = 20e6            # 24 h quote volume at the entry bar (kline volume × typical price)
     flatbase_turnover_min: float = 1.0            # trade when 24 h volume / mcap > this; ≤ → observe-only shadow; unknown mcap → trade

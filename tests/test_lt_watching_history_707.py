@@ -199,3 +199,35 @@ def test_710_hot_needs_exh_standing_checks():
     assert "_vl = self.__dict__.setdefault('_exh_vol24_last', {})" in eng                 # display-only stash, no read
     stream = open(os.path.join(ROOT, "live_terminal", "stream.py")).read()
     assert 'exh_vol24=getattr(_eng, "_exh_vol24_last", None)' in stream and "spot_syms=_spot_list(" in stream
+
+
+def test_flatbase_signal_chip_carries_its_trigger_level_805():
+    """💲 (DECISION_LOG 805) the Flatbase signal chip carries fb_level (the 4 h trigger) so the browser can show "now P (± %)"; the label is unchanged."""
+    by = {r["pair"]: r for r in watching(_th(), *_state(), NOW)}
+    c = by["UMAUSDT"]["chips"][0]
+    assert c["fb_level"] > 0 and c["label"].endswith(f"{c['fb_level']:g}")
+    assert "fb_level" not in by["API3USDT"]["chips"][0]                                     # the waiting chip has no trigger yet
+
+
+def test_terminal_prices_endpoint_805(monkeypatch):
+    """💲 (805) /api/terminal/prices: valid USDT symbols only, ≤ 12, deduplicated, unreadable coins left out, never raises."""
+    import asyncio
+    import main
+    seen = []
+
+    async def fake(pair):
+        seen.append(pair)
+        return None if pair == "BADUSDT" else 1.5
+    monkeypatch.setattr(main, "_terminal_px", fake)
+    out = asyncio.run(main.terminal_prices("gweiusdt, GWEIUSDT,BADUSDT,x;drop,FOO/BAR," + ",".join(f"C{i}USDT" for i in range(20))))
+    assert out.get("GWEIUSDT") == 1.5 and "BADUSDT" not in out and len(seen) == main.TERMINAL_PX_MAX
+    assert seen[0] == "GWEIUSDT" and seen.count("GWEIUSDT") == 1
+    assert asyncio.run(main.terminal_prices("")) == {}
+
+
+def test_live_terminal_js_flatbase_price_805():
+    """💲 (805) the browser appends the price to a COPY of the chip (never grows the server's object) and fetches every 30 s."""
+    import pathlib
+    js = (pathlib.Path(__file__).resolve().parents[1] / "static" / "live_terminal.js").read_text()
+    assert "/api/terminal/prices?pairs=" in js and "setInterval(_loadFbPrices, 30000)" in js
+    assert "r.chips[i] = Object.assign({}, c," in js and "only the 4-hour candle CLOSE decides" in js

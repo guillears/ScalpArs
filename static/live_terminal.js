@@ -121,6 +121,7 @@
   function hide() {
     if (!state.inTerminal) return;
     state.inTerminal = false;
+    _fbPx = {}; _fbLoadedOnce = false;   // 💲 (805 review) no stale Flatbase prices on re-entry — the first paint fetches again
     document.body.classList.remove('lt-mode');
     elView.style.display = 'none';
     document.getElementById('dashboard-view').style.display = '';
@@ -466,6 +467,21 @@
     }).catch(() => { /* display only — keep the last chips */ });
   }
   setInterval(_loadEncore, 30000);
+  // 💲 (DECISION_LOG 805, operator 12-22) Flatbase signal chips: the coin's last price beside the 4 h trigger (same cached reader as ENCORE)
+  let _fbPx = {}, _fbLoadedOnce = false;
+  function _fbPairs() {
+    return (_watchRows || []).filter(r => (r.chips || []).some(c => c && c.sleeve === 'Flatbase' && c.fb_level > 0)).map(r => r.pair).slice(0, 12);
+  }
+  function _loadFbPrices() {
+    if (!_onScreen()) return;
+    const ps = _fbPairs();
+    if (!ps.length) { _fbPx = {}; return; }
+    fetch('/api/terminal/prices?pairs=' + encodeURIComponent(ps.join(','))).then(r => (r.ok ? r.json() : {})).then(m => {
+      _fbPx = (m && typeof m === 'object') ? m : {};
+      renderWatching(_watchRows);
+    }).catch(() => { _fbPx = {}; /* display only — a failed read drops the prices rather than show stale ones */ });
+  }
+  setInterval(_loadFbPrices, 30000);
   function _clock(ms) { const d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
   function _left(ms) {
     const m = Math.round((ms - Date.now()) / 60000);
@@ -494,6 +510,21 @@
                      text: e.text + (_pxTxt ? ` — last price ${Number(e.price).toPrecision(6)}, ${Math.abs(e.price_vs_level_pct).toFixed(1)} % ${e.price_vs_level_pct >= 0 ? 'above' : 'below'} the level (read ≤ 1 min ago)` : '') });
       r.folded = false;                                   // (709) an armed ENCORE always gets a full row
     }
+    // 💲 (805) Flatbase: "now P (± %)" — + = still above the trigger (how far it must fall), − = already below it (only the 4 h CLOSE counts)
+    let _fbMissing = false;
+    for (const r of rows) {
+      (r.chips || []).forEach((c, i) => {
+        if (!c || c.sleeve !== 'Flatbase' || !(c.fb_level > 0)) return;
+        const p = Number(_fbPx[r.pair]);
+        if (!(p > 0)) { _fbMissing = true; return; }
+        const d = (p / c.fb_level - 1) * 100;
+        r.chips[i] = Object.assign({}, c, {   // a copy: the server's chip object is re-rendered every 30 s and must never grow
+          label: (c.label || '') + ` · now ${p.toPrecision(5)} (${d >= 0 ? '+' : '−'}${Math.abs(d).toFixed(1)} %)`,
+          text: (c.text || '') + ` — last price ${p.toPrecision(6)}, ${Math.abs(d).toFixed(1)} % ${d >= 0 ? 'above' : 'below'} the trigger `
+            + `(read ≤ 1 min ago; only the 4-hour candle CLOSE decides, not this price)` });
+      });
+    }
+    if (_fbMissing && !_fbLoadedOnce) { _fbLoadedOnce = true; setTimeout(_loadFbPrices, 0); }   // first paint: fetch at once, not 30 s later
     const _rk = r => ((r.chips || []).some(c => c.state === 'armed') ? 0 : r.folded ? 2 : (r.chips || []).length ? 1 : 3);
     rows.sort((a, b) => _rk(a) - _rk(b));                // stable: the server's armed · hot · confirm order holds inside each group
     const sig = JSON.stringify(rows) + '|' + Math.floor(Date.now() / 30000);     // repaint on new data, and every 30 s for the clocks

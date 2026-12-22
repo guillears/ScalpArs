@@ -1208,6 +1208,48 @@ async def terminal_history(hours: float = 24.0, db: AsyncSession = Depends(get_d
 _ENCORE_PX_CACHE: dict = {}   # pair → (monotonic s, last price) — WATCHING NOW's ENCORE price, display only
 
 
+async def _terminal_px(pair):
+    """💲 (DECISION_LOG 800 → 805) WATCHING NOW's last price of a coin ('ABCUSDT'): one public ticker read, cached 20 s across browsers in
+    _ENCORE_PX_CACHE (a failed read is cached too — no retries / log spam during a ban), capped at 2.5 s. → float or None. Display only."""
+    import time as _t
+    now = _t.monotonic()
+    c = _ENCORE_PX_CACHE.get(pair)
+    if c and now - c[0] < 20:
+        return c[1]
+    try:
+        p = float(await asyncio.wait_for(binance_service.get_current_price(f"{pair[:-4]}/USDT:USDT"), 2.5)) or None
+    except Exception:
+        p = None
+    if len(_ENCORE_PX_CACHE) > 200:   # (805 review) bounded: drop entries older than 60 s (a symbol nobody shows any more)
+        for k in [k for k, v in _ENCORE_PX_CACHE.items() if now - v[0] > 60]:
+            _ENCORE_PX_CACHE.pop(k, None)
+    _ENCORE_PX_CACHE[pair] = (now, p)
+    return p
+
+
+_TERMINAL_PX_RE = re.compile(r"^[A-Z0-9]{1,20}USDT$")
+TERMINAL_PX_MAX = 12
+
+
+@app.get("/api/terminal/prices")
+async def terminal_prices(pairs: str = ""):
+    """💲 (DECISION_LOG 805, operator 12-22: "In flatbase can we add the now price, same we did in encore?") last prices for the Flatbase
+    signal chips: ?pairs=ABCUSDT,XYZUSDT (≤ TERMINAL_PX_MAX valid USDT symbols; others ignored) → {pair: price}; an unreadable coin is left
+    out. Same cached reader as the ENCORE chips. Read-only, display only; never raises."""
+    try:
+        want = []
+        for p in (pairs or "").upper().split(","):
+            p = p.strip()
+            if _TERMINAL_PX_RE.match(p) and p not in want:
+                want.append(p)
+        want = want[:TERMINAL_PX_MAX]
+        got = await asyncio.gather(*[_terminal_px(p) for p in want]) if want else []
+        return {p: v for p, v in zip(want, got) if v}
+    except Exception as e:
+        logger.warning(f"[TERMINAL_PRICES] read failed (display only): {str(e)[:120]}")
+        return {}
+
+
 @app.get("/api/terminal/encore")
 async def terminal_encore(db: AsyncSession = Depends(get_db)):
     """🔁💰 (DECISION_LOG 708) WATCHING NOW's ENCORE chips: ENCORE_LONG setups that can buy now (WAIT_UP: HT's +6 proven, waiting for a 5m
@@ -1218,19 +1260,7 @@ async def terminal_encore(db: AsyncSession = Depends(get_db)):
         rows = await encore_armed(db, bool(trading_engine.is_paper_mode), config.trading_config.thresholds, int(_t.time() * 1000))
         # 💲 (operator 12-20: "add current price if possible") the coin's last price beside its level — one public ticker read per armed coin
         # (≤ MAX_ROWS), cached 20 s across browsers, 2.5 s cap; a failed / banned read just leaves the price out. Display only.
-        now = _t.monotonic()
-
-        async def _px(pair):
-            c = _ENCORE_PX_CACHE.get(pair)
-            if c and now - c[0] < 20:
-                return c[1]
-            try:
-                p = float(await asyncio.wait_for(binance_service.get_current_price(f"{pair[:-4]}/USDT:USDT"), 2.5)) or None
-            except Exception:
-                p = None
-            _ENCORE_PX_CACHE[pair] = (now, p)          # a failed read is cached too (20 s) — no per-poll retries / error-log spam during a ban
-            return p
-        prices = await asyncio.gather(*[_px(r["pair"]) for r in rows]) if rows else []
+        prices = await asyncio.gather(*[_terminal_px(r["pair"]) for r in rows]) if rows else []
         for r, p in zip(rows, prices):
             if p and r.get("level"):
                 r["price"] = p

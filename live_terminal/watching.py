@@ -163,6 +163,7 @@ def watching(th: Any, flags: Optional[dict], willy_pending: Optional[dict], exh_
                     until = int(cf["close_ms"] + float(cf.get("hours") or 0) * 3_600_000)
                     # 💬 (operator 12-20: "flatbase confirm, but not flatbase open order is confusing") the chip names the condition, not "confirm"
                     r["chips"].append({"sleeve": "Flatbase", "state": "confirm", "until_ms": until,
+                                       "fb_level": _f(cf.get("px")),   # 💲 (DECISION_LOG 805) the trigger level — the browser adds "now P (± %)" beside it
                                        "label": f"Flatbase signal · may short on a 4 h close < {_pxg(cf.get('px'))}",
                                        "text": f"S4 signal seen — NO order yet: Flatbase shorts only if a 4-hour candle closes below {_pxg(cf.get('px'))} "
                                                f"before the time shown (FB_CONFIRM, DECISION_LOG 428) and the entry filters still pass; else no trade"})

@@ -13386,3 +13386,11 @@ DCR +0.356 → +0.399 %/day. Blocked per half-year (N · WR · avg): 2023-H2 50 
 - **Change 2:** `mkt_up4h.WEIGHT_CEILING` 500 → 1000. The reading is research data for the live sleeves (its one filter, ML_MKT_HOT, is for momentum longs, which are off).
 - **Check:** the next hourly reads must log a value instead of "skipped".
 - Tests: tests/test_balance_shared_814.py · tests/test_mkt_up4h_v2.py.
+
+## 815 · 2026-12-22 · 📖🧢 Capped entries book their real average fill, not the limit (bug, operator: "build the entry-price fix, reviews, commit and push"; no filter, exit or size setting changes)
+- **Seen:** live trade #1 (BANK EXH short, 18:30 UTC): Binance's public tape shows one sale of 132,074 at 0.01398; the bot booked 0.01396, its own limit. Booked −$79.59; Binance ≈ −$76.94 with fees ($2.64 = 2 price steps × the size). The stop, the resting TP and the backstop were set from the wrong price too (0.14 % off, against us in the books); the outcome was the same.
+- **Cause:** `create_capped_entry` (553) falls back to the limit when the order's average is missing. The order filled in the send's own reply, so nothing read it again. The raw reply was not logged: a missing average or one equal to the limit are both possible; both are covered, and the reply is logged from now on.
+- **Fix:** `_cap_true_price()`: an average that is missing or equal to the limit is read again (the order, 3 tries, only a read showing the whole fill; then its trades, also when the order repeats the limit), at most 3 s, stopping at a rate limit; still unreadable → the limit stays, with a warning. Each check is logged. The filled size is never touched. Market orders already re-read a missing price.
+- **Not changed:** trade #1's stored row keeps its booked numbers (the Binance reconcile line shows the gap).
+- Tests: tests/test_capped_price_815.py.
+- **Review also found (older code, not changed):** the maker-exit path books the whole size at the maker price when only part filled as maker and the rest closed at market; the maker entry / exit paths also use the limit when an average is missing.

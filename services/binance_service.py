@@ -2096,6 +2096,58 @@ class BinanceService:
         st.update(filled=float(final.get('filled') or 0), average=float(final.get('average') or 0) or px, unconfirmed=unconfirmed, id=oid)
         return st
 
+    _CAP_PX_TRIES, _CAP_PX_GAP_S, _CAP_PX_MAX_S = 3, 0.4, 3.0
+
+    async def _cap_true_price(self, symbol: str, px: float, st: Dict) -> None:
+        """📖🧢 (DECISION_LOG 815) the capped entry's REAL average fill. BANK 12-22 (live #1): sold at 0.01398, booked at the limit 0.01396
+        (the send's reply either had no average, or gave the limit as one: not logged then, logged now); the stop, the resting TP and the P&L
+        are all measured from that price. An average that is missing or equal to the limit is therefore read again: the order (3 tries, only a
+        read that shows the whole fill counts), then its own trades — also when the order itself says "the limit". Bounded (_CAP_PX_MAX_S: the
+        position has no stop yet), stops at a rate limit / ban, and never raises on an error: the limit stays, with a warning. Writes
+        st['average'] only — the filled size is never touched."""
+        filled, avg, oid = float(st.get('filled') or 0), float(st.get('average') or 0), st.get('id')
+        at_limit = lambda p: abs(p - px) <= px * 1e-9
+        if filled <= 0 or st.get('unconfirmed') or not oid or (avg > 0 and not at_limit(avg)):
+            return
+        whole = lambda q: abs(q - filled) <= filled * 1e-3
+        found = [0.0, 'nothing readable']                            # the best answer so far (kept when a later read fails or times out)
+
+        async def _read():
+            for _i in range(self._CAP_PX_TRIES):
+                if _i:
+                    await asyncio.sleep(self._CAP_PX_GAP_S)
+                try:
+                    o = await self.exchange.fetch_order(oid, symbol)
+                except (DDoSProtection, RateLimitExceeded):
+                    raise                                            # never keep asking during a limit / ban
+                except Exception as e:
+                    self._detect_ban(e)
+                    continue
+                a = float(o.get('average') or 0)
+                if a > 0 and whole(float(o.get('filled') or 0)):
+                    found[:] = [a, 'order']
+                    break
+            if found[0] > 0 and not at_limit(found[0]):
+                return
+            rows = await self.exchange.fetch_my_trades(symbol, params={'orderId': oid})
+            rows = [r for r in rows or [] if str(r.get('order')) == str(oid)]
+            q = sum(float(r.get('amount') or 0) for r in rows)
+            if q > 0 and whole(q):                                   # the whole fill, never a part of it
+                found[:] = [sum(float(r['price']) * float(r['amount']) for r in rows) / q, 'trades']
+        try:
+            await asyncio.wait_for(_read(), self._CAP_PX_MAX_S)
+        except Exception as e:                                       # a cancel (deploy restart) is a BaseException: it goes through to the caller
+            self._detect_ban(e)
+            if found[0] <= 0:
+                found[1] = f"{type(e).__name__}: {str(e)[:80]}"
+        true, src = found
+        if true > 0:
+            st['average'] = px if at_limit(true) else true
+            logger.info(f"[CAPPED_ENTRY] {symbol}: fill price checked — send reply {st.get('reply')} · limit {px} → booked {st['average']} (from the {src})")
+        else:
+            logger.warning(f"[CAPPED_ENTRY] {symbol}: average fill price unreadable ({src}) — booked at the limit {px}, the worst price allowed · "
+                           f"send reply {st.get('reply')}")
+
     async def create_capped_entry(self, symbol: str, side: str, amount: float, limit_price: float, wait_s: float = 15.0,
                                   poll_s: float = 1.0, status: Optional[Dict] = None) -> Optional[Dict]:
         """📖🧢 (DECISION_LOG 553) a capped ENTRY: a GTC limit at `limit_price` (the depth guard's ceiling — the caller has already set and
@@ -2142,22 +2194,23 @@ class BinanceService:
                 await asyncio.shield(self._cap_settle(symbol, None, px, st, cid))
                 if float(st.get('filled') or 0) <= 0 and not st.get('unconfirmed'):
                     return None
-                return {'id': st.get('id'), 'amount': float(st['filled']), 'price': float(st['average']), 'immediate': float(st['filled']),
-                        'requested': amount, 'limit': px, 'wait_s': round(time.time() - t0, 2), 'unconfirmed': bool(st.get('unconfirmed'))}
-            oid = order.get('id')
-            immediate = float(order.get('filled') or 0)              # RESULT response type: the crossing fill is in the reply
-            cur = {'status': order.get('status'), 'filled': immediate, 'average': float(order.get('average') or 0)}
-            st.update(id=oid, filled=immediate, average=cur['average'] or px)
-            while cur.get('status') not in self._CAP_TERMINAL and time.time() - t0 < float(wait_s):
-                await asyncio.sleep(poll_s)
-                _s = await self.fetch_order_status(symbol, oid)
-                if _s:
-                    cur = _s
-                    st.update(filled=float(_s.get('filled') or 0), average=float(_s.get('average') or 0) or px)
-            if cur.get('status') == 'closed':
-                st.update(filled=float(cur.get('filled') or 0), average=float(cur.get('average') or 0) or px, unconfirmed=False)
-            else:
-                await asyncio.shield(self._cap_settle(symbol, oid, px, st, cid))
+                order, oid, immediate = None, st.get('id'), float(st.get('filled') or 0)   # recovered and terminal: only its price is left to read
+            if order is not None:
+                oid = order.get('id')
+                immediate = float(order.get('filled') or 0)              # RESULT response type: the crossing fill is in the reply
+                cur = {'status': order.get('status'), 'filled': immediate, 'average': float(order.get('average') or 0)}
+                st.update(id=oid, filled=immediate, average=cur['average'] or px,
+                          reply={k: (order.get('info') or {}).get(k) for k in ('status', 'avgPrice', 'cumQuote', 'executedQty')})   # (815) evidence
+                while cur.get('status') not in self._CAP_TERMINAL and time.time() - t0 < float(wait_s):
+                    await asyncio.sleep(poll_s)
+                    _s = await self.fetch_order_status(symbol, oid)
+                    if _s:
+                        cur = _s
+                        st.update(filled=float(_s.get('filled') or 0), average=float(_s.get('average') or 0) or px)
+                if cur.get('status') == 'closed':
+                    st.update(filled=float(cur.get('filled') or 0), average=float(cur.get('average') or 0) or px, unconfirmed=False)
+                else:
+                    await asyncio.shield(self._cap_settle(symbol, oid, px, st, cid))
         except BaseException:
             # a cancel (deploy restart) mid-wait: settle under shield, record the fill for the caller's flatten, re-raise
             try:
@@ -2165,9 +2218,11 @@ class BinanceService:
             except BaseException:
                 pass
             raise
+        waited = round(time.time() - t0, 2)
+        await self._cap_true_price(symbol, px, st)                   # (815) outside the try: the order is terminal, a cancel here must not settle again
         filled = float(st.get('filled') or 0)
         return {'id': oid, 'amount': filled, 'price': float(st.get('average') or 0) or px, 'immediate': min(immediate, filled),
-                'requested': amount, 'limit': px, 'wait_s': round(time.time() - t0, 2), 'unconfirmed': bool(st.get('unconfirmed'))}
+                'requested': amount, 'limit': px, 'wait_s': waited, 'unconfirmed': bool(st.get('unconfirmed'))}
 
     async def fetch_order_status(self, symbol: str, order_id: str) -> Optional[Dict]:
         """Check the fill status of an order"""

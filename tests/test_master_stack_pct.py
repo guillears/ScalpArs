@@ -13,6 +13,7 @@ def _master():
 
 def test_stack_pct_ignores_size_reprices():
     M = _master()
+    M = M[M.era != "B28"]     # 📦 DL 811: B28 is priced from its own per-fill file — tests/test_b28_master_811.py
     k = M[M.stack_keep == True]
     assert "stack_pct" in M and k.stack_pct.notna().all() and M[M.stack_keep != True].stack_pct.isna().all()
     path = k.stack_block_reason.fillna("").astype(str).str.contains("ARM040|LATE_ARM|FADE_SL|FAN_TP05")

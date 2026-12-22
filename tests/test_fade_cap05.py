@@ -40,7 +40,7 @@ def test_master_csv_scale_invariants():
     assert m.stack_ticket_scale.notna().all()
     # 10-06c: a path-CF momentum row re-sized by today_size_rule carries the size factor in its ticket scale (its pct is read back as
     # stack_pnl / scale / notional) — the only non-fade rows allowed a scale ≠ 1 (0 rows at 10-06c)
-    nf = m[(m.stack_ticket_scale != 1.0) & (m.entry_strategy != "SPIKE_FADE")]
+    nf = m[(m.stack_ticket_scale != 1.0) & (m.entry_strategy != "SPIKE_FADE") & (m.era != "B28")]     # B28 carries its size factor there (DL 811)
     assert nf.stack_keep.all() and nf.stack_block_reason.astype(str).str.contains("ARM040|LATE_ARM|FADE_SL|FAN_TP05").all()
     s = m[(m.stack_ticket_scale != 1.0) & (m.entry_strategy == "SPIKE_FADE")]
     assert (s.stack_ticket_scale >= 1.0).all()

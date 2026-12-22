@@ -421,7 +421,7 @@ def _B(pcts, days=None, pend=0, sole=True, line="WILLY_HT_BURST_REJECTION"):
 
 def test_pricer_line_and_tight_gate():
     S = _S()
-    assert S.LINES["FRENZY_WILLY_HT"] == ("WILLY_FAILED_SPIKE", "WILLY_HT_NEAR_HIGH", "WILLY_HT_BURST_REJECTION")
+    assert S.LINES["FRENZY_WILLY_HT"][:3] == ("WILLY_FAILED_SPIKE", "WILLY_HT_NEAR_HIGH", "WILLY_HT_BURST_REJECTION")   # + 🫧 (804) WILLY_HT_PREMIUM_GAP
     assert S.ABS_GATE["WILLY_HT_BURST_REJECTION"] == (10, 5) and S.ABS_GATE["WILLY_HT_NEAR_HIGH"] == (15, 8)   # tighter than NEAR_HIGH
     assert "WILLY_HT_BURST_REJECTION" in S.SOLE_GATED and S.LINE_FLOOR_DL["WILLY_HT_BURST_REJECTION"] == 619
     K = pd.DataFrame(columns=["te", "status", "pct", "sleeve"])

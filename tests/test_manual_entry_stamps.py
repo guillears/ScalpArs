@@ -32,6 +32,7 @@ NOT_A_MOMENTUM_STAMP = {
     "entry_exh_ret_1h_pct",   # 📉 (596) observe
     "entry_frenzy_pre_vol15_vs60",   # 📊 (596) FRENZY post-fill backfill (observe)
     "entry_frenzy_pre_vol15_dec", "entry_frenzy_cloc15", "entry_frenzy_burst_read_ms",   # 💥 (619) WILLY_HT_BURST_REJECTION decision-time values (HT only)
+    "entry_ht_premium_pct", "entry_ht_premium_read_ms",   # 🫧 (804) WILLY_HT_PREMIUM_GAP decision-time read (HT only)
     "entry_exh_spot_symbol",   # 🔤 (589)
     "entry_exh_btc_funding",   # 🫂 (DECISION_LOG 694) EXH sleeve stamp
     "entry_exh_runup3h_pct", "entry_exh_high_age_h",   # 🕯 (DECISION_LOG 747) EXH sleeve stamps (EXH_E2)

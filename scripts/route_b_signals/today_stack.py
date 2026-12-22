@@ -51,6 +51,8 @@ Not re-checked (DL 667, 2026-11-29, a TIGHTENING): frenzy_max_entry_dislocation_
 TAKEN before the deploy whose price ran 0.95–1.0 % against it stays counted as taken (known: TAGUSDT HT 2026-11-29 10:55, drift 0.979).
 Not re-checked (DL 678, 2026-12-01, a RELAXATION — it admits more, never refuses more): frenzy_willy_ht_min_dip_pct 1.4 → 0.7. HT setups the old cut refused at
 0.7–1.4 % before the deploy (BLOCKED rows, class filter) are not counted as taken; from the deploy on they are the engine's own fills (scout_ht_dip_zone_678.py).
+Not re-checked (DL 804, 2026-12-21): WILLY_HT_PREMIUM_GAP — the signal rows carry no futures premium index; HT rows TAKEN before the DL 804
+deploy with the premium in (−1.0, −0.5] % stay counted as taken; its own priced revert gate is scripts/scout_blocked_filters.py.
 Not re-checked, by design: DL 629 (commit 2026-11-23 01:39 UTC, WILLY turnover-unreadable TIMING bug fix — a routing delay, not a filter; refused
 setups were re-judged on a later red bar and journaled as such). Pure except `fetch_bars_1m` (Binance, through the shared limiter).
 """
@@ -136,6 +138,7 @@ ENTRY_SNAPSHOT = {
     'frenzy_willy_entry_a': True,
     'frenzy_willy_entry_b': False,
     'frenzy_willy_ht_burst_rejection_enabled': True,
+    'frenzy_willy_ht_premium_gap_enabled': True,   # 🫧 (DL 804, 12-21) ARMED (declared override) — no RECHECK, as DL 694 / 747 / 760: the signal rows carry no premium index; HT rows TAKEN before the deploy in (−1.0, −0.5] % stay counted as taken (its gate: scout_blocked_filters)
     'frenzy_willy_ht_min_dip_pct': 0.7,
     'frenzy_willy_max_vol_mcap_ratio': 1.0,
     'frenzy_willy_plain_entries_enabled': True,

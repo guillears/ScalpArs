@@ -51,6 +51,11 @@ COHORT   BLOCKED rows from every decisions export (export_glob: Downloads + expo
          💥 (DL 619) WILLY_HT_BURST_REJECTION (FRENZY_WILLY_HT, operator-declared, FAILS the locked bar): the same ABSOLUTE gate, TIGHTER —
          first 10 priced refusals on ≥ 5 days, avg net on HT's exit ≥ 0 → REVERT CANDIDATE (frenzy_willy_ht_burst_rejection_enabled → false),
          else KEEP; also frozen on its sole refusals. Its refusals count only from the DECISION_LOG 619 commit + 10 min (LINE_FLOOR_DL).
+         🫧 (DL 804) WILLY_HT_PREMIUM_GAP (FRENZY_WILLY_HT, operator-declared override, in-sample evidence): its own two-step gate (PREM_GATE),
+         priced refusals in refusal order — EARLY: Σ net on HT's exit ≥ +12 points at any read (within the first 8) → REVERT CANDIDATE; FINAL:
+         at the 8th priced refusal (no earlier refusal of the sleeve pending) avg > 0 → REVERT CANDIDATE, else KEEP
+         (frenzy_willy_ht_premium_gap_enabled → false). Decided once. It is judged LAST in the engine (after every other line and MARKET_CRASH),
+         so every refusal is sole — no separate sole row. Counts from the DECISION_LOG 804 commit + 10 min.
 PARITY   on B25 real CLOSED fills (deep review 2026-11-11): FRENZY LITE / RETRY / WILLY / HT exact (corr 1.000, bias ≤ 0.01 %/fill) ·
          momentum long 53 / 53 priced with the top-up, corr 0.97, bias −0.01 · SPIKE_FADE 29 / 30, same sign 90 %, corr 0.71, bias +0.07,
          median |Δ| 0.08 — without TLM (+0.31 booked, +3.44 priced: an intra-minute trail exit 1m bars cannot see) corr 0.78, bias −0.04,
@@ -706,7 +711,11 @@ ABS_GATE = {"WILLY_HT_NEAR_HIGH": (15, 8), "WILLY_HT_BURST_REJECTION": (10, 5)} 
 SOLE_GATED = ("WILLY_HT_NEAR_HIGH", "WILLY_HT_BURST_REJECTION")
 # 💥 (DECISION_LOG 619) a line armed after the pricer's DL 527 floor counts its refusals only from ITS commit + 10 min (none can exist before;
 # the floor also keeps a hand-replayed / mislabelled row out). Not in git yet → that line is NOT EVALUABLE (never counted).
-LINE_FLOOR_DL = {"WILLY_HT_BURST_REJECTION": 619}
+LINE_FLOOR_DL = {"WILLY_HT_BURST_REJECTION": 619, "WILLY_HT_PREMIUM_GAP": 804}
+# 🫧 (DECISION_LOG 804) WILLY_HT_PREMIUM_GAP's pre-committed two-step gate (frozen; alert only — the operator decides): (N at the FINAL read,
+# EARLY Σ points). EARLY: the priced refusals' cumulative net (refusal order, the first N) reaches ≥ +EARLY points at any read → REVERT;
+# FINAL: at the N-th priced refusal (no earlier refusal pending) avg > 0 → REVERT, else KEEP. Decided once (persisted like every line).
+PREM_GATE = {"WILLY_HT_PREMIUM_GAP": (8, 12.0)}
 REVERT_TXT = "REVERT CANDIDATE (operator switches the line off — never automatic)"
 
 
@@ -717,6 +726,30 @@ def gate_read(B, K, line, sole=False):
     if sole and len(a):
         a = a[a.sole.astype(bool)]
     g = a[a.status == "PRICED"]
+    if line in PREM_GATE:   # 🫧 (804)
+        pn, pe = PREM_GATE[line]
+        # (804 deep review) refusal order with no gap: stop at the line's first still-PENDING refusal — an EARLY Σ never skips an unpriced
+        # earlier refusal (it could be a −4 that changes the sum), and the "first 8" are the first 8 refusals, not the first 8 priced
+        _o = a[a.status.isin(["PRICED", "PENDING"])]
+        _pi = [i for i, s in enumerate(_o.status) if s == "PENDING"]
+        h = (_o.iloc[:_pi[0]] if _pi else _o).iloc[:pn]
+        cs = h.pct.cumsum() if len(h) else h.pct
+        hit = [i for i, v in enumerate(cs) if v >= pe]
+        if hit:
+            pre = h.iloc[:hit[0] + 1]
+            det = (f"EARLY: Σ {pre.pct.sum():+.2f} points ≥ +{pe:g} after {len(pre)} priced refusal(s) on {pre.day.nunique()} d · WR "
+                   f"{(pre.pct > 0).mean():.0%} · avg {pre.pct.mean():+.3f} % (alert only — the operator decides)")
+            return REVERT_TXT, det, pre
+        if len(h) < pn:
+            return "COLLECTING", (f"{len(h)}/{pn} priced · Σ {h.pct.sum() if len(h) else 0.0:+.2f} points (EARLY revert at ≥ +{pe:g}; FINAL at "
+                                  f"{pn}: avg > 0 → revert; declared override)"), g
+        pend = B[(B.status == "PENDING") & (B.te <= int(h.te.max()))]
+        if len(pend):
+            return "COLLECTING", f"{pn} priced, but {len(pend)} earlier refusal(s) still pending", g
+        ba = float(h.pct.mean())
+        det = (f"FINAL: blocked {pn} on {h.day.nunique()} d · WR {(h.pct > 0).mean():.0%} · avg {ba:+.3f} % · Σ {h.pct.sum():+.2f} "
+               f"(avg > 0 → revert; alert only — the operator decides)")
+        return (REVERT_TXT if ba > 0 else "KEEP"), det, h
     if line in ABS_GATE:
         an, ad = ABS_GATE[line]
         seen, cut = set(), None
@@ -780,7 +813,7 @@ def gate_read(B, K, line, sole=False):
 ML_RISKCAP = "MOMENTUM_LONG_RISKCAP"
 ML_SLEEVES = ("MOMENTUM_LONG", ML_RISKCAP)
 KEPT_AS = {ML_RISKCAP: "MOMENTUM_LONG"}
-LINES = {"FRENZY_WILLY": ("WILLY_GAP", "WILLY_FAILED_SPIKE"), "FRENZY_WILLY_HT": ("WILLY_FAILED_SPIKE", "WILLY_HT_NEAR_HIGH", "WILLY_HT_BURST_REJECTION"), "FRENZY_LITE_RETRY": ("RETRY_BTC1H",),   # 🧱 (594) near high · 💥 (619) burst rejection
+LINES = {"FRENZY_WILLY": ("WILLY_GAP", "WILLY_FAILED_SPIKE"), "FRENZY_WILLY_HT": ("WILLY_FAILED_SPIKE", "WILLY_HT_NEAR_HIGH", "WILLY_HT_BURST_REJECTION", "WILLY_HT_PREMIUM_GAP"), "FRENZY_LITE_RETRY": ("RETRY_BTC1H",),   # 🧱 (594) near high · 💥 (619) burst rejection · 🫧 (804) premium gap
          "FRENZY_LITE": ("LITE_BTC_EMA20_DOWN", "LITE_BTC_RSI_HOT", "LITE_WEAK_HOLD"), "FRENZY_LONG": ("LONG_WEAK_FRENZY",), "SPIKE_FADE": ("FADE_LATE_WEAK",),
          "MOMENTUM_LONG": ("ML_MKT_HOT", "ML_BULL90", "ML_WEAK_RESCUE", "ML_WEAK_MARKET", "ML_FADING_QUIET"),
          ML_RISKCAP: ("ML_RISK_CAP",)}   # 📈 (533) a RISK limiter, not an edge filter: its "REVERT CANDIDATE" reads as what the cap COST
@@ -920,7 +953,11 @@ def run(now_ms=None, dec_paths=None, ord_paths=None, state_path=STATE, store_pat
           "frenzy_willy_ht_min_dip_pct to 0); else KEEP — frozen once, and once more on its sole refusals (\"(sole)\" row). 💥 (DL 619) "
           "FRENZY_WILLY_HT · WILLY_HT_BURST_REJECTION (declared override, fails the locked bar) runs a TIGHTER absolute gate: first 10 priced "
           "blocked HT trades on ≥ 5 UTC days (refused ≥ the DL 619 commit + 10 min), average ≥ 0 → REVERT CANDIDATE (set "
-          "frenzy_willy_ht_burst_rejection_enabled false); else KEEP — frozen once, and once more on its sole refusals.", ""]
+          "frenzy_willy_ht_burst_rejection_enabled false); else KEEP — frozen once, and once more on its sole refusals. 🫧 (DL 804) "
+          "FRENZY_WILLY_HT · WILLY_HT_PREMIUM_GAP (declared override, in-sample evidence; refusals ≥ the DL 804 commit + 10 min): EARLY — the "
+          "priced blocked HT trades' Σ net on HT's exit reaches ≥ +12 points at any read (first 8) → REVERT CANDIDATE; FINAL — at the 8th priced "
+          "refusal (no earlier refusal pending) average > 0 → REVERT CANDIDATE (set frenzy_willy_ht_premium_gap_enabled false), else KEEP — "
+          "frozen once. Alert only: the operator decides.", ""]
     try:
         L += exec_section(dec_paths, K, now_ms, fetch=fetch, store_path=store_path, since_ms=exec_since_ms)
     except Exception as e:   # the filter gates above never depend on this section

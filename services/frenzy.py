@@ -1109,6 +1109,8 @@ def frenzy_willy_ht_config_errors(th, base_leverage=20.0) -> list:
         errs.append("frenzy_willy_ht_min_dip_pct must be 0 (off) or > 0 and ≤ 50 (% below the spike high)")
     if not isinstance(getattr(th, 'frenzy_willy_ht_burst_rejection_enabled', False), bool):   # 💥 (DECISION_LOG 619)
         errs.append("frenzy_willy_ht_burst_rejection_enabled must be true or false")
+    if not isinstance(getattr(th, 'frenzy_willy_ht_premium_gap_enabled', False), bool):   # 🫧 (DECISION_LOG 804)
+        errs.append("frenzy_willy_ht_premium_gap_enabled must be true or false")
     return errs
 
 

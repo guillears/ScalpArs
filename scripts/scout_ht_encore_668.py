@@ -45,7 +45,7 @@ import scout_flatbase_short as _FB     # noqa: E402  (funding_sum_pct)
 import scout_blocked_filters as _BF    # noqa: E402  (the refused HT setups)
 import export_glob as _EG              # noqa: E402
 
-HT_FILTERS = ("WILLY_FAILED_SPIKE", "WILLY_HT_FAILED_SPIKE", "WILLY_HT_NEAR_HIGH", "WILLY_HT_BURST_REJECTION")
+HT_FILTERS = ("WILLY_FAILED_SPIKE", "WILLY_HT_FAILED_SPIKE", "WILLY_HT_NEAR_HIGH", "WILLY_HT_BURST_REJECTION", "WILLY_HT_PREMIUM_GAP")   # 🫧 (804) premium gap = an HT entry filter too
 MEMO_VER = "v1"                             # bump when a rule constant or the pricing changes (a stored case is never reused across versions)
 DL, KEY, HT = 668, "HT_ENCORE", "FRENZY_WILLY_HT"
 STATE = os.path.join(_R, "reports", "SCOUT_HT_ENCORE_668.json")

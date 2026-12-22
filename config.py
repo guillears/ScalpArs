@@ -1653,6 +1653,16 @@ class SignalThresholds(BaseModel):
     # (WILLY_HT_BURST_REJECTION_UNREAD). 🔒 TIGHT revert (alert-only, scripts/scout_blocked_filters.py): first 10 priced blocked HT trades on
     # ≥ 5 days, avg net on HT's exit ≥ 0 → REVERT (set false). Code default False = OFF; trading_config.json true.
     frenzy_willy_ht_burst_rejection_enabled: bool = False
+    # 🫧 2026-12-21 WILLY_HT PREMIUM-GAP FILTER (DECISION_LOG 804, operator-declared override — PAPER): refuse a FRENZY_WILLY_HT long when the
+    # Binance futures PREMIUM INDEX of the last 5m bar CLOSED before the decision minute (premiumIndexKlines close × 100) sits in (−1.0, −0.5] % —
+    # futures trading 0.5–1.0 % below spot at entry. Band FROZEN in services/watch_filters (HT_PREMIUM_GAP_LO / _HI, pre-registered in
+    # reports/HT_GAP_ENTRY_2026-12-21_PREREG.md — never re-fit; only this switch is config). Evidence (reports/HT_GAP_ENTRY_2026-12-21.md):
+    # pooled 27 fills · 22 % WR · −1.86 %/fill in the band, locked bar 8/8 — but IN-SAMPLE (the bands were seen before freezing). Counter
+    # FRENZY_WILLY_HT_BLOCK_WILLY_HT_PREMIUM_GAP + a blocked_signals row + a WILLY journal event; the pending entry ENDS (HT's one-shot rule).
+    # One read (weight 1, burst client) capped at 1.5 s; unreadable → fail-open (WILLY_HT_PREMIUM_GAP_UNREAD). Stamps entry_ht_premium_pct /
+    # entry_ht_premium_read_ms. 🔒 revert (alert-only, scripts/scout_blocked_filters.py): EARLY Σ priced net ≥ +12 points at any read, or
+    # FINAL at the 8th priced refusal avg > 0 → REVERT (set false); else KEEP. Code default False = OFF; trading_config.json true.
+    frenzy_willy_ht_premium_gap_enabled: bool = False
     frenzy_willy_ht_max_slots: int = 10            # 🧺 DL 542 (operator 11-13): no per-sleeve limit — 10 = the book count ceiling (was 1) · FRENZY_WILLY_HT open at once (its OWN slot; WILLY's slot never counts HT)
     # 🩳 2026-10-22 FLATBASE_SHORT (DECISION_LOG 348 — operator DISCIPLINE OVERRIDE: the study FAILED its ship bars; alert-only gates, no
     # auto-off). Short a FRENZY episode whose coin was FLAT for the 14 days before the spike (14-d close range ≤ flatbase_flat_max at the base

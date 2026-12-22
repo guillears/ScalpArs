@@ -17,6 +17,9 @@ Lines (sleeve → refuse when):
                    WILLY_HT_BURST_REJECTION  pre_vol15_vs60 > 1.60 (the 15 1m bars closed before the decision minute traded > 1.6× the
                                        60 before) AND cloc15 < 0.50 (those 15 bars closed in the lower half of their range) — a volume
                                        burst sold back down; switch frenzy_willy_ht_burst_rejection_enabled   (DL 619, declared override)
+                   WILLY_HT_PREMIUM_GAP  −1.0 < futures premium index ≤ −0.5 (%, the last 5m premiumIndexKlines bar CLOSED before the
+                                       decision minute — futures 0.5–1.0 % below spot); read by the engine itself (one network read, fail-open),
+                                       state via ht_premium_gap_state; switch frenzy_willy_ht_premium_gap_enabled   (DL 804, declared override)
   FRENZY_LITE_RETRY RETRY_BTC1H        BTC 1 h EMA20 slope ≤ 0                               (DL 415)
   FRENZY_LITE      LITE_BTC_EMA20_DOWN BTC 5 m EMA20 slope ≤ 0 (the RAW slope — the engine's display copy reads an unreadable slope as 0)  (DL 522)
                    LITE_BTC_RSI_HOT    BTC RSI (the entry stamp, 1 dp) ≥ 70 — BTC overbought                (DL 554, declared override)
@@ -51,6 +54,11 @@ ML_FADING_ADX_DELTA_MAX, ML_QUIET_ATR_MAX = 0.0, 0.38  # (DL 559) ADX falling (<
 MS_QS_WEAK_MAX, MS_QS_LATE_MIN = 2, 5   # (DL 561) momentum short: score ≤ 2 = unconfirmed, ≥ 5 = exhausted (scores 3–4 trade in any regime)
 HT_BURST_PRE_VOL_MIN = 1.60       # (DL 619) pre_vol15_vs60 > this = a volume burst — the frozen DL 596 / 618 cut (never re-fit)
 HT_BURST_CLOC_MAX = 0.50          # (DL 619) cloc15 < this = closed in the lower half — the frozen DL 618 pre-registered cut (strict)
+# 🫧 (DL 804) WILLY_HT_PREMIUM_GAP band — FROZEN pre-registered edges (reports/HT_GAP_ENTRY_2026-12-21_PREREG.md; never re-fit): refuse when
+# HT_PREMIUM_GAP_LO < premium ≤ HT_PREMIUM_GAP_HI. Evidence (reports/HT_GAP_ENTRY_2026-12-21.md): pooled 27 fills · 22 % WR · −1.86 %/fill,
+# locked bar 8/8 — IN-SAMPLE (the bands were seen before freezing) → operator-declared override, PAPER, tight revert (scout_blocked_filters).
+HT_PREMIUM_GAP_LO = -1.0          # (DL 804) strict: −1.0 itself = rest
+HT_PREMIUM_GAP_HI = -0.5          # (DL 804) inclusive: −0.5 itself = zone
 HT_MIN_DIP_MAX = 50.0             # (DL 594) frenzy_willy_ht_min_dip_pct sanity ceiling: a value outside [0, 50] (or unreadable) = OFF
 ML_QUIET_GVOL_MAX = 0.70           # (DL 555) global volume < this = the VOL_GATE's long threshold AT SHIP (frozen — the rescue fires < 0.60, so the live band
 #                                    is < 0.60 today; if the VOL_GATE long threshold is ever lowered, longs at the new gate..0.70 would start being blocked — re-read)
@@ -120,6 +128,20 @@ def ht_burst_state(pre_vol, cloc):
     if c is None:
         return "unread"
     return "zone" if c < HT_BURST_CLOC_MAX else "rest"
+
+
+def ht_premium_gap_on(th):
+    """(DL 804) the WILLY_HT_PREMIUM_GAP switch — only a real True arms it (missing / unreadable = off)."""
+    return getattr(th, "frenzy_willy_ht_premium_gap_enabled", False) is True
+
+
+def ht_premium_gap_state(prem):
+    """(DL 804) "zone" (HT_PREMIUM_GAP_LO < prem ≤ HT_PREMIUM_GAP_HI → refuse) · "rest" · "unread" (None / non-finite → the engine fails
+    OPEN). prem in % (premiumIndexKlines close × 100). Pure."""
+    p = _num(prem)
+    if p is None:
+        return "unread"
+    return "zone" if HT_PREMIUM_GAP_LO < p <= HT_PREMIUM_GAP_HI else "rest"
 
 
 def willy_blocks(th, adx, ema_gap_8_13, vs_vwap_pct, ht=False, price=None, spike_high=None, pre_vol=None, cloc=None):

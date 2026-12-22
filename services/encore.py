@@ -27,7 +27,7 @@ WAIT_MIN_MS, WAIT_MAX_MS = 5 * MIN_MS, 24 * HOUR_MS
 ENTRY_MAX_LATE_S = 60                    # the order must start ≤ this long after the trigger candle closed (the study bought the next 1m open)
 ATR_N = 14
 OI_WIN_MS, OI_TOL_MS, OI_LAG_MAX_MS = 4 * HOUR_MS, 15 * MIN_MS, 30 * MIN_MS
-HT_FILTERS = ("WILLY_FAILED_SPIKE", "WILLY_HT_FAILED_SPIKE", "WILLY_HT_NEAR_HIGH", "WILLY_HT_BURST_REJECTION")
+HT_FILTERS = ("WILLY_FAILED_SPIKE", "WILLY_HT_FAILED_SPIKE", "WILLY_HT_NEAR_HIGH", "WILLY_HT_BURST_REJECTION", "WILLY_HT_PREMIUM_GAP")   # 🫧 (804) premium gap = an HT entry filter too
 
 DEFAULTS = dict(up=10.0, min_vol=130e6, churn_taker=0.503, churn_vol=1.613, stop=10.0, atr_k=5.0, oi_gain=100.0, oi_drop=0.0, max_hold_h=120.0, invest=0.75, lev=0.25, fade_gain=30.0)
 FIELDS = dict(up='encore_up_pct', min_vol='encore_min_vol_usd', churn_taker='encore_churn_taker_max', churn_vol='encore_churn_vol_mult', stop='encore_stop_pct',

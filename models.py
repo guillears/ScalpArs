@@ -744,6 +744,11 @@ class Order(Base):
     entry_frenzy_pre_vol15_dec = Column(Float, nullable=True)
     entry_frenzy_cloc15 = Column(Float, nullable=True)
     entry_frenzy_burst_read_ms = Column(Integer, nullable=True)
+    # 🫧 (DECISION_LOG 804) FRENZY_WILLY_HT fills / refusals: the WILLY_HT_PREMIUM_GAP read judged AT THE DECISION — the futures premium index (%,
+    # premiumIndexKlines close × 100, 4 dp) of the last 5m bar CLOSED before the decision minute · the read's latency (ms). NULL = the switch off /
+    # not HT / not reached (already refused) / unreadable (fail-open).
+    entry_ht_premium_pct = Column(Float, nullable=True)
+    entry_ht_premium_read_ms = Column(Integer, nullable=True)
     frenzy_willy_tp_target_pct = Column(Float, nullable=True)
     willy_floor_armed_at = Column(DateTime, nullable=True)
     # 🏃 (DECISION_LOG 541) WILLY RUNNER: k (× entry_atr_pct below the peak) when this FRENZY_WILLY fill runs the trailing runner after its target

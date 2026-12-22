@@ -1011,6 +1011,48 @@ class BinanceService:
             logger.warning(f"[BINANCE] burst 1m klines for {pair_id} failed: {str(e)[:120]}")
             return None
 
+    @staticmethod
+    def premium_5m_closed_from_rows(rows, decision_ms) -> Optional[float]:
+        """🫧 (DECISION_LOG 804) the pure picker: the newest premiumIndexKlines 5m row [open_ms, o, h, l, c, …] that CLOSED before the decision
+        minute (open_ms + 300 000 ≤ floor(decision_ms / 60 000) × 60 000 — the forming bar is ignored) → its close × 100 (%), else None
+        (no closed row / unreadable / non-finite). The HT_PREMIUM_2026-12-21 P0 definition. Never raises."""
+        try:
+            m0 = (int(decision_ms) // 60_000) * 60_000
+            best_ot, best = None, None
+            for r in rows or []:
+                try:
+                    ot, c = int(r[0]), float(r[4])
+                except (TypeError, ValueError, IndexError):
+                    continue
+                if ot + 300_000 <= m0 and math.isfinite(c) and (best_ot is None or ot > best_ot):
+                    best_ot, best = ot, c * 100.0
+            return best
+        except Exception:
+            return None
+
+    async def get_premium_5m_closed(self, pair_id: str, decision_ms: int) -> Optional[float]:
+        """🫧 (DECISION_LOG 804) WILLY_HT_PREMIUM_GAP — the futures-vs-spot PREMIUM INDEX (%) of the last 5m bar CLOSED before the decision
+        minute: GET /fapi/v1/premiumIndexKlines interval 5m limit 3 (weight 1) on the burst client (its own public ccxt client, the same
+        ban / back-off / used-weight guards as get_klines_1m_recent). → close × 100 of the newest closed bar, or None on any failure, an
+        active ban or the burst back-off (the caller fails OPEN). Never raises (a cancellation propagates)."""
+        try:
+            if self.burst_limited():
+                return None
+            if self.burst_exchange is None:
+                self.burst_exchange = ccxt.binanceusdm({'enableRateLimit': True, 'options': {'defaultType': 'future'}})
+            raw = await self.burst_exchange.fapiPublicGetPremiumIndexKlines({
+                'symbol': str(pair_id).replace('/USDT:USDT', 'USDT').replace('/', ''), 'interval': '5m', 'limit': 3})
+            self._burst_after_ok()
+            return self.premium_5m_closed_from_rows(raw, decision_ms)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            self._detect_ban(e)
+            if isinstance(e, (RateLimitExceeded, DDoSProtection)) or any(x in str(e) for x in ('429', '418', '-1003', 'Too many requests')):
+                self.burst_limited_until = max(float(self.burst_limited_until or 0.0), time.time() + self.BURST_LIMIT_BACKOFF_S)
+            logger.warning(f"[BINANCE] premium 5m klines for {pair_id} failed: {str(e)[:120]}")
+            return None
+
     def _exh_note(self, cl, spot: bool) -> None:
         try:
             _h = getattr(cl, 'last_response_headers', None) or {}

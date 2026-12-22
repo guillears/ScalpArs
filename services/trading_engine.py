@@ -43,6 +43,8 @@ from sqlalchemy.orm.attributes import flag_modified   # 💸 (DECISION_LOG 539 r
 PAPER_EXIT_SLIP_SANE_PCT = 3.0   # 💸 (539) a paper exit book read further than this from the decision price is a bad read (booked at the decision price)
 from services.watch_filters import ht_min_dip as watch_ht_min_dip, ht_dip_pct as watch_ht_dip_pct   # 🧱 (DECISION_LOG 594) WILLY_HT_NEAR_HIGH
 from services.watch_filters import ht_burst_on as watch_ht_burst_on, ht_burst_state as watch_ht_burst_state   # 💥 (DECISION_LOG 619) WILLY_HT_BURST_REJECTION
+from services.watch_filters import ht_premium_gap_on as watch_ht_premium_gap_on, ht_premium_gap_state as watch_ht_premium_gap_state   # 🫧 (DECISION_LOG 804) WILLY_HT_PREMIUM_GAP
+from services.watch_filters import HT_PREMIUM_GAP_LO, HT_PREMIUM_GAP_HI   # 🫧 (804) the frozen band (log / journal text only)
 from services.frenzy import pre_vol15_vs60 as _fz_pre_vol15_vs60, cloc15 as _fz_cloc15, burst_buf_merge as _fz_burst_buf_merge, burst_buf_rows as _fz_burst_buf_rows   # 💥 (619)
 from services.watch_filters import frenzy_blocks as watch_frenzy_blocks, ml_blocks as watch_ml_blocks, fade_blocks as watch_fade_blocks, ms_blocks as watch_ms_blocks, block_code as watch_block_code   # 🧱 (DECISION_LOG 527 · 561 ms) armed watch-line filters
 from services.frenzy import FRENZY_WILLY_HT, WILLY_EXIT_CLASS, frenzy_willy_ht_frac   # 🎲¼ (DECISION_LOG 341) the quarter-size WILLY
@@ -1400,6 +1402,9 @@ _ht_burst_buf: Dict[str, dict] = {}   # pair → {"bars": {open_ms: ([open_ms, o
 HT_BURST_BUF_MAX_PAIRS = 40
 HT_BURST_REFRESH_OFFSET_S = 1.5
 HT_BURST_FETCH_TIMEOUT_S = 1.5
+# 🫧 (DECISION_LOG 804) WILLY_HT_PREMIUM_GAP — ONE read of the futures premium index (premiumIndexKlines 5m, weight 1, burst client) at the HT
+# decision, capped at this many seconds → else fail-open (WILLY_HT_PREMIUM_GAP_UNREAD). No buffer: one read per HT decision that reaches it.
+HT_PREMIUM_FETCH_TIMEOUT_S = 1.5
 HT_BURST_LIMIT_FULL, HT_BURST_LIMIT_TAIL = 90, 6   # both weight 1 (limit < 100) · the tail = m0 − 5 … m0 − 1 + the forming bar
 HT_BURST_PASS_STALE_S = 600   # the loop stops when no FRENZY pass ran for this long (restarted by the next pass)
 FRENZY_KL_TAIL = 5
@@ -4908,7 +4913,8 @@ class TradingEngine:
                          'entry_pair_rank', 'entry_macro_trend', 'entry_ml_risk_open_pct', 'entry_ml_risk_shrunk_from',
                          'entry_depth_fillable_usd', 'entry_depth_shrunk_from', 'entry_depth_exit_fillable_usd', 'entry_cap_price', 'entry_cap_fill_frac', 'entry_cap_immediate_frac',
                          'entry_depth_walk_pct', 'entry_depth_mode', 'entry_cap_planned_usd', 'entry_cap_entry_side_usd', 'entry_cap_exit_side_usd',
-                         'entry_cap_binding_side', 'entry_cap_final_usd', 'entry_cap_frac')   # sleeve / path specific (entry_book_usd_* / entry_book_exit_usd_*: the entry_book_ prefix) — NULL elsewhere is by design
+                         'entry_cap_binding_side', 'entry_cap_final_usd', 'entry_cap_frac',
+                         'entry_ht_premium_pct', 'entry_ht_premium_read_ms')   # 🫧 (804) FRENZY_WILLY_HT only · sleeve / path specific (entry_book_usd_* / entry_book_exit_usd_*: the entry_book_ prefix) — NULL elsewhere is by design
     STAMP_BOOKING = ('entry_price', 'entry_fee', 'entry_strategy', 'entry_order_type')
     # 📖📊 (DECISION_LOG 584) the last depth-guard decision of open_position (the EXHAUSTION / FLATBASE journals copy it; callers reset it
     # to None before their open_position call, so a refusal before the guard never inherits an older read)
@@ -14276,6 +14282,37 @@ class TradingEngine:
                 pass
         _ht_burst_buf.clear()
 
+    async def _ht_premium_read(self, pair, decision_ms):
+        """🫧 (DECISION_LOG 804) the decision-time WILLY_HT_PREMIUM_GAP read: (premium %, read_ms, source). ONE read of the premium index of the
+        last 5m bar CLOSED before the decision minute (binance_service.get_premium_5m_closed, burst client), capped at HT_PREMIUM_FETCH_TIMEOUT_S.
+        Sources: OK · NA (the exchange service has no such read — an engine replay's fake exchange: DL 804 not applied, never counted) · LIMITED
+        (ban / burst back-off) · TIMEOUT · FETCH_FAILED · ERROR — every non-OK → premium None (the caller fails OPEN).
+        (raw value returned and judged; the stamps round it to 6 dp). Never raises (a cancellation propagates)."""
+        t0 = _leash_time.perf_counter()
+        _el = lambda: int(round((_leash_time.perf_counter() - t0) * 1000))
+        try:
+            _rd = getattr(binance_service, 'get_premium_5m_closed', None)
+            if not callable(_rd):
+                return None, None, "NA"
+            _lim = getattr(binance_service, 'burst_limited', None)
+            if callable(_lim) and _lim():
+                return None, _el(), "LIMITED"
+            try:
+                v = await asyncio.wait_for(_rd(pair, int(decision_ms)), HT_PREMIUM_FETCH_TIMEOUT_S)
+            except asyncio.TimeoutError:
+                return None, _el(), "TIMEOUT"
+            try:
+                v = None if v is None else float(v)
+            except (TypeError, ValueError):
+                v = None
+            if v is None or not math.isfinite(v):
+                return None, _el(), "FETCH_FAILED"
+            return v, _el(), "OK"   # (804 deep review) judged on the RAW value (a −0.49996 % never rounds into the band); the stamp rounds it
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            return None, _el(), "ERROR"
+
     async def _ht_burst_read(self, pair, decision_ms):
         """💥 (619) the decision-time values: (pre_vol15_vs60, cloc15, read_ms, source). The 75 bars closed before the decision minute come from
         the coin's rolling buffer when all are there and final (source BUF, ~0 ms); else ONE read on the burst client, capped at
@@ -14963,6 +15000,41 @@ class TradingEngine:
                 self._blocked_record(_es, "LONG", pair, price, [_mkt_crash.B_CRASH], _mef, bar_ms=(int(catchup_now) if _cu else int(bar_open)))
                 self._willy_event(_mkt_crash.B_CRASH, pair, reason=f"{_mcw} · {willy}", price=price, tally=False)
                 return
+            # 🫧 (DECISION_LOG 804) WILLY_HT_PREMIUM_GAP — operator-declared override (PAPER): refuse an HT long when the futures PREMIUM INDEX of the
+            # last 5m bar CLOSED before the decision minute sits in (−1.0, −0.5] % (futures 0.5–1.0 % below spot; frozen band, services/watch_filters).
+            # Judged LAST (after every armed line and MARKET_CRASH): a counted refusal is a trade that would otherwise have reached open_position, and
+            # no read is spent on a setup already refused. Switch off → no read at all. Unreadable → FAIL-OPEN (WILLY_HT_PREMIUM_GAP_UNREAD); an
+            # exchange service without the read (an engine replay's fake exchange) → skipped silently (source NA, not counted). Stamped on every
+            # HT fill / refusal of this line while ON (entry_ht_premium_pct · entry_ht_premium_read_ms).
+            _hpp = _hpms = None
+            if _ht and watch_ht_premium_gap_on(th):
+                _hpp, _hpms, _hpsrc = await self._ht_premium_read(pair, int(_leash_time.time() * 1000))
+                if _hpsrc == "NA":
+                    pass
+                elif watch_ht_premium_gap_state(_hpp) == "unread":
+                    _hpp = None
+                    self._record_filter_block("WILLY_HT_PREMIUM_GAP_UNREAD", "LONG")
+                    logger.warning(f"[{_es}] {pair}: premium-gap filter ON but the premium index is unreadable ({_hpsrc}, {_hpms} ms) — fail-open, entry proceeds")
+                elif watch_ht_premium_gap_state(_hpp) == "zone":
+                    _pline = "WILLY_HT_PREMIUM_GAP"
+                    _pcode = watch_block_code(_es, [_pline])
+                    self._record_filter_block(_pcode, "LONG")
+                    flag[_lfk] = f"{_bar_dt:%m-%d %H:%M} {_tg}refused: armed filter {_pline}"
+                    logger.info(f"[{_es}] {pair}: {_sig} but armed filter {_pline} — skipped ({_pcode}; premium {_hpp:+.4f} % in "
+                                f"({HT_PREMIUM_GAP_LO:g}, {HT_PREMIUM_GAP_HI:g}] · {_hpms} ms)")
+                    _pef = dict(_ef)
+                    _pef.update(entry_adx=(indicators or {}).get('adx'), entry_rsi=(indicators or {}).get('rsi'), entry_atr_pct=atr,
+                                entry_frenzy_vs_vwap_pct=flag.get('vs_vwap_pct'), entry_frenzy_vol_mult=flag.get('vol_mult'),
+                                entry_frenzy_hours=flag.get('hours'), entry_frenzy_spike_at=flag.get('spike_ts'), entry_frenzy_stop_pct=_stop,
+                                entry_pair_volume_24h_usd=flag.get('volume_24h'), entry_bull_pct=_g.get('_market_bull_pct'), entry_bear_pct=_g.get('_market_bear_pct'),
+                                entry_frenzy_willy_spike_high=flag.get('peak'), entry_frenzy_willy_trigger=willy,
+                                entry_frenzy_willy_dip_pct=(round(_ht_dip, 4) if _ht_dip is not None else None),
+                                entry_frenzy_pre_vol15_dec=_bpv, entry_frenzy_cloc15=_bcl, entry_frenzy_burst_read_ms=_bms,
+                                entry_ht_premium_pct=(round(_hpp, 6) if _hpp is not None else None), entry_ht_premium_read_ms=_hpms, **self._market_crash_stamps())
+                    self._blocked_record(_es, "LONG", pair, price, [_pline], _pef, bar_ms=(int(catchup_now) if _cu else int(bar_open)))
+                    self._willy_event(_pline, pair, reason=f"premium {_hpp:+.3f} % in ({HT_PREMIUM_GAP_LO:g}, {HT_PREMIUM_GAP_HI:g}] ({_hpms} ms) · {willy}",
+                                      price=price, tally=False)
+                    return
             _pvr = ((indicators.get('volume') or 0) / indicators['avg_volume']) if (indicators and indicators.get('avg_volume')) else None
             if _wl:   # 🎲 (251) the operator's log line: "[FRENZY_WILLY] PAIR: entry A (new flag) → opening" / "entry B (ON not taken: <reason>) → opening"
                 logger.info(f"[{_es}] {pair}: {_sig} → opening")
@@ -14983,6 +15055,7 @@ class TradingEngine:
                 frenzy_willy_ht=_ht,   # 🎲¼ (341) with frenzy_willy=True → tagged FRENZY_WILLY_HT by open_position
                 entry_frenzy_pre_vol15_dec=(_bpv if _ht else None), entry_frenzy_cloc15=(_bcl if _ht else None),   # 💥 (619) the burst values judged at the decision
                 entry_frenzy_burst_read_ms=(_bms if _ht else None),   # 💥 (619) how long the decision-time 1m read took (≈ 0 = from the buffer)
+                entry_ht_premium_pct=(round(_hpp, 6) if (_ht and _hpp is not None) else None), entry_ht_premium_read_ms=(_hpms if _ht else None),   # 🫧 (804) the premium judged at the decision
                 frenzy_lite_retry=_lr,   # 🔁 (316) the retry rides lite=True (LITE-family open) and is tagged FRENZY_LITE_RETRY by open_position
                 entry_frenzy_retry_wait_min=(round((int(bar_open) - int(lite_retry['green'])) / 60_000.0, 2) if _lr else None),
                 entry_frenzy_retry_green_ret=((lite_retry or {}).get('ret') if _lr else None),
@@ -16024,6 +16097,8 @@ class TradingEngine:
         entry_frenzy_pre_vol15_dec: Optional[float] = None,   # 💥 (619) pre_vol15_vs60 at the HT decision (WILLY_HT_BURST_REJECTION)
         entry_frenzy_cloc15: Optional[float] = None,   # 💥 (619) cloc15 at the HT decision
         entry_frenzy_burst_read_ms: Optional[int] = None,   # 💥 (619) the decision-time 1m read latency, ms
+        entry_ht_premium_pct: Optional[float] = None,   # 🫧 (804) the futures premium index (%) judged by WILLY_HT_PREMIUM_GAP at the HT decision
+        entry_ht_premium_read_ms: Optional[int] = None,   # 🫧 (804) its read latency, ms
         frenzy_strong: bool = False,   # 💪 Oct-4 (197): FRENZY_LONG with ADX rising ∧ +DI above −DI → frenzy_long_lev_mult_strong
         frenzy_bar_open_ms: Optional[int] = None,   # 🔥 Oct-3: the signal bar's open — lateness re-checked AFTER the bot open lane
         frenzy_catchup: bool = False,   # ⏪ Oct-6: a catch-up fill (its fresh ON bar was never judged) → entry_frenzy_catchup
@@ -18793,6 +18868,8 @@ class TradingEngine:
             entry_frenzy_pre_vol15_dec=(entry_frenzy_pre_vol15_dec if (_frenzy and _fz_es == FRENZY_WILLY_HT) else None),   # 💥 (619) HT only
             entry_frenzy_cloc15=(entry_frenzy_cloc15 if (_frenzy and _fz_es == FRENZY_WILLY_HT) else None),
             entry_frenzy_burst_read_ms=(entry_frenzy_burst_read_ms if (_frenzy and _fz_es == FRENZY_WILLY_HT) else None),
+            entry_ht_premium_pct=(entry_ht_premium_pct if (_frenzy and _fz_es == FRENZY_WILLY_HT) else None),   # 🫧 (804) HT only
+            entry_ht_premium_read_ms=(entry_ht_premium_read_ms if (_frenzy and _fz_es == FRENZY_WILLY_HT) else None),
             frenzy_willy_tp_target_pct=_wv2_tp,   # 🎲² (356) the WILLY TP decided at entry (NULL = pre-V2 row → config TP)
             frenzy_willy_runner_k=_wrun_k,   # 🏃 (541) WILLY runner k (NULL = today's exit)
             distribution_trail_k=_dtrail_k,   # 🪢 (792) DIST trail k (NULL = Exit B)

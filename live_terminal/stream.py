@@ -87,8 +87,7 @@ def _gather_bot_state() -> dict:
 
     try:
         from services.binance_service import get_ban_status
-        ban_until = get_ban_status() or 0
-        state["ban_active"] = bool(ban_until and ban_until > time.time())
+        state["ban_active"] = bool(get_ban_status().get("banned"))   # (DL 812) a dict — comparing it to a time raised → api always red, a real ban hidden
         health["api"] = not state["ban_active"]
         health["ex"] = not state["ban_active"]
     except Exception:

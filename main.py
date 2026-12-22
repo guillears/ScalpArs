@@ -7242,7 +7242,7 @@ async def _compute_performance(db: AsyncSession, regime: str = None, window_hour
         _sleeve_filter_status_safe = {}
 
     if not orders:
-        logger.warning("[PERF] No closed orders found for is_paper=%s (regime=%s), returning empty performance",
+        logger.info("[PERF] No closed orders found for is_paper=%s (regime=%s), returning empty performance",
                        trading_engine.is_paper_mode, regime)
         early_open_result = await db.execute(
             select(Order).where(

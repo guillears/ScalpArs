@@ -145,7 +145,7 @@ from services.recovery_hold import (RH_STOP_CLASS, closed_rsi as _rh_closed_rsi,
 from services.exec_shadow import entry_book_metrics, resting_tp_shadow, cached_tick, resting_tp_price   # 📏 (DECISION_LOG 295) execution-quality shadow (observe only) · 🎯 296 the real limit
 from services.resting_tp import (RTP_SLEEVES, RTP_QUERY_MIN_S, RTP_HEAL_RETRY_S, RTP_SWEEP_EVERY_S, RTP_SWEEP_MAX_ACTIONS, RTP_ORPHAN_MIN_AGE_S,  # 🎯 (DECISION_LOG 296)
                                   rtp_target, rtp_reason_for_limit, rtp_grace_s, rtp_through_ticks, at_or_through, paper_filled, safety_net,
-                                  is_full, remaining_qty, blend_exit, order_fill, cancel_view, stop_class as rtp_stop_class, ts_key, RTP_IO_TIMEOUT_S,
+                                  is_full, remaining_qty, blend_exit, order_fill, cancel_view, stop_class as rtp_stop_class, ts_key, RTP_IO_TIMEOUT_S, RTP_ROUTINE_ERR_AFTER,
                                   RTP_STRAY_MAX_PER_PASS, RTP_BUSY_WATCHDOG_S, rtp_enabled,
                                   RTP_SWITCHES, RTP_ROW_STRATEGIES, rtp_row_target, rtp_row_enabled, rtp_row_reason, rtp_fixed_reason,   # 🎯 (310) every fixed TP
                                   FLIP_FAN_ES, FLIP_FAN_TP_REASON, flip_fan_row_tp)   # 🎯 (563) FAN flip fixed TP
@@ -4540,12 +4540,21 @@ class TradingEngine:
     # the row RE-READ (a close and a sweep never act on the same order at once), every exchange call is bounded (RTP_IO_TIMEOUT_S; a timeout
     # is UNKNOWN, never filled / canceled), and the realtime price callback never awaits REST (its queries / late swaps run as background
     # tasks with a per-order in-flight flag). Rules: services/resting_tp.py. Never raises into the open / monitor / close paths.
-    async def _rtp_io(self, coro, what):
-        """One bounded exchange call → its result, or None on a timeout / error (callers treat None as UNKNOWN)."""
+    async def _rtp_io(self, coro, what, routine=False):
+        """One bounded exchange call → its result, or None on a timeout / error (callers treat None as UNKNOWN).
+        routine=True (DECISION_LOG 821): a read repeated every pass that changes nothing when it fails — a lone timeout logs a WARNING, the
+        RTP_ROUTINE_ERR_AFTER-th in a row (no answer in between) an ERROR. Everything else logs an ERROR on the first timeout."""
+        slow = self.__dict__.setdefault('_rtp_slow', {}) if routine else {}
         try:
-            return await asyncio.wait_for(coro, RTP_IO_TIMEOUT_S)
+            res = await asyncio.wait_for(coro, RTP_IO_TIMEOUT_S)
+            if res is not None:
+                slow.pop(what, None)
+            return res
         except asyncio.TimeoutError:
-            logger.error(f"[RESTING_TP] {what}: no answer in {RTP_IO_TIMEOUT_S:.0f}s — treated as UNKNOWN")
+            n = slow[what] = slow.get(what, 0) + 1
+            quiet = routine and n < RTP_ROUTINE_ERR_AFTER
+            logger.log(logging.WARNING if quiet else logging.ERROR,
+                       f"[RESTING_TP] {what}: no answer in {RTP_IO_TIMEOUT_S:.0f}s{f' ({n} in a row)' if n > 1 else ''} — treated as UNKNOWN")
             return None
         except Exception as _e:
             logger.error(f"[RESTING_TP] {what}: {_e!r} — treated as UNKNOWN")
@@ -5933,7 +5942,7 @@ class TradingEngine:
                 and not (self.__dict__.get('_rtp_dirty_pairs') or set()):
             return []
         self.__dict__['_rtp_orphan_last'] = now_m
-        ex = await self._rtp_io(binance_service.fetch_open_reduce_only_orders(), "open reduce-only orders (all symbols)")
+        ex = await self._rtp_io(binance_service.fetch_open_reduce_only_orders(), "open reduce-only orders (all symbols)", routine=True)
         if ex is None:
             return []
         open_pairs = {r[0] for r in rows}

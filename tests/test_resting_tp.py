@@ -1359,3 +1359,29 @@ def test_qty_snap_failure_never_zeroes_a_stop_order(monkeypatch):
     monkeypatch.setattr(T.binance_service, "_markets_loaded", True, raising=False)
     monkeypatch.setattr(T.binance_service, "exchange", _X(), raising=False)
     assert T.TradingEngine._rtp_qty_snap("NEW/USDT:USDT", 0.3 - 0.1) == 0.2
+
+
+def test_821_a_lone_routine_timeout_is_a_warning_and_a_run_of_them_an_error(monkeypatch, caplog):
+    import asyncio, logging
+    import services.trading_engine as T
+    monkeypatch.setattr(T, "RTP_IO_TIMEOUT_S", 0.01)
+    eng = T.TradingEngine.__new__(T.TradingEngine)
+
+    async def slow(): await asyncio.sleep(5)
+    async def ok(v): return v
+    async def bad(): raise RuntimeError("refused")
+
+    def lvl(coro, **kw):
+        caplog.clear()
+        with caplog.at_level(logging.WARNING, logger=T.logger.name):
+            out = asyncio.run(eng._rtp_io(coro, "orders", **kw))
+        return out, [r.levelname for r in caplog.records]
+    assert [lvl(slow(), routine=True) for _ in range(4)] == [(None, ["WARNING"])] * 2 + [(None, ["ERROR"])] * 2
+    assert lvl(ok([]), routine=True) == ([], [])                       # an answer (an empty list too) starts the count again
+    assert lvl(slow(), routine=True) == (None, ["WARNING"])
+    assert lvl(ok(None), routine=True) == (None, []) and lvl(slow(), routine=True) == (None, ["WARNING"])
+    assert lvl(slow(), routine=True) == (None, ["ERROR"])              # an unreadable answer (None) does not reset it
+    assert lvl(bad(), routine=True) == (None, ["ERROR"])               # a refusal is never quiet
+    assert lvl(slow()) == (None, ["ERROR"])                            # placing / cancelling / closing: an error the first time
+    src = open(T.__file__, encoding="utf-8").read()
+    assert src.count("routine=True)") == 1 and '"open reduce-only orders (all symbols)", routine=True)' in src

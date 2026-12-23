@@ -47,6 +47,7 @@ RTP_ORPHAN_MIN_AGE_S = 60.0    # a reduce-only order younger than this is never 
 RTP_GRACE_DEF, RTP_THROUGH_DEF = 3.0, 2
 RTP_IO_TIMEOUT_S = 3.0         # every exchange call under the close lock / in the gate is bounded; a timeout = UNKNOWN (never filled / canceled)
 RTP_STRAY_MAX_PER_PASS = 5      # stray reduce-only limits cancelled per arm / heal pass (bounded close-lock hold)
+RTP_ROUTINE_ERR_AFTER = 3      # (821) a routine read (repeated every pass) logs a WARNING per lone timeout, an ERROR from the 3rd in a row
 RTP_BUSY_WATCHDOG_S = 6.0      # an in-flight flag older than 2 × RTP_IO_TIMEOUT_S is cleared (a lost background task)
 # WILLY_FLOOR: historical (🎲² DL 356 V2 floor, removed by DL 358 — the engine no longer emits it; kept so a V2-era row / log replays the same)
 RTP_STOP_CLASS = ("STOP_LOSS", "WILLY_FLOOR", "MAX_HOLD_TIME", "BACKSTOP", "MANUAL_SL", "OVERRIDE_SL", "FL_EMERGENCY_SL", "FL_DEEP_STOP")   # + the operator's "MANUAL" close   # never wait on a blocked cancel

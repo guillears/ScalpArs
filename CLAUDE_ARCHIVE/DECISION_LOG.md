@@ -13440,3 +13440,14 @@ DCR +0.356 → +0.399 %/day. Blocked per half-year (N · WR · avg): 2023-H2 50 
 - `_nostop_tp_edit` became `_target_only_edit` (shared with No-stop trades, whose behaviour is unchanged). The pop-up says it on these rows.
 - **Review (independent, no blocker / important), applied:** the edit runs inside the pair's open lock with the row read again (never beside an ➕ add or an exit switch) · an old limit that cannot be cancelled refuses the edit instead of saving a target the old limit would block (No-stop trades too).
 - Tests: tests/test_sleeve_exits_817.py.
+
+## 821 · 2026-12-23 · 🔇 One slow answer to the once-a-minute leftover take-profit check logs a warning, not an error (log wording only; operator: "solve this")
+- Live 12-23: 3 red errors in 28 h ("open reduce-only orders (all symbols): no answer in 3s"), each a single slow Binance answer; the check skips that pass and runs again a minute later.
+- Now: that one read logs a WARNING for the 1st and 2nd timeout in a row, an ERROR from the 3rd (`RTP_ROUTINE_ERR_AFTER`); any readable answer starts the count again. A refusal by Binance, and every call that places, cancels, reads or closes a specific order, still logs an ERROR the first time. What the bot does on a timeout is unchanged.
+- Tests: tests/test_resting_tp.py (test_821).
+
+## 822 · 2026-12-23 · 🧭 HT entries with futures ≥ 1 % below spot, split by what made the gap — FAIL, NO CHANGE, no observe line (operator, DIAUSDT HT live 12-23 −3.04 % bought with futures 30 % under spot: "yes run the study, theory first"; research only)
+- **Prior:** DL 804 tested every gap ≤ −1 % pooled (52 · 40 % · −0.02 → FAIL). New: SPOT-LED (the gap was already ≤ −1 % at the futures top of the hour before the entry) vs FLUSH (it opened after the top). Pre-registered: reports/HT_DEEP_GAP_2026-12-23_PREREG.md; report, raw and scripts/HT_DEEP_GAP_2026-12-23.py of the same name.
+- **Theory:** a spot-led gap closes by spot falling (bad long); a flush snaps back (good long).
+- **Result:** SPOT-LED 45 · 44 % · +0.39 (master 2 · +0.95, batch 6 · +4.32, BT 2025 13 · −2.55, BT 2026 24 · +0.95); blocking it: %/day master +5.42 → +5.23, batch +2.83 → +1.74, 2025 +0.05 → +0.21, 2026 −0.25 → −0.32. P(avg < 0) 0.316, worse-than-flush shuffle p 0.94. With spot already turned down: 42 · +0.23, FAIL. FLUSH 7 fills = noise.
+- **Not testable:** gaps deeper than −10 %: 3 of 381 fills (2 won, 1 lost), none real. 🔁 Re-open at ≥ 8 HT fills with `entry_ht_premium_pct` ≤ −10.

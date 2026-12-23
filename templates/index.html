@@ -22390,7 +22390,7 @@
         const _addEsc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
         function addButtonHtml(o) {
             const why = o.add_block;
-            const tip = why ? `➕ Add is off for this trade: ${why}` : '➕ Add to this position — same row, same leverage; the stop / target are re-based on the new average entry';
+            const tip = why ? `➕ Add is off for this trade: ${why}` : '➕ Add to this position — same row, same leverage; the stop / target keep their % and are re-based on the new average entry; the time limit still counts from the opening';
             return `<span class="inline-block ml-1" title="${_addEsc(tip)}"><button type="button" onclick="openAddModal(${Number(o.id)}, this)" ${why ? 'disabled' : ''} aria-label="Add to position" class="px-2 py-1 rounded text-xs font-medium transition ${why ? 'bg-white/5 text-gray-500 cursor-not-allowed' : 'bg-emerald-500/20 hover:bg-emerald-500/40 text-emerald-300'}">➕</button></span>`;
         }
         function sizeAdoptBadgeHtml(o) {   // 📐 (DECISION_LOG 572) the size was changed in the Binance app and adopted by the bot

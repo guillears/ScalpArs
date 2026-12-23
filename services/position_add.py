@@ -8,19 +8,25 @@ Conventions (the same every exit uses):
   * P&L % is NET of fees and measured on the entry notional: ((raw move × qty) − entry fee − taker exit fee at that price) / (entry × qty).
   * A row's fixed stop / target (pattern_fixed_sl_pct / pattern_fixed_tp_pct) is such a P&L % — after an add it applies to the NEW
     average entry and the NEW total entry fee, so the stop / target PRICES move with the add.
-Only FIXED-LEVEL exits can take an add: a trailing / peak-based exit (momentum stack, FRENZY, Bull-Run, an un-overridden bot exit) keeps
+Only FIXED-LEVEL exits can take an add (Custom, Floor and, DECISION_LOG 819, the HT / EXH / DIST exits of a manual trade, whose stop and
+target are such lines; the time limit still counts from the opening): a trailing / peak-based exit (momentum stack, FRENZY, Bull-Run, an un-overridden bot exit) keeps
 its trail / peak state in % of the OLD entry, so re-basing the entry would silently move every armed level.
 """
 import math
 from typing import Optional
 
+from services.sleeve_exits import LINE_MODES
+
 ADD_STOP_BUFFER_PCT = 0.15          # refuse an add whose projected P&L sits within this of the fixed stop (it would stop out at once)
 ADD_QTY_TOL_SHARE = 0.005           # live pre-check: Binance's size must match the row within max(1 step, 0.5 %)
 ADD_MIN_NOTIONAL_USD = 5.0          # Binance USDT-M minimum order notional when the market table is not loaded
-ADD_FIXED_MODES = ("FIXED", "FLOOR")
+ADD_FIXED_MODES = ("FIXED", "FLOOR") + LINE_MODES   # 🎯 (819) + HT / EXH / DIST: fixed lines on the row (services.sleeve_exits)
 ADD_LEV_TOL = 0.15                  # review I5: Binance's position leverage vs the row's — a wider gap refuses (the order would re-lever it)
 ADD_RECHECK_QTY_TOL = 0.10          # review I1: a late growth within 10 % of the add's requested qty is the add (else: not ours → alert only)
 ADD_REFUSE_TRAILING = "switch this trade to a fixed stop/target first (✏️ Close → Set exit), then add"
+ADD_REFUSE_BOT = ("this is the bot's own trade: its size and exit belong to its strategy. To add anyway, type your own stop and target first "
+                  "(✏️ Close → Set exit): they then run the trade instead of the bot's exit, and it counts as touched by you")   # (819)
+ADD_REFUSE_PEAK = "the {} exit follows this trade's original entry and best price — " + ADD_REFUSE_TRAILING   # (819) WILLY / ENCORE
 ADD_REFUSE_NOSTOP = "a No-stop trade cannot be added to (its emergency stop would not follow the new average) — give it a stop first (✏️ Close → Set exit), then add"
 
 
@@ -34,15 +40,18 @@ def _f(v) -> Optional[float]:
 
 def add_exit_refusal(entry_strategy, manual_exit_mode, exit_override_at) -> Optional[str]:
     """None = the row carries a FIXED-LEVEL exit (an add may re-base it) · else the readable refusal. MANUAL rows in FIXED / FLOOR
-    (a NULL mode = FIXED, the exits' own default) and ANY row with an operator exit override qualify; MOMENTUM / FRENZY / BULLRUN /
-    BULLRUN_SL manual rows and un-overridden bot rows are refused (their peak / trail state is in % of the old entry)."""
+    / HT / EXH / DIST (a NULL mode = FIXED, the exits' own default) and ANY row with an operator exit override qualify; MOMENTUM / FRENZY / BULLRUN /
+    BULLRUN_SL / WILLY / ENCORE manual rows and un-overridden bot rows are refused (their peak / trail state is in % of the old entry)."""
     if str(entry_strategy or "").upper() == "MANUAL" and str(manual_exit_mode or "").upper() == "NOSTOP":
         return ADD_REFUSE_NOSTOP   # 🖐 (DECISION_LOG 343) checked first: its emergency stop is not re-based by the add path
     if exit_override_at is not None:
         return None
-    if str(entry_strategy or "").upper() == "MANUAL" and str(manual_exit_mode or "FIXED").upper() in ADD_FIXED_MODES:
+    if str(entry_strategy or "").upper() != "MANUAL":
+        return ADD_REFUSE_BOT
+    mode = str(manual_exit_mode or "FIXED").upper()
+    if mode in ADD_FIXED_MODES:
         return None
-    return ADD_REFUSE_TRAILING
+    return ADD_REFUSE_PEAK.format(mode) if mode in ("WILLY", "ENCORE") else ADD_REFUSE_TRAILING
 
 
 def pnl_pct_net(direction, entry, qty, entry_fee, price, taker_fee) -> Optional[float]:

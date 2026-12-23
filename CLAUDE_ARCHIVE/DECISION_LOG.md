@@ -13426,3 +13426,10 @@ DCR +0.356 → +0.399 %/day. Blocked per half-year (N · WR · avg): 2023-H2 50 
 - The column was blanked for every manual trade except the old Momentum / Frenzy / Bull-Run exits, and 817 did not add the new ones: the imported INIT trade on HT showed "--" (its orders were in place).
 - Now: `🎯 HT · +6 · −4` (EXH / DIST / Custom / Floor alike: take profit · stop, net of fees) · WILLY its target now in force (the late one after its minute) and stop, or 🏃 its trail line once armed · ENCORE the ENCORE badge · No stop with its emergency stop. Details on hover.
 - Tests: tests/test_sleeve_exits_817.py (test_flag_818).
+
+## 819 · 2026-12-23 · ➕ Add works on manual / imported trades running the HT, EXH or DIST exit (operator: "why i cannot add to the open position ?")
+- 817 gave a manual row these exits as fixed lines (stop and take profit % on the row) but the ➕ list still read Custom / Floor only, so the INIT import on HT was refused as "trailing".
+- Now: the add re-bases the same stop % and take profit % on the new average (exchange stop and resting take profit re-placed, as for Custom); the exit keeps its name; the time limit still counts from the opening.
+- Still refused, with their own message: WILLY / ENCORE exits (they follow the original entry and best price) · the bot's own trades (unless the operator typed their own stop and target first, as before). No change to what a bot trade does.
+- **Review (independent, no blocker / important), known limits:** a refusal that says "tighten the stop / raise the target first" leads to Set exit, which refuses a stop wider than the Custom floor (−3 % at 10×) and turns the row into Custom without the sleeve's time limit · an add minutes before the time limit is accepted and then closed by it · after a size change made in the Binance app (572: the take profit keeps its price, its % is rewritten) a later ➕ re-bases that rewritten % · liquidation is judged with the same 0.5 % maintenance margin as every manual stop, not re-read for the bigger size.
+- Tests: tests/test_position_add.py.

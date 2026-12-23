@@ -9,7 +9,7 @@ os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite:///./_x.db")
 import pytest
 
 from services.position_add import (add_fill_math, add_preview_math, add_exit_refusal, add_level_refusal, pnl_pct_net, price_at_pnl,
-                                   rederive_peak_trough, bracket_max_add_margin, qty_matches, ADD_REFUSE_TRAILING)
+                                   rederive_peak_trough, bracket_max_add_margin, qty_matches, ADD_REFUSE_TRAILING, ADD_REFUSE_BOT)
 
 TF = 0.00045
 import itertools
@@ -56,7 +56,7 @@ def test_exit_scope_levels_and_helpers():
     assert add_exit_refusal("MANUAL", None, None) is None                                 # NULL mode = FIXED (the exits' default)
     for mode in ("MOMENTUM", "FRENZY", "BULLRUN", "BULLRUN_SL"):
         assert add_exit_refusal("MANUAL", mode, None) == ADD_REFUSE_TRAILING
-    assert add_exit_refusal("FRENZY_LONG", None, None) == ADD_REFUSE_TRAILING and add_exit_refusal("MOMENTUM", None, now) is None
+    assert add_exit_refusal("FRENZY_LONG", None, None) == add_exit_refusal(None, None, None) == ADD_REFUSE_BOT and "bot's own trade" in ADD_REFUSE_BOT and add_exit_refusal("MOMENTUM", None, now) is None
     assert "switch this trade to a fixed stop/target first" in ADD_REFUSE_TRAILING and "then add" in ADD_REFUSE_TRAILING
     assert "stop out at once" in add_level_refusal(-1.36, -1.5, 3.0) and "stop out at once" in add_level_refusal(-2.0, -1.5, 3.0)
     assert "stop out at once" in add_level_refusal(0.6, 0.5, 3.0)                       # a profit-lock stop the price sits on
@@ -284,7 +284,10 @@ def test_live_refusals_send_nothing(monkeypatch, tmp_path):
     refused("switch this trade to a fixed stop/target first", manual_exit_mode="MOMENTUM")
     refused("switch this trade to a fixed stop/target first", manual_exit_mode="FRENZY")
     refused("switch this trade to a fixed stop/target first", manual_exit_mode="BULLRUN_SL")
-    refused("switch this trade to a fixed stop/target first", entry_strategy="FRENZY_LONG", manual_exit_mode=None)
+    refused("the ENCORE exit follows this trade's original entry", manual_exit_mode="ENCORE", pattern_fixed_sl_pct=None)
+    refused("the WILLY exit follows this trade's original entry", manual_exit_mode="WILLY", pattern_fixed_sl_pct=None)
+    refused("this is the bot's own trade", entry_strategy="FRENZY_LONG", manual_exit_mode=None)
+    refused("this is the bot's own trade", entry_strategy="DISTRIBUTION_SHORT", manual_exit_mode=None)
     refused("being closed right now", closing_in_progress=True)
     refused("not open", status="CLOSED")
     refused("other mode", is_paper=True)
@@ -387,6 +390,23 @@ def test_backstop_failure_still_books_and_is_counted(monkeypatch, tmp_path):
     run, log, _, _, _ = _harness(monkeypatch, tmp_path, replace="kept_old")
     o = asyncio.run(run(_add(50.0)))
     assert o.backstop_algo_id == "algo-old" and ("block", "BACKSTOP_PLACE_FAILED") in log
+
+
+def test_a_manual_trade_on_a_sleeves_fixed_lines_takes_an_add_819(monkeypatch, tmp_path):
+    """HT / EXH / DIST exits on a manual row (817): the add re-bases the same stop / target %, the exit keeps its name and its opening time."""
+    from services.resting_tp import RTP_MANUAL_TP_MODES
+    from services.position_add import ADD_FIXED_MODES
+    assert ADD_FIXED_MODES == ("FIXED", "FLOOR", "HT", "EXH", "DIST") and set(ADD_FIXED_MODES) <= set(RTP_MANUAL_TP_MODES)
+    t0 = dt.datetime(2026, 12, 23, 15, 5)
+    for paper in (False, True):
+        for mode in ("HT", "EXH", "DIST"):
+            run, log, _, _, _ = _harness(monkeypatch, tmp_path, paper=paper, manual_exit_mode=mode, opened_at=t0)
+            o = asyncio.run(run(_add(50.0)))
+            assert not isinstance(o, str), (mode, paper, o)
+            assert (o.manual_exit_mode, o.pattern_fixed_sl_pct, o.pattern_fixed_tp_pct, o.exit_override_at, o.opened_at) == (mode, -1.5, 3.0, None, t0)
+            assert o.manual_add_count == 1 and abs(o.quantity - 1500) < 1e-9 and "tp_heal" in _kinds(log)
+            assert abs(o.backstop_trigger_price - o.entry_price * (1 - o.backstop_pct / 100)) < 1e-9 and o.backstop_pct > 1.5
+            assert paper or _kinds(log) == ["positions", "tp_withdraw", "positions", "order", "commit", "backstop_replace", "tp_heal"]
 
 
 def test_paper_add_makes_no_exchange_call(monkeypatch, tmp_path):

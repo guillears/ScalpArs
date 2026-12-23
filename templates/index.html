@@ -20966,7 +20966,7 @@
                     } else if ((o.entry_strategy || '') === 'EXHAUSTION_SHORT' || (o.entry_strategy || '') === 'NOSPOT_SHORT') {   // 🚫🔭 (727) NOSPOT runs EXH's exit · 🪫 (578) its OWN exit on the ROW's price levels — never the 🛡 / RUNNER machinery
                         const _exCap = Number(_rtTh.exhaustion_tp_cap_pct) || 5, _exTp = Number(o.exit_tp_pct) > 0 ? Number(o.exit_tp_pct) : (Number(o.entry_exh_tp_pct) > 0 && Number(o.entry_exh_tp_pct) <= _exCap + 1e-9) ? Math.round(Number(o.entry_exh_tp_pct) * 100) / 100 : _exCap   /* 🎯 (609) as row_levels: a stamp above today's cap runs the cap */, _exSlCap = Number(_rtTh.exhaustion_sl_cap_pct) || 5, _exSl = Number(o.exit_sl_pct) > 0 ? Number(o.exit_sl_pct) : (Number(o.entry_exh_sl_pct) > 0 && Number(o.entry_exh_sl_pct) <= _exSlCap + 1e-9) ? Math.round(Number(o.entry_exh_sl_pct) * 100) / 100 : _exSlCap   /* 🎯 (615) the server's row_levels first (exit_*_pct); the clamp is only the fallback */, _exMh = Number(_rtTh.exhaustion_max_hold_hours) > 0 ? Number(_rtTh.exhaustion_max_hold_hours) : 24;
                         tpTierBadge = ` <span class="ml-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300" title="🪫 ${o.entry_strategy === 'NOSPOT_SHORT' ? 'NOSPOT_SHORT (EXHAUSTION&#39;s exit)' : 'EXHAUSTION_SHORT'} exit (price from the fill ${o.entry_price}): take profit at −${_exTp}% (min(${Number(_rtTh.exhaustion_tp_atr_mult) || 3}×ATR, cap); ${_rtTh.resting_tp_exhaustion_enabled === false ? 'software, market close' : 'resting maker limit'}), stop at +${_exSl}% (min(1.5×ATR, cap); exchange backstop beyond the cap), time exit after ${_exMh} h.">🎯 +${_exTp} · −${_exSl}</span>`;
-                    } else if ((o.entry_strategy || '') === 'ENCORE_LONG') {   // 🔁💰 (677) its OWN exit: net stop · ATR(1h) trail · open interest · time
+                    } else if ((o.entry_strategy || '') === 'ENCORE_LONG' || ((o.entry_strategy || '') === 'MANUAL' && o.manual_exit_mode === 'ENCORE')) {   // 🔁💰 (677; 818: + a manual trade on it) its OWN exit: net stop · ATR(1h) trail · open interest · time
                         const _enSl = Number(_rtTh.encore_stop_pct) || 10, _enK = Number(_rtTh.encore_atr_trail_mult) || 5, _enA = Number(o.encore_atr1h) > 0 && Number(o.entry_price) > 0 ? Math.round(_enK * Number(o.encore_atr1h) / Number(o.entry_price) * 1000) / 10 : null;
                         // 🏃 (DL 774, operator 12-17: "when i see the Flag, its not clear whats the TP") the LIVE exit level instead of the rule: best price
                         // (= services.encore.peak_price, the engine formula inverted from the net peak) − k × ATR(1h) = the trail line; shown as price % vs entry,
@@ -21006,7 +21006,7 @@
                             : `Buyers-fade exit off.`;
                         const _enOiTxt = Number(_rtTh.encore_oi_exit_drop_pct) > 0 ? `&#10;Open-interest exit: −${_rtTh.encore_oi_exit_drop_pct}% in 4 h once the best ≥ +${Number(_rtTh.encore_oi_exit_min_gain_pct) || 100}%.` : '';
                         const _enTimeTxt = (_enLeftH !== null ? `${Math.floor(_enLeftH)} h left of ${_enMaxH} h` : `time exit after ${_enMaxH} h`) + ' · no take profit.';
-                        tpTierBadge = ` <span class="ml-1 px-1.5 py-0.5 rounded text-[10px] font-bold ${_enCls}" title="${_enNow}&#10;${_enFadeTxt}${_enOiTxt}&#10;${_enTimeTxt}">${_enLabel}</span>`;
+                        tpTierBadge = ` <span class="ml-1 px-1.5 py-0.5 rounded text-[10px] font-bold ${_enCls}" title="${_enNow}&#10;${_enFadeTxt}${_enOiTxt}&#10;${_enTimeTxt}">${(o.entry_strategy || '') === 'MANUAL' ? 'ENCORE · ' : ''}${_enLabel}</span>`;
                     } else if ((o.entry_strategy || '') === 'DISTRIBUTION_SHORT') {   // 📉 (586) its OWN exit on the ROW's price levels (Exit B)
                         const _dsTpCap = Number(_rtTh.distribution_tp_cap_pct) || 10, _dsSlCap = Number(_rtTh.distribution_sl_cap_pct) || 6, _dsTp = Number(o.exit_tp_pct) > 0 ? Number(o.exit_tp_pct) : (Number(o.entry_dist_tp_pct) > 0 && Number(o.entry_dist_tp_pct) <= _dsTpCap + 1e-9) ? Math.round(Number(o.entry_dist_tp_pct) * 100) / 100 : _dsTpCap, _dsSl = Number(o.exit_sl_pct) > 0 ? Number(o.exit_sl_pct) : (Number(o.entry_dist_sl_pct) > 0 && Number(o.entry_dist_sl_pct) <= _dsSlCap + 1e-9) ? Math.round(Number(o.entry_dist_sl_pct) * 100) / 100 : _dsSlCap   /* 🎯 (615) = services.distribution.row_levels */, _dsMh = Number(_rtTh.distribution_max_hold_hours) > 0 ? Number(_rtTh.distribution_max_hold_hours) : 24;
                         const _dsTk = Number(o.distribution_trail_k), _dsTa = Number(o.entry_atr_pct);   // 🪢 (792) a trail row: no TP — show the trail
@@ -21108,7 +21108,7 @@
                         tpTierBadge = ` <span class="ml-1 px-1.5 py-0.5 rounded text-[10px] font-bold ${bgClass} ${textClass}" title="${title}">${label}</span>`;
                     }
                     }  // close the gate-57 sleeve-badge else
-                    if ((o.entry_strategy || '') === 'MANUAL' && !['MOMENTUM', 'FRENZY', 'BULLRUN', 'BULLRUN_SL'].includes(o.manual_exit_mode || 'FIXED')) tpTierBadge = '';   // 🖐 FIXED/FLOOR never trail — no arm badge
+                    if ((o.entry_strategy || '') === 'MANUAL' && !['MOMENTUM', 'FRENZY', 'BULLRUN', 'BULLRUN_SL', 'ENCORE'].includes(o.manual_exit_mode || 'FIXED')) tpTierBadge = manualFlagBadge(o);   // 🏷 (818) never the 🛡 / RUNNER badge: the exit it runs
 
                     // Strategy / sleeve badge (matches the Filter by Flip Source names)
                     const _isFlipStrat = (o.entry_strategy || '').startsWith('FLIP:');
@@ -21975,6 +21975,27 @@
             return `${{ FIXED: 'Custom', FLOOR: 'Floor stop', NOSTOP: 'No stop' }[mode]}\n🎯 TP ${tp}\n🛑 SL ${sl}\n${mode === 'NOSTOP' ? '⏱ No time limit' : hold(Number(o.holdMin))}`;
         }
         function exitCardFees() { const c = window._cachedConfig || {}; return { taker: c.taker_fee, maker: c.maker_fee }; }
+        // 🏷 (DECISION_LOG 818, operator 12-23: "is it ok that the imported trade has no flag ?") the Flag column of a manual / imported trade: the exit it
+        // runs, take profit · stop, in P&L % net of fees (the 🛡 emergency stop: % of price); the sentence with the details on hover (manualBadgeTitle). ENCORE uses the ENCORE badge itself.
+        function manualFlagBadge(o, nowMs) {
+            const th = window._cachedConfig?.thresholds || {}, m = o.manual_exit_mode || 'FIXED';
+            const n = v => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v))) ? null : Number(v);
+            const f = v => (v >= 0 ? '+' : '−') + Math.round(Math.abs(v) * 100) / 100;
+            const sl = n(o.pattern_fixed_sl_pct), tp = n(o.pattern_fixed_tp_pct), slT = sl !== null ? f(sl) : 'no stop';
+            let txt, cls = 'bg-sky-500/20 text-sky-300';
+            if (m === 'WILLY') {
+                const T = n(o.frenzy_willy_tp_target_pct) > 0 ? n(o.frenzy_willy_tp_target_pct) : (n(th.frenzy_willy_tp_pct) || 1), st = n(th.frenzy_willy_stop_pct) || 4, pk = n(o.peak_pnl) || 0;
+                const k = n(o.frenzy_willy_runner_k) || 0, a = n(o.entry_atr_pct) || 0, c = window._cachedConfig || {}, g = ((n(c.taker_fee) || 0) - (n(c.maker_fee) || 0)) * 100;
+                const t0 = o.opened_at ? Date.parse(String(o.opened_at).replace(' ', 'T') + (/[zZ]|[+-]\d\d:?\d\d$/.test(String(o.opened_at)) ? '' : 'Z')) : NaN;
+                const lateMin = n(th.frenzy_willy_late_tp_minutes) || 0, lateTp = n(th.frenzy_willy_late_tp_pct) || 0;
+                if (k > 0 && a > 0 && pk >= T - (g >= 0 && g < 0.2 ? g : 0)) { txt = `🏃 WILLY · ${f(Math.max(Math.max(pk, T) - k * a, n(th.frenzy_willy_runner_floor_pct) ?? 0.1))}`; cls = 'bg-emerald-500/20 text-emerald-300'; }   // the trail line now
+                else txt = `🎯 WILLY · ${f(lateMin > 0 && lateTp > 0 && lateTp < (n(th.frenzy_willy_tp_pct) || 1) && Number.isFinite(t0) && ((nowMs ?? Date.now()) - t0) / 60000 >= lateMin ? Math.min(lateTp, T) : T)} · −${st}`;
+            } else if (m === 'NOSTOP') {
+                const em = n(o.manual_emergency_stop_pct); cls = 'bg-rose-500/20 text-rose-300';
+                txt = `🚫 No stop${tp !== null ? ' · ' + f(tp) : ''}${em !== null ? ' · 🛡 −' + em : ''}`;
+            } else txt = `🎯 ${{ FIXED: 'Custom', FLOOR: 'Floor' }[m] || m}${tp !== null ? ' · ' + f(tp) : ''} · ${slT}`;
+            return ` <span class="ml-1 px-1.5 py-0.5 rounded text-[10px] font-bold whitespace-nowrap ${cls}" title="${manualBadgeTitle(o)}">${txt}</span>`;
+        }
         // 🎯 SLEEVE EXITS END
         // 🚫 NO-STOP BEGIN — (DECISION_LOG 343) shared by the 🖐 and 📥 pop-ups (prefix 'manual' / 'import'): the emergency stop controls and
         // the risk line. The emergency % is a PRICE move (the trigger is entry × (1 ∓ % / 100), services/manual_nostop.py), so its loss is

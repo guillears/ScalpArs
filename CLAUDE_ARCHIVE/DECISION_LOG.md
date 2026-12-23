@@ -13421,3 +13421,8 @@ DCR +0.356 → +0.399 %/day. Blocked per half-year (N · WR · avg): 2023-H2 50 
 - **Review (independent, no blocker), applied:** WILLY's target re-computed from the real fill · the switch runs inside the pair's open lock (an ➕ add cannot move the entry meanwhile) · a failing exit_options read is retried after 15 s, not in a loop · an unusable pick stays picked with its reason (submit refused) · a failed 1h read is named as such.
 - **Known limits:** WILLY / ENCORE read their sleeve's stop live: raising that setting later is not re-checked against an open row's leverage (the exchange stop stays inside liquidation) · a WILLY row without an entry ATR sells at its target instead of trailing · the ✎ list does not know the trade's age or P&L: the server refuses with the reason.
 - Tests: tests/test_sleeve_exits_817.py.
+
+## 818 · 2026-12-23 · 🏷 The Flag column shows the exit of manual and imported trades (display only; operator: "is it ok that the imported trade has no flag ?")
+- The column was blanked for every manual trade except the old Momentum / Frenzy / Bull-Run exits, and 817 did not add the new ones: the imported INIT trade on HT showed "--" (its orders were in place).
+- Now: `🎯 HT · +6 · −4` (EXH / DIST / Custom / Floor alike: take profit · stop, net of fees) · WILLY its target now in force (the late one after its minute) and stop, or 🏃 its trail line once armed · ENCORE the ENCORE badge · No stop with its emergency stop. Details on hover.
+- Tests: tests/test_sleeve_exits_817.py (test_flag_818).

@@ -268,3 +268,23 @@ def test_the_readings_come_from_closed_candles(monkeypatch):
 def test_a_failing_endpoint_is_not_hammered():
     blk = UI[UI.index("        // 🎯 SLEEVE EXITS BEGIN"):UI.index("        // 🎯 SLEEVE EXITS END")]
     assert "st.at = Date.now() - 45000" in blk and "st.at = 0;" not in blk
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_flag_818():
+    c = UI.index("        function manualBadgeTitle("); d = UI.index("\n        function ", c + 40)
+    a = UI.index("        function manualFlagBadge("); b = UI.index("        // 🎯 SLEEVE EXITS END")
+    r = subprocess.run(["node", "-e", """
+global.window = { _cachedConfig: { taker_fee: 0.00045, maker_fee: 0.00018, thresholds: { frenzy_willy_stop_pct: 4, frenzy_willy_tp_pct: 1.25, frenzy_willy_late_tp_minutes: 30, frenzy_willy_late_tp_pct: 0.25, frenzy_willy_runner_floor_pct: 0.1 } } };
+""" + UI[c:d] + "\n" + UI[a:b] + """
+const t = o => manualFlagBadge(o, Date.parse('2026-12-23T16:00:00Z')).replace(/<[^>]*>/g, '').trim();
+const w = { manual_exit_mode: 'WILLY', frenzy_willy_tp_target_pct: 3.972, opened_at: '2026-12-23T15:50:00' };
+console.log(JSON.stringify([t({ manual_exit_mode: 'HT', pattern_fixed_sl_pct: -4, pattern_fixed_tp_pct: 6 }), t({ manual_exit_mode: 'EXH', pattern_fixed_sl_pct: -2.1909, pattern_fixed_tp_pct: 5.9381 }),
+  t({ pattern_fixed_sl_pct: -2, pattern_fixed_tp_pct: null }), t({ pattern_fixed_sl_pct: 0.5, pattern_fixed_tp_pct: 4 }), t({ manual_exit_mode: 'FLOOR', pattern_fixed_sl_pct: -3 }),
+  t({ manual_exit_mode: 'NOSTOP', manual_emergency_stop_pct: 15 }), t(w), t({ ...w, opened_at: '2026-12-23 15:20:00' }), t({ ...w, frenzy_willy_runner_k: 2, entry_atr_pct: 1, peak_pnl: 5 }), t({ ...w, peak_pnl: 5 }), t({ manual_exit_mode: 'DIST', pattern_fixed_sl_pct: -5.4, pattern_fixed_tp_pct: 10 })]));
+// a missing config / date / level never throws: one throw would blank the whole open-orders table
+for (const cfg of [undefined, {}]) { window._cachedConfig = cfg; for (const m of [null, 'HT', 'EXH', 'DIST', 'WILLY', 'ENCORE', 'FLOOR', 'NOSTOP', 'FIXED']) { const x = manualFlagBadge({ entry_strategy: 'MANUAL', manual_exit_mode: m, opened_at: null }); if (/NaN|undefined/.test(x.replace(/<[^>]*>/g, ''))) throw new Error(m + x); } }"""], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr[-1500:]
+    assert json.loads(r.stdout) == ["🎯 HT · +6 · −4", "🎯 EXH · +5.94 · −2.19", "🎯 Custom · −2", "🎯 Custom · +4 · +0.5", "🎯 Floor · −3", "🚫 No stop · 🛡 −15",
+                                    "🎯 WILLY · +3.97 · −4", "🎯 WILLY · +0.25 · −4", "🏃 WILLY · +3", "🎯 WILLY · +3.97 · −4", "🎯 DIST · +10 · −5.4"]
+    assert "tpTierBadge = manualFlagBadge(o);" in UI and "o.manual_exit_mode === 'ENCORE')) {" in UI

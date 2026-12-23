@@ -122,6 +122,60 @@ def test_switch_refusals(monkeypatch):
     assert "lower leverage" in f("ENCORE", inputs={"atr1h": 0.02}, leverage=20.0) and "being closed" in f("HT", closing_in_progress=True)
 
 
+def test_a_target_alone_moves_only_the_take_profit_820(monkeypatch):
+    """HT / EXH / DIST on a manual row: the exit keeps its name, stop and time limit; the resting limit is withdrawn, then re-placed."""
+    t0 = dt.datetime.utcnow() - dt.timedelta(minutes=5)
+
+    def edit(sl, tp, price=1.0, withdraw="withdrawn", **row):
+        run, T = _setup(monkeypatch, price=price, **{**dict(entry_strategy="MANUAL", manual_exit_mode="HT", pattern_fixed_sl_pct=-4.0, pattern_fixed_tp_pct=6.0,
+                                                            leverage=10.0, opened_at=t0, resting_tp_price=1.06, resting_tp_pinned_price=1.06), **row})
+        monkeypatch.setattr(T.config.trading_config, "thresholds", TH())
+        log = []
+
+        async def go(eng, db, oid):
+            async def _wd(i, why):
+                log.append("withdraw")
+                assert sl == -2.0 or eng._pair_open_locks[1]["FOOUSDT"].locked()                      # a target-only edit never runs beside an add / an exit switch
+                return withdraw
+            async def _heal(i): log.append("heal")
+            eng._rtp_withdraw = _wd; eng._rtp_heal = _heal
+            o = await eng.set_exit_override(db, oid, sl_pct=sl, tp_pct=tp)
+            return (o.manual_exit_mode, o.pattern_fixed_sl_pct, o.pattern_fixed_tp_pct, o.exit_override_at, o.resting_tp_pinned_price, o.opened_at)
+        return asyncio.run(run(go)), log
+    for mode, sl0 in (("HT", -4.0), ("EXH", -6.1234), ("DIST", -5.4)):
+        for sl in (None, round(sl0, 3)):                                                              # alone, or with the stop it already has
+            assert edit(sl, 8.0, manual_exit_mode=mode, pattern_fixed_sl_pct=sl0) == ((mode, sl0, 8.0, None, None, t0), ["withdraw", "heal"])
+    r, _ = edit(-2.0, 8.0)
+    assert r[:3] == ("FIXED", -2.0, 8.0) and r[3] is not None                                          # another stop = Custom, as before
+    assert "wider than the widest stop" in edit(-3.5, 8.0)[0]                                          # the Custom floor still stands
+    assert "already reached" in edit(None, 3.0, price=1.05)[0] and edit(None, -1.0)[0].endswith("type a target above 0")
+    assert "already filled" in edit(None, 8.0, withdraw="FILLED")[0]
+    for w in ("blocked", "failed"):                                                                    # the old limit still rests: nothing is saved
+        r, log = edit(None, 5.0, withdraw=w)
+        assert "could not be cancelled" in r and log == ["withdraw"]
+    assert "type a stop too" in edit(None, 8.0, manual_exit_mode="WILLY", pattern_fixed_sl_pct=None)[0]
+    assert "type a stop too" in edit(None, 8.0, entry_strategy="EXHAUSTION_SHORT", manual_exit_mode=None, pattern_fixed_sl_pct=None)[0]
+    assert "type only a target to change just its take profit" in UI
+
+
+def test_a_target_edit_waits_for_the_pair_and_reads_the_row_again_820(monkeypatch):
+    run, T = _setup(monkeypatch, entry_strategy="MANUAL", manual_exit_mode="HT", pattern_fixed_sl_pct=-4.0, pattern_fixed_tp_pct=6.0, leverage=10.0)
+    monkeypatch.setattr(T.config.trading_config, "thresholds", TH())
+
+    async def go(eng, db, oid):
+        from sqlalchemy import update
+        from sqlalchemy.ext.asyncio import AsyncSession
+        async with eng._pair_open_guard("FOOUSDT"):                                                   # an exit switch in flight
+            async def edit():
+                async with AsyncSession(db.bind, expire_on_commit=False) as d2:
+                    return await eng.set_exit_override(d2, oid, sl_pct=None, tp_pct=8.0)
+            t = asyncio.create_task(edit()); await asyncio.sleep(0.05)
+            assert not t.done()
+            await db.execute(update(T.Order).where(T.Order.id == oid).values(manual_exit_mode="WILLY", pattern_fixed_sl_pct=None)); await db.commit()
+        return await t
+    assert "its exit changed meanwhile" in asyncio.run(run(go))
+
+
 def test_import_books_the_sleeve_exit(monkeypatch, tmp_path):
     import test_manual_import as I
     h = I._harness(monkeypatch, tmp_path, positions_seq=([I._pos(lev=10)],))

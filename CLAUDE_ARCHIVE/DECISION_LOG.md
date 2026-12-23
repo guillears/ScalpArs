@@ -13433,3 +13433,10 @@ DCR +0.356 → +0.399 %/day. Blocked per half-year (N · WR · avg): 2023-H2 50 
 - Still refused, with their own message: WILLY / ENCORE exits (they follow the original entry and best price) · the bot's own trades (unless the operator typed their own stop and target first, as before). No change to what a bot trade does.
 - **Review (independent, no blocker / important), known limits:** a refusal that says "tighten the stop / raise the target first" leads to Set exit, which refuses a stop wider than the Custom floor (−3 % at 10×) and turns the row into Custom without the sleeve's time limit · an add minutes before the time limit is accepted and then closed by it · after a size change made in the Binance app (572: the take profit keeps its price, its % is rewritten) a later ➕ re-bases that rewritten % · liquidation is judged with the same 0.5 % maintenance margin as every manual stop, not re-read for the bigger size.
 - Tests: tests/test_position_add.py.
+
+## 820 · 2026-12-23 · 🎯 Edit only the take profit of a manual / imported trade on the HT, EXH or DIST exit (operator: "how i edit the TP value?")
+- Before: ✎ Set exit wanted a stop too, and typing HT's own −4 % was refused by the Custom floor (−3 % at 10×), so these exits' target could not be changed.
+- Now: a target alone, or a target with the stop the trade already has, moves only the take profit (the resting limit is withdrawn and re-placed); the exit keeps its name, stop and time limit. Any other stop turns the trade into Custom, inside the Custom floor, as before. No change for WILLY / ENCORE rows and the bot's own trades.
+- `_nostop_tp_edit` became `_target_only_edit` (shared with No-stop trades, whose behaviour is unchanged). The pop-up says it on these rows.
+- **Review (independent, no blocker / important), applied:** the edit runs inside the pair's open lock with the row read again (never beside an ➕ add or an exit switch) · an old limit that cannot be cancelled refuses the edit instead of saving a target the old limit would block (No-stop trades too).
+- Tests: tests/test_sleeve_exits_817.py.

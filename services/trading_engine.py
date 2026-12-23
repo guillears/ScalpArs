@@ -19842,7 +19842,7 @@ class TradingEngine:
         """✎ Oct-2 (DECISION_LOG 182; operator: "a solution to override the current SL and TP system, kind of an edit of the current
         setting") — replace an OPEN position's exit with the operator's own stop / target, both as P&L % NET of fees (the convention
         every exit uses). `sl_pct` is SIGNED: −1.5 = stop 1.5 % below break-even, +0.5 = lock half a percent. `tp_pct` > the stop.
-        MANUAL trade → its mode becomes FIXED with these numbers. BOT trade → exit_override_at is stamped and from then on ONLY the
+        MANUAL trade → its mode becomes FIXED with these numbers (820: a target alone on a HT / EXH / DIST exit keeps the exit). BOT trade → exit_override_at is stamped and from then on ONLY the
         stop / target (and the max hold) close it — every other exit of its sleeve is skipped by the same intercept the manual
         Custom mode uses; it closes as OVERRIDE_SL / OVERRIDE_TP and keeps its strategy label.
         A position always keeps a stop: when none is given, the current fixed stop stays, else the widest safe stop for its leverage.
@@ -19878,7 +19878,17 @@ class TradingEngine:
             raise ValueError("an add is in progress on this trade — try again in a few seconds")
         _nostop = is_manual and is_nostop(order.entry_strategy, getattr(order, 'manual_exit_mode', None))
         if _nostop and sl is None:   # 🖐 (DECISION_LOG 343) a No-stop trade: a target-only edit keeps it stop-less (only the TP changes)
-            return await self._nostop_tp_edit(db, order, tp)
+            return await self._target_only_edit(db, order, tp)
+        # 🎯 (DECISION_LOG 820) a manual trade on the HT / EXH / DIST exit: a target alone (or with the stop it already has) moves only the take
+        # profit — the exit keeps its name, its own stop (wider than the Custom floor below) and its time limit
+        if (is_manual and (order.manual_exit_mode or "") in _slx.LINE_MODES and tp is not None and order.pattern_fixed_sl_pct is not None
+                and (sl is None or abs(sl - float(order.pattern_fixed_sl_pct)) < 0.005)):
+            _seen = (order.manual_exit_mode, order.pattern_fixed_sl_pct)
+            async with self._pair_open_guard(order.pair, 30.0):   # (review) never beside an ➕ add or an exit switch of this pair; the row is read again inside
+                await db.refresh(order)
+                if order.status != "OPEN" or order.closing_in_progress or (order.manual_exit_mode, order.pattern_fixed_sl_pct) != _seen:
+                    raise ValueError("the position was closed or its exit changed meanwhile — nothing changed")
+                return await self._target_only_edit(db, order, tp)
         if sl is None:   # only a target was typed: keep the fixed stop the trade ALREADY has; never invent one (review: a blank used to
             # become the −3 % leverage floor on a bot trade whose own stop is −0.7 %)
             # BULLRUN_SL keeps its typed stop only BEFORE the break-even armed (deep review: after it, the protected line is higher —
@@ -19984,13 +19994,14 @@ class TradingEngine:
                        f"target {('%+.2f%%' % tp) if tp is not None else 'none'} (was {_prev}; P&L now {('%+.2f%%' % pnl_now) if pnl_now is not None else 'unknown'})")
         return order
 
-    async def _nostop_tp_edit(self, db: AsyncSession, order, tp):
+    async def _target_only_edit(self, db: AsyncSession, order, tp):
         """🖐 (DECISION_LOG 343) ✎ on a No-stop MANUAL row with only a target typed: the TP changes, the trade stays stop-less (mode NOSTOP,
-        no stop stored, its emergency stop untouched). exit_override_at is NOT stamped (an overridden row would become ➕-addable with the
+        no stop stored, its emergency stop untouched). 🎯 (820) the same on a HT / EXH / DIST exit: mode, stop and time limit stay. exit_override_at is NOT stamped (an overridden row would become ➕-addable with the
         bot's base safety stop). Refused: no / non-positive target · a target already reached · a closing row. The resting TP is withdrawn
         and re-placed at the new target (the same _rtp_withdraw / _rtp_heal as every edit). Raises ValueError (readable)."""
+        _mode = order.manual_exit_mode
         if tp is None or not (float(tp) > 0):
-            raise ValueError("type a target above 0 — a No-stop trade's only exit is its take profit (or close it now)")
+            raise ValueError("type a target above 0" + (" — a No-stop trade's only exit is its take profit (or close it now)" if _mode == MANUAL_NOSTOP_MODE else ""))
         px = None
         try:
             _trk = websocket_tracker.get_tracker(order.pair)
@@ -20007,17 +20018,19 @@ class TradingEngine:
             raise ValueError(f"the trade is at {pnl_now:+.2f}% now — a target at {float(tp):+.2f}% is already reached. Use Close now, or a higher target")
         _prev_tp = order.pattern_fixed_tp_pct
         if getattr(order, 'protective_tp_order_id', None) or getattr(order, 'resting_tp_price', None) is not None:
-            _w = await self._rtp_withdraw(order.id, "exit override (No-stop target)")
+            _w = await self._rtp_withdraw(order.id, "exit override (target only)")
             logger.warning(f"[EXIT_OVERRIDE] {order.pair} #{order.id}: resting TP {_w}")
             if _w == 'FILLED':
                 raise ValueError("the take profit already filled — the position is closing, nothing changed")
-        _res = await db.execute(update(Order).where(and_(Order.id == order.id, Order.status == "OPEN", Order.closing_in_progress == False))  # noqa: E712
+            if _w in ('blocked', 'failed'):   # (820 review) the old limit still rests: a new target saved now would not sell before it
+                raise ValueError("the old take profit could not be cancelled on Binance — nothing changed; try again in a moment")
+        _res = await db.execute(update(Order).where(and_(Order.id == order.id, Order.status == "OPEN", Order.closing_in_progress == False, Order.manual_exit_mode == _mode))  # noqa: E712
                                 .values(pattern_fixed_tp_pct=round(float(tp), 4), dynamic_tp_target=round(float(tp), 4),
                                         resting_tp_pinned_price=None)   # 📐 (572) the operator's new target replaces an adopted price pin
                                 .execution_options(synchronize_session=False))
         await locked_commit(db)
         if not (_res.rowcount or 0):
-            raise ValueError("the position was closed while this was being saved — nothing changed")
+            raise ValueError("the position was closed or its exit changed while this was being saved — nothing changed")
         await db.refresh(order)
         try:
             await self.update_orders_cache(db)
@@ -20029,7 +20042,8 @@ class TradingEngine:
                 logger.warning(f"[EXIT_OVERRIDE] {order.pair} #{order.id}: resting TP at the new target — {_h}")
         except Exception as _rtp_e:
             logger.error(f"[EXIT_OVERRIDE] {order.pair} #{order.id}: resting TP placement failed ({_rtp_e!r}) — the software TP runs")
-        logger.warning(f"[EXIT_OVERRIDE] {order.pair} {order.direction} #{order.id} (MANUAL NOSTOP): target {_prev_tp} → {float(tp):+.2f}% — still no stop "
+        logger.warning(f"[EXIT_OVERRIDE] {order.pair} {order.direction} #{order.id} (MANUAL {_mode}): target {_prev_tp} → {float(tp):+.2f}% — "
+                       f"{'still no stop' if _mode == MANUAL_NOSTOP_MODE else f'stop {order.pattern_fixed_sl_pct}% kept'} "
                        f"(emergency {getattr(order, 'manual_emergency_stop_pct', None)}%); P&L now {pnl_now:+.2f}%")
         return order
 

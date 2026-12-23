@@ -361,7 +361,7 @@ def test_every_stop_site_reads_row_backstop_pct():
     assert not re.search(r"order_backstop_pct\([^)]*_bko\.", src) and "order_backstop_pct(th, o.entry_strategy" not in src
     # max hold never closes a NOSTOP row; both exit intercepts take NOSTOP into the MANUAL branch
     assert "if max_hold > 0 and order.opened_at and not is_nostop(order.entry_strategy, getattr(order, 'manual_exit_mode', None)):" in src
-    assert src.count('"BULLRUN_SL", MANUAL_NOSTOP_MODE)') == 1 and src.count("'BULLRUN_SL', MANUAL_NOSTOP_MODE)") == 1
+    assert src.count('"BULLRUN_SL", MANUAL_NOSTOP_MODE)') == 1 and src.count("in MANUAL_OWN_EXIT_MODES)") == 2   # (817) one list, both paths
     assert src.count('"MANUAL_SL_EMERGENCY"') == 2
     import services.trading_engine as T
     assert "manual_block_active" not in inspect.getsource(T.TradingEngine.open_manual_position)

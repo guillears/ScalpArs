@@ -13406,3 +13406,18 @@ DCR +0.356 → +0.399 %/day. Blocked per half-year (N · WR · avg): 2023-H2 50 
 - **Also:** app_trades checks a BACKSTOP_STOP row's exit price against Binance's fills, as it does for EXTERNAL_CLOSE.
 - **Not changed:** trade #5's stored row keeps EXTERNAL_CLOSE. Applies to stops placed after the deploy.
 - Tests: tests/test_backstop_price_816.py.
+
+## 817 · 2026-12-23 · 🎯 The active sleeves' exits, by name, on manual and imported trades (operator: "yes, build, reviews, commit and push")
+- **Ask (operator):** the import's Exit list should offer the exits of the sleeves that are on, with their names, plus the manual ones, and the text must say clearly what the take profit and the stop are. Design approved ("yes, build, reviews, commit and push").
+- **List (🖐 manual entry, 📥 import, ✎ exit edit of an open trade):** longs HT · WILLY · ENCORE, shorts EXH · DIST, then Custom · Floor stop · No stop. Only sleeves that are ON and match the side are shown; one that cannot run here is greyed with the reason. No longer offered: Momentum stack, Frenzy exit, Bull-Run exit, Bull-Run TP + custom SL (their sleeves are off); the engine keeps running trades that already have them. The 🖐 form now starts on Custom (was Momentum).
+- **One function** (`services/sleeve_exits.plan`) turns a sleeve's saved settings + the coin's readings into the levels; it books the trade and feeds the screen (`GET /api/manual/exit_options`).
+  - HT (+6 / −4, 24 h) · EXH · DIST (N × ATR(15m) price distances from the entry, caps, converted to net P&L %): stored on the row as fixed lines → the Custom path + the resting maker TP run them. They are frozen when picked: a later change of the sleeve's settings does not move them.
+  - WILLY: target from the live spike's high (refused when the coin has none), late TP and falling-coin trail included, by `frenzy_willy_exit_for`. Its target sells at market on the touch (the bot's own WILLY rests a limit).
+  - ENCORE: stop, 5 × ATR(1h) trail and buyers-fade sale by `encore_exit_for`; the ENCORE pass refreshes the ATR and reads the fade for these rows too.
+  - Time limit = the sleeve's own, from the row's opened_at (an import: from the import).
+- **Safety:** a sleeve's stop may be wider than `manual_floor_sl_pct` (HT −4, ENCORE −10) but must sit ≤ 80 % of the liquidation distance and ≥ 0.3 pt inside the exchange safety stop, else refused (HT to ≈ 18×, ENCORE to 7×). Custom keeps the −3 % limit.
+- **Switching an open trade** (`POST /api/orders/exit_mode`): manual / imported trades only; bot trades keep the typed stop / target edit. Refused when it would close at once or the time limit has passed. The exchange safety stop is re-priced on the monitor's next pass.
+- **Close labels:** MANUAL_TP · MANUAL_SL · MANUAL_TRAIL · MANUAL_FADE (new: ENCORE's buyers fade) · MAX_HOLD_TIME. No new config field, no new column.
+- **Review (independent, no blocker), applied:** WILLY's target re-computed from the real fill · the switch runs inside the pair's open lock (an ➕ add cannot move the entry meanwhile) · a failing exit_options read is retried after 15 s, not in a loop · an unusable pick stays picked with its reason (submit refused) · a failed 1h read is named as such.
+- **Known limits:** WILLY / ENCORE read their sleeve's stop live: raising that setting later is not re-checked against an open row's leverage (the exchange stop stays inside liquidation) · a WILLY row without an entry ATR sells at its target instead of trailing · the ✎ list does not know the trade's age or P&L: the server refuses with the reason.
+- Tests: tests/test_sleeve_exits_817.py.

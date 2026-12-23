@@ -862,7 +862,7 @@ def test_exit_wiring_every_path():
     eng = open(os.path.join(ROOT, "services", "trading_engine.py"), encoding="utf-8").read()
     assert 'FRENZY_STRATEGIES = ("FRENZY_LONG", "FRENZY_WIDE", "FRENZY_LITE", "FRENZY_WILLY")' in eng
     assert eng.count("frenzy_willy_exit_for(") == 2
-    assert eng.count("_held_minutes(order.opened_at)") == 5 and eng.count("_held_minutes(order_info.get('opened_at'))") == 5   # WILLY + 🩳 FLATBASE (348) + 🪫 EXHAUSTION (DECISION_LOG 578) exits
+    assert eng.count("_held_minutes(order.opened_at)") == 7 and eng.count("_held_minutes(order_info.get('opened_at'))") == 6   # (817) + manual WILLY / ENCORE exits + the exit switch   # WILLY + 🩳 FLATBASE (348) + 🪫 EXHAUSTION (DECISION_LOG 578) exits
     assert "max_hold = frenzy_willy_levels(config.trading_config.thresholds, order.entry_strategy)[2]" in eng
     for a, b in (('elif (order.entry_strategy or "") in WILLY_EXIT_CLASS:   # 🎲¼ (341) + HT · 🎲 Oct-8 (251): its OWN exit', 'elif (order.entry_strategy or "") in FRENZY_STRATEGIES:   # 🔥 its own stop'),
                  ("elif (order_info.get('entry_strategy') or '') in WILLY_EXIT_CLASS:", "elif (order_info.get('entry_strategy') or '') in FRENZY_STRATEGIES:   # 🔥 its own stop")):

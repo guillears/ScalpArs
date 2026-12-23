@@ -49,7 +49,7 @@ def test_manual_submit_sends_pct_and_risk_line_uses_helper():
 
 
 def test_exit_editor_toggle_and_pct_submitted():
-    ed = _span("function closeChoiceNear(anchor, label, curSl, curTp, isOverride, pnlNow, notional)", "async function closeOrder(")
+    ed = _span("function closeChoiceNear(anchor, label, curSl, curTp, isOverride, pnlNow, notional, row)", "async function closeOrder(")
     for i in ("exit-ovr-unit", "exit-ovr-unit-pct", "exit-ovr-unit-usd", "exit-ovr-sl", "exit-ovr-tp", "exit-ovr-sl-conv", "exit-ovr-tp-conv"):
         assert f"'{i}'" in ed, i
     assert "slTpPctFromUsd(x, n)" in ed and "slTpConvertTyped(" in ed and "slTpGetUnit('exit')" in ed and "slTpSaveUnit('exit', u)" in ed
@@ -57,7 +57,7 @@ def test_exit_editor_toggle_and_pct_submitted():
     assert "fieldPct(slI)" in ed and "fieldPct(tpI)" in ed
     co = _span("async function closeOrder(", "// ----- Investor Portfolio -----")
     assert "Number(_oRow.entry_price) * Number(_oRow.quantity)" in co    # notional = entry × qty, the engine's pnl base
-    assert "closeChoiceNear(btn, label, curSl, curTp, isOverride, pnlNow, _oNotional)" in co
+    assert "closeChoiceNear(btn, label, curSl, curTp, isOverride, pnlNow, _oNotional, _oRow)" in co
     assert "JSON.stringify({ order_id: orderId, sl_pct: choice.sl, tp_pct: choice.tp })" in co   # only the % reaches the API
     assert "_usdNote" in co                                             # a server refusal shows both units when typed in $
 
@@ -177,7 +177,7 @@ let _nearConfirmCancel = null;
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
 def test_exit_editor_signed_usd_round_trip():
-    i = HTML.index("        function closeChoiceNear(anchor, label, curSl, curTp, isOverride, pnlNow, notional) {")
+    i = HTML.index("        function closeChoiceNear(anchor, label, curSl, curTp, isOverride, pnlNow, notional, row) {")
     j = HTML.index("        async function closeOrder(", i)
     helpers = _span("        // ⇄ SLTP-UNITS BEGIN", "        // 🖐 manual entry: SL / TP typed in % or $")
     prog = _DOM + helpers + HTML[i:j] + r"""
@@ -213,7 +213,7 @@ def test_exit_editor_signed_usd_round_trip():
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
 def test_exit_editor_set_sends_signed_pct():
-    i = HTML.index("        function closeChoiceNear(anchor, label, curSl, curTp, isOverride, pnlNow, notional) {")
+    i = HTML.index("        function closeChoiceNear(anchor, label, curSl, curTp, isOverride, pnlNow, notional, row) {")
     j = HTML.index("        async function closeOrder(", i)
     helpers = _span("        // ⇄ SLTP-UNITS BEGIN", "        // 🖐 manual entry: SL / TP typed in % or $")
     src = HTML[i:j].replace("set.onclick = doSet;", "set.onclick = doSet; window._doSet = doSet;")

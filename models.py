@@ -489,7 +489,7 @@ class Order(Base):
     entry_gap_5_20_prev_signed_pct = Column(Float, nullable=True)   # same, one 5m bar earlier (EMA5/EMA20 prev1, current price)
     entry_gap_5_8_signed_pct = Column(Float, nullable=True)         # (EMA5 − EMA8) / EMA8 %, + = EMA5 above
     # 🖐 Sep-29 MANUAL sleeve (operator-opened positions; entry_strategy='MANUAL'; excluded from every systematic read)
-    manual_exit_mode = Column(String(12), nullable=True)            # FIXED | MOMENTUM | FLOOR | FRENZY | BULLRUN | BULLRUN_SL | NOSTOP (343)
+    manual_exit_mode = Column(String(12), nullable=True)            # FIXED | MOMENTUM | FLOOR | FRENZY | BULLRUN | BULLRUN_SL | NOSTOP (343) | HT | WILLY | ENCORE | EXH | DIST (817)
     # 🖐 / 📥 (DECISION_LOG 343) NOSTOP rows: the EMERGENCY stop distance (price %, positive — the backstop unit: trigger = entry × (1 ∓ pct/100))
     # the row's only stop rests at on Binance (backstop_algo_id). NULL = none (a true no stop, or any other mode). Rides the orders CSV (D12).
     manual_emergency_stop_pct = Column(Float, nullable=True)

@@ -901,13 +901,13 @@
                     <label class="flex flex-col text-gray-400">Side<select id="manual-direction" class="bg-white/5 border border-amber-500/40 rounded px-2 py-1 text-amber-200"><option value="LONG">LONG</option><option value="SHORT">SHORT</option></select></label>
                     <label class="flex flex-col text-gray-400">Size $<input id="manual-investment" type="number" step="10" min="1" value="500" oninput="manualLimitHint()" class="w-20 bg-white/5 border border-amber-500/40 rounded px-2 py-1 text-amber-200"></label>
                     <label class="flex flex-col text-gray-400">Lev<input id="manual-leverage" type="number" step="1" min="1" max="125" value="20" oninput="manualLimitHint()" class="w-14 bg-white/5 border border-amber-500/40 rounded px-2 py-1 text-amber-200"></label>
-                    <label class="flex flex-col text-gray-400" title="FIXED = only your SL (and optional TP) · MOMENTUM = the momentum exit stack; refused only when its EMA13-cross exit would close the trade at the first tick (counter-trend entry with the EMA5/EMA8 stack against it) · FLOOR = hard stop at the floor (the widest safe stop for your leverage) + optional TP · FRENZY = the FRENZY sleeve's exit with its CURRENT settings (stop, trailing exit, max hold — see the FRENZY box); no SL / TP to type · BULL-RUN = the Bull-Run sleeve's exit with its CURRENT settings (stop widened by ATR, break-even lock, ATR trail, profit ladder — exact values in the MANUAL badge hover); no SL / TP to type · BULL-RUN TP + CUSTOM SL = your own stop (type it in SL %) until the break-even arms at +1 %, then the same Bull-Run profit side (lock, ATR trail, ladder); no TP to type">Exit<select id="manual-exit-mode" class="bg-white/5 border border-amber-500/40 rounded px-2 py-1 text-amber-200" onchange="manualExitModeChanged()"><option value="FIXED">Custom SL/TP</option><option value="MOMENTUM" selected>Momentum stack</option><option value="FLOOR">Floor stop (+ opt. TP)</option><option value="FRENZY">🔥 Frenzy exit</option><option value="BULLRUN">🌊 Bull-Run exit</option><option value="BULLRUN_SL">🌊 Bull-Run TP + custom SL</option><option value="NOSTOP">🚫 No stop (+ opt. TP)</option></select></label>
+                    <label class="flex flex-col text-gray-400" title="Active sleeves = the exit of a sleeve that is ON today (longs: HT, WILLY, ENCORE · shorts: EXH, DIST), with its take profit, stop and time limit on this coin shown below; greyed = not usable here, with the reason · Custom = only your SL (and optional TP) · Floor stop = the widest safe stop for the leverage + optional TP · No stop = only the optional TP and the emergency stop">Exit<select id="manual-exit-mode" class="max-w-[15rem] bg-white/5 border border-amber-500/40 rounded px-2 py-1 text-amber-200" onchange="manualExitModeChanged()"><optgroup id="manual-exit-sleeves" label="Active sleeves"></optgroup><optgroup label="Manual"><option value="FIXED" selected>Custom SL/TP</option><option value="FLOOR">Floor stop (+ opt. TP)</option><option value="NOSTOP">🚫 No stop (+ opt. TP)</option></optgroup></select></label>
                     <div class="flex flex-col text-gray-400" title="⇄ (DECISION_LOG 326) type the stop / target in % (P&amp;L net of fees, what the engine uses) or in $ (= Size × Lev × % / 100, exactly). The order always carries the %. Remembered in this browser.">Unit<div id="manual-sltp-unit" role="group" aria-label="Stop / target unit" class="flex rounded border border-amber-500/40 overflow-hidden"><button type="button" id="manual-sltp-unit-pct" onclick="manualSetSlTpUnit('pct')" aria-pressed="true" class="px-2 py-1 text-xs">%</button><button type="button" id="manual-sltp-unit-usd" onclick="manualSetSlTpUnit('usd')" aria-pressed="false" class="px-2 py-1 text-xs border-l border-amber-500/40">$</button></div></div>
                     <label class="flex flex-col text-gray-400"><span class="whitespace-nowrap"><span id="manual-sl-unit-lbl">SL %</span> <span id="manual-sl-conv" class="text-[10px] text-gray-500"></span></span><input id="manual-sl" type="number" step="0.1" min="0" placeholder="1.5" class="w-20 bg-white/5 border border-amber-500/40 rounded px-2 py-1 text-amber-200"></label>
                     <label class="flex flex-col text-gray-400"><span class="whitespace-nowrap"><span id="manual-tp-unit-lbl">TP %</span> <span id="manual-tp-conv" class="text-[10px] text-gray-500"></span></span><input id="manual-tp" type="number" step="0.1" min="0" placeholder="opt." class="w-20 bg-white/5 border border-amber-500/40 rounded px-2 py-1 text-amber-200"></label>
                     <div id="manual-emergency-wrap" class="hidden items-end gap-2 text-gray-400" title="🚫 (DECISION_LOG 343) No stop: the bot never closes this trade on a loss (no stop, no floor, no max hold) — only at the TP or when you close it. Emergency stop ticked = ONE stop-market order (close-all) rests on Binance this % of PRICE from the fill (LONG below, SHORT above) — the only stop; it is a price move, not the net-of-fees SL % (the loss is ≈ this % of the position + fees). Unticked = nothing on the loss side: loss unlimited until liquidation. Live: a % at or beyond the liquidation price Binance reports after the fill is moved inside it (you are told)."><label class="flex items-center gap-1 pb-1 whitespace-nowrap"><input id="manual-emergency-on" type="checkbox" checked onchange="manualExitModeChanged()" class="accent-amber-400"> Emergency stop</label><label class="flex flex-col">% of price<input id="manual-emergency-pct" type="number" step="0.5" min="0.5" max="94" value="15" class="w-16 bg-white/5 border border-amber-500/40 rounded px-2 py-1 text-amber-200"></label></div>
                     <label class="basis-full flex items-center gap-1 text-[11px] text-rose-300" title="⛔ (DECISION_LOG 343) While this position is open the bot opens NO trade of its own (every sleeve refused, counter MANUAL_BLOCK) — to keep the account's collateral for it. Your manual / import / ➕ trades are never blocked. Lifts by itself when this position closes; the dashboard banner has a Lift block button."><input id="manual-block-bot" type="checkbox" class="accent-rose-400"> ⛔ Block bot trades while this is open</label>
-                    <div id="manual-exit-explain" class="basis-full text-[11px] text-sky-200/90 -mt-1" aria-live="polite" title="📖 (DECISION_LOG 338) What the chosen exit will do, from the bot's LIVE saved settings (re-read at page load and after every successful Save) — in the unit picked (% or $; $ = Size × Lev × % / 100). Stops and targets are P&amp;L % net of fees, as the engine reads them. Greyed SL / TP boxes are not used by this exit and are never sent."></div>
+                    <div id="manual-exit-explain" class="basis-full text-xs text-sky-200/90 -mt-1 whitespace-pre-line" aria-live="polite" title="📖 (DECISION_LOG 338) What the chosen exit will do, from the bot's LIVE saved settings (re-read at page load and after every successful Save) — in the unit picked (% or $; $ = Size × Lev × % / 100). Stops and targets are P&amp;L % net of fees, as the engine reads them. Greyed SL / TP boxes are not used by this exit and are never sent."></div>
                     <div id="manual-limit-hint" class="hidden basis-full text-[11px] text-gray-500 -mt-1" title="🪜 The exchange's position limit for this pair at the leverage typed (Binance lowers the leverage it allows as the position grows). An order over the limit is refused, never resized."></div>
                     <div id="manual-pair-hint" class="basis-full text-[11px] text-gray-500 -mt-1" title="What the bot sees for this pair right now — stamped on the order automatically (manual_block_reason / manual_setup_rating / manual_setup_side in the export)"></div>
                     <div id="manual-risk-line" class="basis-full text-[11px] text-gray-400" title="Loss if the stop fires. SL / stop % are P&amp;L net of fees (the engine closes when the trade's net-of-fees P&amp;L reaches the stop), so the round-trip fee is already inside this figure — no fee is added on top. Slippage past the stop is not included. Account = the latest total portfolio shown on the dashboard."></div>
@@ -955,13 +955,14 @@
                         <div id="import-pos-facts" class="text-gray-400"></div>
                     </div>
                     <div class="flex flex-wrap items-end gap-3 text-xs mt-3">
-                    <label class="flex flex-col text-gray-400" title="The same exits as the 🖐 manual entry. FIXED = only your SL (and optional TP) · MOMENTUM = the momentum exit stack (refused when its EMA13-cross exit would close the trade at the first tick) · FLOOR = hard stop at the widest safe stop for the position's leverage + optional TP · FRENZY = the FRENZY sleeve's exit with its CURRENT settings · BULL-RUN = the Bull-Run sleeve's exit · BULL-RUN TP + CUSTOM SL = your own stop until the break-even arms, then the Bull-Run profit side">Exit<select id="import-exit-mode" class="bg-white/5 border border-sky-500/40 rounded px-2 py-1 text-sky-200" onchange="importExitModeChanged()"><option value="FIXED">Custom SL/TP</option><option value="MOMENTUM">Momentum stack</option><option value="FLOOR" selected>Floor stop (+ opt. TP)</option><option value="FRENZY">🔥 Frenzy exit</option><option value="BULLRUN">🌊 Bull-Run exit</option><option value="BULLRUN_SL">🌊 Bull-Run TP + custom SL</option><option value="NOSTOP">🚫 No stop (+ opt. TP)</option></select></label>
+                    <label class="flex flex-col text-gray-400" title="Active sleeves = the exit of a sleeve that is ON today (longs: HT, WILLY, ENCORE · shorts: EXH, DIST), with its take profit, stop and time limit on this coin shown below; greyed = not usable here, with the reason · Custom = only your SL (and optional TP) · Floor stop = the widest safe stop for the leverage + optional TP · No stop = only the optional TP and the emergency stop">Exit<select id="import-exit-mode" class="max-w-[15rem] bg-white/5 border border-sky-500/40 rounded px-2 py-1 text-sky-200" onchange="importExitModeChanged()"><optgroup id="import-exit-sleeves" label="Active sleeves"></optgroup><optgroup label="Manual"><option value="FIXED">Custom SL/TP</option><option value="FLOOR" selected>Floor stop (+ opt. TP)</option><option value="NOSTOP">🚫 No stop (+ opt. TP)</option></optgroup></select></label>
                     <div class="flex flex-col text-gray-400" title="⇄ (DECISION_LOG 326) type the stop / target in % (P&amp;L net of fees, what the engine uses) or in $ (= quantity × entry × % / 100, exactly). The import always carries the %. Remembered in this browser.">Unit<div id="import-sltp-unit" role="group" aria-label="Stop / target unit" class="flex rounded border border-sky-500/40 overflow-hidden"><button type="button" id="import-sltp-unit-pct" onclick="importSetSlTpUnit('pct')" aria-pressed="true" class="px-2 py-1 text-xs">%</button><button type="button" id="import-sltp-unit-usd" onclick="importSetSlTpUnit('usd')" aria-pressed="false" class="px-2 py-1 text-xs border-l border-sky-500/40">$</button></div></div>
                     <label class="flex flex-col text-gray-400"><span class="whitespace-nowrap"><span id="import-sl-unit-lbl">SL %</span> <span id="import-sl-conv" class="text-[10px] text-gray-500"></span></span><input id="import-sl" type="number" step="0.1" min="0" placeholder="1.5" class="w-20 bg-white/5 border border-sky-500/40 rounded px-2 py-1 text-sky-200"></label>
                     <label class="flex flex-col text-gray-400"><span class="whitespace-nowrap"><span id="import-tp-unit-lbl">TP %</span> <span id="import-tp-conv" class="text-[10px] text-gray-500"></span></span><input id="import-tp" type="number" step="0.1" min="0" placeholder="opt." class="w-20 bg-white/5 border border-sky-500/40 rounded px-2 py-1 text-sky-200"></label>
                     <div id="import-emergency-wrap" class="hidden items-end gap-2 text-gray-400" title="🚫 (DECISION_LOG 343) No stop: the bot never closes this trade on a loss (no stop, no floor, no max hold) — only at the TP or when you close it. Emergency stop ticked = ONE stop-market order (close-all) rests on Binance this % of PRICE from the entry (LONG below, SHORT above) — the only stop; a price move, not the net-of-fees SL % (the loss is ≈ this % of the position + fees). Refused when it sits at or beyond the liquidation price Binance reports. Unticked = nothing on the loss side: loss unlimited until liquidation."><label class="flex items-center gap-1 pb-1 whitespace-nowrap"><input id="import-emergency-on" type="checkbox" checked onchange="importExitModeChanged()" class="accent-sky-400"> Emergency stop</label><label class="flex flex-col">% of price<input id="import-emergency-pct" type="number" step="0.5" min="0.5" max="94" value="15" class="w-16 bg-white/5 border border-sky-500/40 rounded px-2 py-1 text-sky-200"></label></div>
                     <div class="basis-full text-[11px] space-y-0.5" title="📥 (DECISION_LOG 343) The orders resting on Binance for this symbol, read when the pop-up opened (re-read at the import). On Import the bot places its own stop first, then CANCELS the app's TP / SL, checks they are gone, books the trade and places its own take profit. Kept TP = the bot's own TP at the same price, covering the whole position. Any other order (an entry limit, a trailing stop …) refuses the import — nothing is changed."><div id="import-app-orders" class="text-gray-400"></div><label id="import-keep-tp-wrap" class="hidden items-center gap-1 text-sky-200"><input id="import-keep-tp" type="checkbox" checked onchange="importExitModeChanged()" class="accent-sky-400"> Keep it (the bot takes it over)</label></div>
                     <label class="basis-full flex items-center gap-1 text-[11px] text-rose-300" title="⛔ (DECISION_LOG 343) While this position is open the bot opens NO trade of its own (every sleeve refused, counter MANUAL_BLOCK) — to keep the account's collateral for it. Your manual / import / ➕ trades are never blocked. Lifts by itself when this position closes; the dashboard banner has a Lift block button."><input id="import-block-bot" type="checkbox" class="accent-rose-400"> ⛔ Block bot trades while this is open</label>
+                    <div id="import-exit-card" class="basis-full text-xs text-sky-200/90 whitespace-pre-line" aria-live="polite" title="🎯 (DECISION_LOG 817) What the chosen exit will do. Percentages are P&amp;L net of fees from the position's entry price; the time limit counts from the import."></div>
                     <div id="import-risk-line" class="basis-full text-[11px] text-gray-400" title="Loss if the stop fires, on the imported position (quantity × entry). Stops are P&amp;L % NET of fees (the engine closes when the trade's net-of-fees P&amp;L reaches the stop), so the round-trip fee is already inside this figure. Slippage past the stop is not included. Account = the latest total portfolio shown on the dashboard."></div>
                     <div id="import-what-line" class="basis-full text-[11px] text-sky-200/80"></div>
                     <div class="basis-full flex justify-end"><button id="import-pos-btn" onclick="submitImportPosition()" class="px-4 py-2 rounded-lg bg-sky-500/20 border border-sky-400/60 text-sky-200 hover:bg-sky-500/30 transition font-semibold disabled:opacity-40 disabled:cursor-not-allowed">📥 Import position</button></div>
@@ -21528,6 +21529,9 @@
                 : m === 'BULLRUN' ? `exit: BULL-RUN — stop ${_fzT.bullrun_base_sl_pct ?? -0.7}% widened by ${_fzT.sl_atr_multiplier ?? 1.5}×ATR up to ${_fzT.sl_atr_widen_floor_pct ?? -1.2}%, break-even at +${_fzT.bullrun_be_arm_pct ?? 1}% (locks +${_fzT.bullrun_be_lock_pct ?? 0.2}%), trail ${_fzT.bullrun_trail_atr_mult ?? 2}×ATR below the peak, ladder ${_fzT.bullrun_ladder || 'off'} (live settings)`
                 : m === 'MOMENTUM' ? 'exit: MOMENTUM stack (STRONG_BUY stop −0.70%, runner arm +0.40%, EMA13 cross)'
                 : m === 'FLOOR' ? `exit: FLOOR — hard SL ${sl != null ? sl.toFixed(2) + '%' : '(config floor)'}${tp != null ? ', TP +' + Number(tp).toFixed(2) + '%' : ', no TP'}`
+                : ['HT', 'EXH', 'DIST'].includes(m) ? `exit: ${m} — stop ${sl != null ? sl.toFixed(2) + '%' : '—'}, TP +${tp != null ? Number(tp).toFixed(2) : '—'}%, the sleeve's time limit`
+                : m === 'WILLY' ? `exit: WILLY — stop −${_fzT.frenzy_willy_stop_pct ?? 4}%, target +${o.frenzy_willy_tp_target_pct ?? '—'}%${o.frenzy_willy_runner_k ? ' then trailing ' + o.frenzy_willy_runner_k + '×ATR' : ''}, +${_fzT.frenzy_willy_late_tp_pct}% from ${_fzT.frenzy_willy_late_tp_minutes} min, max ${_fzT.frenzy_willy_max_hold_minutes} min`
+                : m === 'ENCORE' ? `exit: ENCORE — stop −${_fzT.encore_stop_pct ?? 10}%, trail ${_fzT.encore_atr_trail_mult ?? 5}×ATR(1h)${o.encore_atr1h > 0 ? ' = ' + ((_fzT.encore_atr_trail_mult ?? 5) * o.encore_atr1h / o.entry_price * 100).toFixed(1) + '% of the entry' : ''} under the best price, buyers-fade sale from +${_fzT.encore_fade_exit_min_gain_pct ?? 30}%, max ${_fzT.encore_max_hold_hours ?? 120} h`
                 : m === 'NOSTOP' ? `exit: NO STOP — ${o.manual_emergency_stop_pct != null ? 'emergency stop −' + o.manual_emergency_stop_pct + '% of price on Binance (the only stop)' : 'no stop at all'}${tp != null ? ', TP +' + Number(tp).toFixed(2) + '%' : ', no TP'}, no max hold`
                 : `exit: CUSTOM — SL ${sl != null ? sl.toFixed(2) + '%' : '—'}${tp != null ? ', TP +' + Number(tp).toFixed(2) + '%' : ', no TP'}`;
             const _e = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -21691,7 +21695,8 @@
             let stop = null, stopTxt = '';
             const floorCfg = Number(th.manual_floor_sl_pct ?? -3);   // the SAVED floor (what the engine checks), not an unsaved edit
             const levFloor = Math.abs(manualStopForLeverage(lev, floorCfg).stop);   // widest stop allowed at this leverage (engine mirror)
-            if (mode === 'FIXED' || mode === 'BULLRUN_SL') {
+            if (typeof isSleeveExit === 'function' && isSleeveExit(mode)) { const x = slxOpt('manual', mode); if (x && x.ok) { stop = Math.abs(x.sl_pct); stopTxt = `−${stop.toFixed(2)} % ${mode} stop`; } }
+            else if (mode === 'FIXED' || mode === 'BULLRUN_SL') {
                 const s = manualFieldPct('manual-sl');   // ⇄ (326) a $ stop → its % on Size × Lev (the % the order will carry)
                 if (s > 0) { stop = s; stopTxt = _manualSlTpUnit === 'usd' ? `−${slTpFmtUsd(slTpUsdFromPct(s, pos))} stop (= −${slTpFmtPct(s)})` : `−${s} % stop`; }
                 else stopTxt = _manualSlTpUnit === 'usd' ? 'stop (type SL $)' : 'stop (type SL %)';
@@ -21733,6 +21738,7 @@
         const MANUAL_EXIT_FIELD_WHY = {
             MOMENTUM: { sl: 'Momentum', tp: 'Momentum' }, FLOOR: { sl: 'floor' }, FRENZY: { sl: 'Frenzy', tp: 'Frenzy' },
             BULLRUN: { sl: 'Bull-Run', tp: 'Bull-Run' }, BULLRUN_SL: { tp: 'Bull-Run' }, NOSTOP: { sl: 'No-stop' },   // 🚫 (343) no stop to type
+            HT: { sl: 'HT', tp: 'HT' }, WILLY: { sl: 'WILLY', tp: 'WILLY' }, ENCORE: { sl: 'ENCORE', tp: 'ENCORE' }, EXH: { sl: 'EXH', tp: 'EXH' }, DIST: { sl: 'DIST', tp: 'DIST' },   // 🎯 (817)
         };
         function manualExitFieldWhy(mode, k) { const v = (MANUAL_EXIT_FIELD_WHY[mode] || {})[k]; return v ? `set by the ${v} ${v === 'floor' ? 'stop' : 'exit'}` : ''; }
         function manualExitExplainText(mode, o) {
@@ -21884,11 +21890,19 @@
             const r = manualExitExplainText(mode, { cfg: window._cachedConfig || {}, size: parseFloat(g('manual-investment')?.value || ''),
                 lev: parseFloat(g('manual-leverage')?.value || ''), dir: g('manual-direction')?.value || 'LONG', unit: _manualSlTpUnit,
                 sl: fp('manual-sl'), tp: fp('manual-tp'), emergency: (typeof noStopEmergencyPct === 'function' ? noStopEmergencyPct('manual') : null) });
-            if (el) { el.textContent = r.text ? '📖 ' + r.text : ''; if (el.classList) { el.classList.toggle('text-orange-300', !!r.warn); el.classList.toggle('text-sky-200/90', !r.warn); } }
+            let card = '';   // 🎯 (817) TP / SL / time on their own lines; the refusal warning of the plain modes stays under them
+            try { const _lv = parseFloat(g('manual-leverage')?.value || ''), _th = window._cachedConfig?.thresholds; slxManualSoon();
+                if (_th) card = exitCardText(mode, { opt: slxOpt('manual', mode), pos: manualNotional(), acct: Number(window._lastTotalPortfolio), entry: (_slx.manual.opts.find(x => x.ok) || {}).entry_price,
+                    dir: g('manual-direction')?.value || 'LONG', sl: fp('manual-sl'), tp: fp('manual-tp'), floor: _lv >= 1 ? Math.abs(manualStopForLeverage(_lv, Number(_th.manual_floor_sl_pct ?? -3)).stop) : null,
+                    emergency: noStopEmergencyPct('manual'), holdMin: window._cachedConfig?.investment?.max_holding_time_minutes, fees: exitCardFees() });
+                if (card && r.warn) card += '\n⚠' + r.text.split('⚠').slice(1).join('⚠');
+                if (card && isSleeveExit(mode)) r.warn = !(slxOpt('manual', mode) || {}).ok;
+            } catch (e) { card = ''; }
+            if (el) { el.textContent = card || (r.text ? '📖 ' + r.text : ''); if (el.classList) { el.classList.toggle('text-orange-300', !!r.warn); el.classList.toggle('text-sky-200/90', !r.warn); } }
             return r;
         }
         // 📖 MANUAL EXIT EXPLAIN END
-        try { manualExitModeChanged(); } catch (e) {}   // default exit = Momentum stack → SL/TP inputs start disabled
+        try { manualExitModeChanged(); } catch (e) {}   // default exit = Custom
         // 📥 IMPORT FROM BINANCE (DECISION_LOG 328, operator 2026-10-20) — a position opened in the Binance app is UNTRACKED (no row: no stop /
         // target management, entries on the pair blocked). The banner above the orders tabs lists them (GET /api/manual/import_candidates —
         // the reconciler's state, no exchange read; refreshed with the open-orders cadence, ≥ 5 s apart); 📥 Import opens the pop-up: the
@@ -21899,6 +21913,69 @@
         var _impEsc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
         var _impQty = v => (v == null || !Number.isFinite(Number(v))) ? '—' : Number(v).toLocaleString('en-US', { maximumFractionDigits: 8 });
         var _impUsd = v => (v == null || !Number.isFinite(Number(v))) ? '—' : '$' + Number(v).toLocaleString('en-US', { maximumFractionDigits: Math.abs(Number(v)) >= 100 ? 0 : 2 });
+        // 🎯 SLEEVE EXITS BEGIN — (DECISION_LOG 817, operator 2026-12-23) the exits of the sleeves that are ON, offered by name in the 🖐 / 📥 pop-ups and
+        // the ✎ exit editor. Every number comes from GET /api/manual/exit_options (services/sleeve_exits.plan — the same function that books the
+        // trade), never from a copy of the rules here. exitCardText = the three lines under the Exit list: take profit · stop · time limit.
+        const SLX_LABEL = { HT: 'HT exit', WILLY: 'WILLY exit', ENCORE: 'ENCORE exit', EXH: 'EXH exit', DIST: 'DIST exit' };
+        var _slx = { manual: { key: '', at: 0, opts: [] }, import: { key: '', at: 0, opts: [] } }, _slxTimer = null;
+        const isSleeveExit = m => Object.prototype.hasOwnProperty.call(SLX_LABEL, m);
+        function slxOpt(prefix, mode) { return (_slx[prefix].opts || []).find(o => o.mode === mode) || null; }
+        async function slxFetch(pair, dir, lev, entry) {
+            const q = new URLSearchParams({ pair: pair || '', direction: dir, leverage: String(lev) }); if (entry > 0) q.set('entry', String(entry));
+            const res = await fetch(`${API_BASE}/api/manual/exit_options?${q}`);
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return (await res.json()).options || [];
+        }
+        function slxFill(group, opts) {   // the options of one <optgroup>; the unusable ones greyed with the reason (short; in full on hover)
+            group.replaceChildren(...opts.map(o => { const x = document.createElement('option'); x.value = o.mode; x.disabled = !o.ok;
+                x.textContent = o.label + (o.ok ? '' : ' — ' + String(o.why || 'not available').split(/ \(| — /)[0]); if (o.why) x.title = o.why; return x; }));
+        }
+        function slxPaint(prefix) {
+            const sel = document.getElementById(prefix + '-exit-mode'), grp = document.getElementById(prefix + '-exit-sleeves'); if (!sel || !grp) return;
+            const was = sel.value; slxFill(grp, _slx[prefix].opts);
+            const o = slxOpt(prefix, was);
+            sel.value = isSleeveExit(was) && !o ? 'FIXED' : was;   // gone with the other side → Custom; not usable here → stays picked, the card says why and the submit is refused
+            try { prefix === 'manual' ? manualExitModeChanged() : importExitModeChanged(); } catch (e) {}
+        }
+        async function slxLoad(prefix, pair, dir, lev, entry) {   // a reply for an older coin / side / leverage is dropped
+            const st = _slx[prefix], key = [pair, dir, lev, entry || ''].join('|');
+            if (st.key === key && Date.now() - st.at < 60000) return;
+            const changed = st.key !== key; st.key = key; st.at = Date.now();
+            if (changed) st.opts = st.opts.map(o => ({ mode: o.mode, label: o.label, ok: false, why: 'reading…', loading: true }));   // never old numbers for a new coin
+            try { const r = await slxFetch(pair, dir, lev, entry); if (st.key === key) { st.opts = r; slxPaint(prefix); } }
+            catch (e) { if (st.key === key) { st.at = Date.now() - 45000; st.opts = Object.keys(SLX_LABEL).filter(m => (['EXH', 'DIST'].includes(m) ? 'SHORT' : 'LONG') === dir)
+                .map(m => ({ mode: m, label: SLX_LABEL[m], ok: false, why: 'could not be read — reopen in a moment' })); slxPaint(prefix); } }
+        }
+        function slxManualSoon() {   // the 🖐 form: re-read once the pair / side / leverage stop changing
+            if (_slxTimer) clearTimeout(_slxTimer);
+            _slxTimer = setTimeout(() => { _slxTimer = null; if (typeof manualModalIsOpen === 'function' && !manualModalIsOpen()) return;
+                const g = id => document.getElementById(id), lev = parseFloat(g('manual-leverage')?.value || '');
+                if (lev >= 1 && lev <= 125) slxLoad('manual', manualPairKey().length > 4 ? manualPairKey() : '', g('manual-direction')?.value || 'LONG', lev, null); }, 500);
+        }
+        const _slxPx = v => { const x = Number(v); return x >= 1000 ? x.toFixed(1) : x >= 1 ? x.toFixed(4) : x.toPrecision(5); };
+        // o = { opt, pos, acct, entry, dir, sl, tp, floor, emergency, holdMin, fees: { taker, maker }, since } — sl / tp / floor = positive %
+        function exitCardText(mode, o) {
+            const usd = p => o.pos > 0 ? ` · about ${slTpFmtUsd(slTpUsdFromPct(p, o.pos), true)}` : '';
+            const share = p => (o.pos > 0 && o.acct > 0) ? ` (${(Math.abs(p) / 100 * o.pos / o.acct * 100).toFixed(1)} % of the account)` : '';
+            const px = (p, rate) => { const e = Number(o.entry), t = o.fees && Number(o.fees.taker), r = o.fees && Number(o.fees[rate]); if (!(e > 0) || !Number.isFinite(t) || !Number.isFinite(r)) return '';
+                return ' → ' + _slxPx(o.dir === 'SHORT' ? e * (1 - p / 100 - t) / (1 + r) : e * (1 + p / 100 + t) / (1 - r)); };
+            const at = p => p > 0 ? ' → ' + _slxPx(p) : '';
+            const hold = m => m > 0 ? `⏱ Closes after ${m >= 120 ? Math.round(m / 6) / 10 + ' h' : m + ' min'} if nothing was hit` : '⏱ No time limit';
+            if (isSleeveExit(mode)) {
+                const x = o.opt; if (!x) return `${SLX_LABEL[mode]}\nreading its levels…`;
+                if (!x.ok) return `${x.label}\n⚠ ${x.why || 'not available here'}`;
+                const tp = x.tp_pct != null ? `${slTpFmtPct(x.tp_pct, true)}${at(x.tp_price)}${usd(x.tp_pct)}${x.tp_note ? ' (' + x.tp_note + ')' : ''}` : x.tp_note;
+                return `${x.label}\n🎯 TP ${tp}\n🛑 SL ${slTpFmtPct(x.sl_pct, true)}${at(x.sl_price)}${usd(x.sl_pct)}${share(x.sl_pct)}${x.sl_note ? ' (' + x.sl_note + ')' : ''}\n⏱ ${x.hold}${o.since ? ' (' + o.since + ')' : ''}`;
+            }
+            if (!['FIXED', 'FLOOR', 'NOSTOP'].includes(mode)) return '';
+            const tp = o.tpText || (o.tp > 0 ? `${slTpFmtPct(o.tp, true)}${px(o.tp, 'maker')}${usd(o.tp)}` : 'none (optional)');
+            const slv = mode === 'FIXED' ? o.sl : mode === 'FLOOR' ? o.floor : null;
+            const sl = mode === 'NOSTOP' ? (o.emergency > 0 ? `none — only the emergency stop at −${o.emergency} % of price${usd(-o.emergency)}${share(o.emergency)}` : 'none at all — loss unlimited until liquidation')
+                : slv > 0 ? `${slTpFmtPct(-slv, true)}${px(-slv, 'taker')}${usd(-slv)}${share(slv)}` : 'type your stop';
+            return `${{ FIXED: 'Custom', FLOOR: 'Floor stop', NOSTOP: 'No stop' }[mode]}\n🎯 TP ${tp}\n🛑 SL ${sl}\n${mode === 'NOSTOP' ? '⏱ No time limit' : hold(Number(o.holdMin))}`;
+        }
+        function exitCardFees() { const c = window._cachedConfig || {}; return { taker: c.taker_fee, maker: c.maker_fee }; }
+        // 🎯 SLEEVE EXITS END
         // 🚫 NO-STOP BEGIN — (DECISION_LOG 343) shared by the 🖐 and 📥 pop-ups (prefix 'manual' / 'import'): the emergency stop controls and
         // the risk line. The emergency % is a PRICE move (the trigger is entry × (1 ∓ % / 100), services/manual_nostop.py), so its loss is
         // position × % / 100 (+ fees) — not the net-of-fees SL % arithmetic.
@@ -22113,11 +22190,12 @@
         function importExitModeChanged() {
             const m = document.getElementById('import-exit-mode')?.value || 'FLOOR';
             const sl = document.getElementById('import-sl'), tp = document.getElementById('import-tp');
-            if (sl) sl.disabled = (m !== 'FIXED' && m !== 'BULLRUN_SL'); if (tp) tp.disabled = (m === 'MOMENTUM' || m === 'FRENZY' || m === 'BULLRUN' || m === 'BULLRUN_SL');   // same enabling as the 🖐 form
+            if (sl) sl.disabled = (m !== 'FIXED' && m !== 'BULLRUN_SL'); if (tp) tp.disabled = !['FIXED', 'FLOOR', 'NOSTOP'].includes(m);   // same enabling as the 🖐 form
             // 📥 (343) Keep the app TP: only for a TP-line exit (Custom / Floor / No stop); while kept, the TP box is the app's price (greyed)
             const keep = document.getElementById('import-keep-tp');
             if (keep) keep.disabled = !['FIXED', 'FLOOR', 'NOSTOP'].includes(m);
             if (tp && importKeepTpEffective()) tp.disabled = true;
+            [sl, tp].forEach(el => { if (el && el.style) el.style.opacity = el.disabled ? '0.4' : ''; });   // (817) a box the exit ignores is greyed
             noStopEmergencyPaint('import', m === 'NOSTOP');
             try { importRiskLine(); } catch (e) {}
         }
@@ -22133,8 +22211,15 @@
             const th = window._cachedConfig?.thresholds || {};
             const levFloor = c.floor_stop_pct != null ? Math.abs(Number(c.floor_stop_pct)) : Math.abs(manualStopForLeverage(lev, Number(th.manual_floor_sl_pct ?? -3)).stop);
             const maxStop = c.max_stop_pct != null ? Number(c.max_stop_pct) : levFloor;   // the engine's limit (leverage floor and the safety-stop gap)
+            try { const _ic = document.getElementById('import-exit-card'), _kp = importKeepTpEffective();
+                if (_ic) _ic.textContent = exitCardText(mode, { opt: slxOpt('import', mode), pos, acct: Number(window._lastTotalPortfolio), entry: c.entry_price, dir: c.side, sl: importFieldPct('import-sl'),
+                    tp: _kp ? null : importFieldPct('import-tp'), tpText: _kp ? `the app's own at ${Number(_importPreview.tp_price).toPrecision(6)}${_importPreview.tp_pct != null ? ' (+' + Number(_importPreview.tp_pct).toFixed(2) + ' %)' : ''}` : '',
+                    floor: levFloor, emergency: mode === 'NOSTOP' ? noStopEmergencyPct('import') : null, holdMin: window._cachedConfig?.investment?.max_holding_time_minutes, fees: exitCardFees(), since: 'counted from the import' });
+            } catch (e) {}
             let stop = null, stopTxt = '';
-            if (mode === 'FIXED' || mode === 'BULLRUN_SL') {
+            const _so = isSleeveExit(mode) ? slxOpt('import', mode) : null;
+            if (_so) { if (_so.ok) { stop = Math.abs(_so.sl_pct); stopTxt = `−${stop.toFixed(2)} % ${mode} stop`; } }
+            else if (mode === 'FIXED' || mode === 'BULLRUN_SL') {
                 const s = importFieldPct('import-sl');
                 if (s > 0) { stop = s; stopTxt = _importSlTpUnit === 'usd' ? `−${slTpFmtUsd(slTpUsdFromPct(s, pos))} stop (= −${slTpFmtPct(s)})` : `−${s} % stop`; }
                 else stopTxt = _importSlTpUnit === 'usd' ? 'stop (type SL $)' : 'stop (type SL %)';
@@ -22143,7 +22228,7 @@
             else if (mode === 'FRENZY') { const f = Number(c.frenzy_stop_pct ?? th.frenzy_stop_pct); if (f > 0) { stop = f; stopTxt = `−${f} % Frenzy stop`; } }
             else if (mode === 'BULLRUN') { const w = Number(c.bullrun_worst_stop_pct); if (w > 0) { stop = w; stopTxt = `−${w} % Bull-Run stop (widest, ATR-widened)`; } }
             else if (mode === 'MOMENTUM') { const w = Number(c.momentum_stop_pct); if (w > 0) { stop = w; stopTxt = `−${w} % Momentum stop (widest)`; } }
-            const modeName = { MOMENTUM: 'Momentum', FRENZY: 'Frenzy', BULLRUN: 'Bull-Run', BULLRUN_SL: 'Bull-Run', FLOOR: 'floor', FIXED: 'custom', NOSTOP: 'No-stop' }[mode] || mode;
+            const modeName = { MOMENTUM: 'Momentum', FRENZY: 'Frenzy', BULLRUN: 'Bull-Run', BULLRUN_SL: 'Bull-Run', FLOOR: 'floor', FIXED: 'custom', NOSTOP: 'No-stop' }[mode] || mode;   // a sleeve's exit: its own name
             const _pv = (typeof _importPreview !== 'undefined' && _importPreview && !_importPreview.error && !_importPreview.loading) ? _importPreview : null;
             const _em = mode === 'NOSTOP' ? noStopEmergencyPct('import') : null;
             if (mode === 'NOSTOP') {   // 🚫 (343) the emergency stop's loss, or no stop with Binance's liquidation price
@@ -22162,7 +22247,7 @@
                 setCls(0);
             } else {
                 const y = slTpUsdFromPct(stop, pos), acct = Number(window._lastTotalPortfolio), z = acct > 0 ? y / acct * 100 : null;
-                const tooWide = stop > (mode === 'MOMENTUM' ? levFloor : maxStop) + 1e-9;   // the engine judges the stack's stop against the leverage floor   // every mode with a known stop (Floor included: at high leverage the floor itself is too wide)
+                const tooWide = !_so && stop > (mode === 'MOMENTUM' ? levFloor : maxStop) + 1e-9;   // the engine judges the stack's stop against the leverage floor   // every mode with a known stop (Floor included: at high leverage the floor itself is too wide)
                 const _ms = Math.floor(maxStop * 100 + 1e-9) / 100;
                 el.textContent = `Position ${_impUsd(pos)} · risk at the ${stopTxt} ≈ −${slTpFmtUsd(y).replace(/^−/, '')}${z != null ? ` (${z.toFixed(z >= 10 ? 0 : 1)} % of the account)` : ''}`
                     + (tooWide ? ` · ⚠ wider than the −${_ms.toFixed(2)} % (−${slTpFmtUsd(slTpUsdFromPct(_ms, pos))}) allowed at ${lev}× — the import will be refused` : '');
@@ -22204,6 +22289,7 @@
             ['import-sl', 'import-tp'].forEach(id => { const el = document.getElementById(id); if (el) { el.value = ''; delete el.dataset.pct; delete el.dataset.usdShown; delete el.dataset.notional; } });
             try { noStopResetForm('import'); const k = document.getElementById('import-keep-tp'); if (k) k.checked = true; } catch (e) {}   // 🚫 / ⛔ / 📥 (343) defaults
             m.classList.remove('hidden'); m.classList.add('flex');
+            _slx.import = { key: '', at: 0, opts: [] }; slxPaint('import'); slxLoad('import', c.pair, c.side, c.leverage, Number(c.entry_price));   // 🎯 (817) the active sleeves' exits on this position
             loadImportPreview(c.pair, c.side);   // 📥 (343) the app's TP / SL on Binance (async; the box says "reading…" meanwhile)
             try { importSlTpPaint(); } catch (e) {}
             try { importExitModeChanged(); } catch (e) {}
@@ -22234,6 +22320,7 @@
                 keep_app_tp: importKeepTpEffective(), app_tp_price: importKeepTpEffective() ? _importPreview.tp_price : null,
                 block_bot: !!g('import-block-bot')?.checked,
             };
+            if (isSleeveExit(body.exit_mode) && !(slxOpt('import', body.exit_mode) || {}).ok) { showToast(`${SLX_LABEL[body.exit_mode]}: ${(slxOpt('import', body.exit_mode) || {}).why || 'still reading its levels'}`, 'error'); return; }
             if (!_importPreview || _importPreview.loading) { showToast('Still reading the open orders on Binance — try again in a second', 'error'); return; }
             if (_importPreview.error) {   // (343 review #3) never import blind: the orders on Binance must have been read and shown
                 showToast(`The open orders on Binance could not be read (${_importPreview.error}) — nothing imported`, 'error',
@@ -22484,7 +22571,7 @@
         function manualExitModeChanged() {
             const m = document.getElementById('manual-exit-mode')?.value || 'FIXED';
             const sl = document.getElementById('manual-sl'), tp = document.getElementById('manual-tp');
-            if (sl) sl.disabled = (m !== 'FIXED' && m !== 'BULLRUN_SL'); if (tp) tp.disabled = (m === 'MOMENTUM' || m === 'FRENZY' || m === 'BULLRUN' || m === 'BULLRUN_SL');   // FLOOR: floor stop + optional TP · FRENZY: its own stop + trail
+            if (sl) sl.disabled = (m !== 'FIXED' && m !== 'BULLRUN_SL'); if (tp) tp.disabled = !['FIXED', 'FLOOR', 'NOSTOP'].includes(m);   // a sleeve's exit sets both (817) · FLOOR: floor stop + optional TP · FRENZY: its own stop + trail
             // 📖 (338) a box the mode ignores is greyed with who sets it (the submit never sends a disabled box)
             [[sl, 'sl'], [tp, 'tp']].forEach(([el, k]) => { if (!el) return;
                 const w = el.disabled ? manualExitFieldWhy(m, k) : '';
@@ -22519,6 +22606,7 @@
             const _slTpUsdNote = (_manualSlTpUnit === 'usd' && (body.sl_pct != null || body.tp_pct != null))
                 ? ` [in $ on the ${slTpFmtUsd(body.investment * body.leverage)} position: ${body.sl_pct != null ? 'SL ' + slTpFmtUsd(slTpUsdFromPct(body.sl_pct, body.investment * body.leverage)) + ' = ' + slTpFmtPct(body.sl_pct) : ''}${body.sl_pct != null && body.tp_pct != null ? ' · ' : ''}${body.tp_pct != null ? 'TP ' + slTpFmtUsd(slTpUsdFromPct(body.tp_pct, body.investment * body.leverage)) + ' = ' + slTpFmtPct(body.tp_pct) : ''}]` : '';
             if (!(body.investment > 0)) { showToast('Size must be > 0', 'error'); return; }
+            if (typeof isSleeveExit === 'function' && isSleeveExit(body.exit_mode) && !(slxOpt('manual', body.exit_mode) || {}).ok) { showToast(`${SLX_LABEL[body.exit_mode]}: ${(slxOpt('manual', body.exit_mode) || {}).why || 'still reading its levels'}`, 'error'); return; }
             if (body.exit_mode === 'FIXED' && !(body.sl_pct > 0)) { showToast('Custom mode needs a stop loss %', 'error'); return; }
             if (body.exit_mode === 'BULLRUN_SL' && !(body.sl_pct > 0)) { showToast('Bull-Run TP + custom SL needs a stop loss %', 'error'); return; }
             // Oct-1 (operator): the same in-page confirmation as Close, next to the Open button (browser confirm() opens at the top)
@@ -23038,7 +23126,7 @@
         // {action:'edit', sl, tp} | null.
         // ⇄ (DECISION_LOG 326) a "% | $" switch types the stop / target in $ on the position's CURRENT notional (entry × quantity, the
         // engine's pnl base): the signed $ (−$90 below break-even, +$30 locks a profit) is converted to the signed % before it is sent.
-        function closeChoiceNear(anchor, label, curSl, curTp, isOverride, pnlNow, notional) {
+        function closeChoiceNear(anchor, label, curSl, curTp, isOverride, pnlNow, notional, row) {
             return new Promise(resolve => {
                 if (_nearConfirmCancel) _nearConfirmCancel();
                 const r = anchor.getBoundingClientRect();
@@ -23095,6 +23183,22 @@
                 const top = document.createElement('div'); top.style.cssText = 'display:flex;justify-content:flex-end;gap:6px;'; top.append(no, yes);
                 const bottom = document.createElement('div'); bottom.style.cssText = 'display:flex;justify-content:flex-end;'; bottom.append(set);
                 box.replaceChildren(t, top, hint, uRow, inputs, bottom); document.body.appendChild(box);
+                if (row && (row.entry_strategy || '') === 'MANUAL' && typeof slxFetch === 'function') {   // 🎯 (817) a manual / imported trade can switch to an active sleeve's exit
+                    const wrap = document.createElement('div'); wrap.id = 'exit-slx'; wrap.style.cssText = 'margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.15);';
+                    const lb = document.createElement('div'); lb.textContent = "Or switch to an active sleeve's exit:"; lb.style.cssText = 'color:#9ca3af;font-size:11px;margin-bottom:4px;';
+                    const sel = document.createElement('select'); sel.id = 'exit-slx-mode'; sel.disabled = true; sel.style.cssText = 'background:#1f2333;border:1px solid rgba(255,255,255,0.2);border-radius:6px;padding:4px 6px;color:#e5e7eb;font-size:12px;';
+                    const card = document.createElement('div'); card.id = 'exit-slx-card'; card.style.cssText = 'white-space:pre-line;font-size:11px;line-height:1.4;margin:6px 0;color:#bae6fd;'; card.textContent = 'reading their levels…';
+                    const go = document.createElement('button'); go.textContent = 'Use this exit'; go.disabled = true; go.className = set.className;
+                    const gr = document.createElement('div'); gr.style.cssText = 'display:flex;justify-content:flex-end;'; gr.append(go); wrap.append(lb, sel, card, gr); box.append(wrap);
+                    let opts = [];
+                    const show = () => { const x = opts.find(o => o.mode === sel.value); go.disabled = !(x && x.ok);
+                        card.textContent = x ? exitCardText(x.mode, { opt: x, pos: n, acct: Number(window._lastTotalPortfolio), dir: row.direction, since: 'counted from when this trade opened' }) : (opts.map(o => `${o.label}: ${o.why}`).join('\n') || 'none for this side'); };
+                    sel.onchange = show; go.onclick = () => finish({ action: 'mode', mode: sel.value });
+                    slxFetch(row.pair, row.direction, row.leverage, Number(row.entry_price)).then(r => { opts = r; slxFill(sel, r); sel.disabled = !r.some(o => o.ok); const f = r.find(o => o.ok); sel.value = f ? f.mode : ''; show(); place(); })
+                        .catch(() => { card.textContent = 'could not be read — try again in a moment'; });
+                }
+                const place = () => { const hh = box.offsetHeight || 170; box.style.maxHeight = 'calc(100vh - 16px)'; box.style.overflowY = 'auto';
+                    box.style.top = Math.max(8, r.bottom + 6 + hh > window.innerHeight ? Math.min(r.top - hh - 6, window.innerHeight - hh - 8) : r.bottom + 6) + 'px'; };
                 const h = box.offsetHeight || 170;
                 box.style.left = Math.max(8, Math.min(window.innerWidth - 278, r.right - 270)) + 'px';
                 box.style.top = (r.bottom + 6 + h > window.innerHeight ? Math.max(8, r.top - h - 6) : r.bottom + 6) + 'px';
@@ -23120,9 +23224,17 @@
             let choice;
             const _oRow = (window._openOrdersById || {})[orderId];   // ⇄ (326) the $ unit needs the position's notional = entry × quantity (the pnl base)
             const _oNotional = _oRow ? Number(_oRow.entry_price) * Number(_oRow.quantity) : null;
-            if (btn && btn.getBoundingClientRect) choice = await closeChoiceNear(btn, label, curSl, curTp, isOverride, pnlNow, _oNotional);
+            if (btn && btn.getBoundingClientRect) choice = await closeChoiceNear(btn, label, curSl, curTp, isOverride, pnlNow, _oNotional, _oRow);
             else choice = confirm('Are you sure you want to close this position?') ? { action: 'close' } : null;
             if (!choice) return;
+            if (choice.action === 'mode') {   // 🎯 (817)
+                try {
+                    const res = await fetch(`${API_BASE}/api/orders/exit_mode`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ order_id: orderId, exit_mode: choice.mode }) });
+                    const data = await res.json().catch(() => ({}));
+                    if (res.ok) { showToast(`${data.pair} ${data.direction} now runs the ${SLX_LABEL[data.exit_mode] || data.exit_mode}`); loadOpenOrders(); } else showToast(data.detail || 'Could not switch the exit', 'error');
+                } catch (e) { showToast('Could not switch the exit: ' + e, 'error'); }
+                return;
+            }
             if (choice.action === 'edit') {
                 // ⇄ (326) typed in $: every message carries both units (the server's limits are in %)
                 const _both = (p) => p == null ? '' : `${slTpFmtPct(p, true)} = ${slTpFmtUsd(slTpUsdFromPct(p, choice.notional), true)}`;

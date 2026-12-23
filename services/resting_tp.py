@@ -36,7 +36,8 @@ RTP_SLEEVES = {"FRENZY_WILLY": "resting_tp_willy_enabled", "FRENZY_LITE": "resti
 FLIP_FAN_ES, FLIP_FAN_TP_REASON = "FLIP:FAN_RATIO_GATE", "FLIP_FAN_TP"   # 🎯 (563) the close reason (already FLIP_-prefixed for the close funnel)
 RTP_MANUAL_KEY, RTP_OVERRIDE_KEY = "resting_tp_manual_enabled", "resting_tp_override_enabled"   # 🎯 (310) the operator's own fixed TPs
 RTP_SWITCHES = tuple(dict.fromkeys(RTP_SLEEVES.values())) + (RTP_MANUAL_KEY, RTP_OVERRIDE_KEY)   # unique (341: HT shares WILLY's switch)
-RTP_MANUAL_TP_MODES = ("FIXED", "FLOOR", "NOSTOP")   # 🎯 (310) the MANUAL exit modes whose TP is a fixed line (📥 343: + NOSTOP — typed or adopted from the app)
+RTP_MANUAL_TP_MODES = ("FIXED", "FLOOR", "NOSTOP", "HT", "EXH", "DIST")   # 🎯 (817) + the sleeve exits with a fixed take-profit line
+# 🎯 (310) the MANUAL exit modes whose TP is a fixed line (📥 343: + NOSTOP — typed or adopted from the app)
 RTP_ROW_STRATEGIES = tuple(RTP_SLEEVES) + ("MANUAL",)   # the sweep's row filter (+ every row with an exit override)
 RTP_QUERY_MIN_S = 1.0          # at most one order query per order per second (fill detection, only while the price is at / through)
 RTP_HEAL_RETRY_S = 30.0        # a failed placement retries per order no sooner than this

@@ -346,13 +346,14 @@ def test_manual_entry_can_use_the_frenzy_exit():
     assert abs(f(0.0, 10.0, TH, short=True)[2] - (10.0 - 1.5 * 0.90)) < 1e-9 and abs(f(0.0, 10.0, TH)[2] - (10.0 - 1.5 * 1.10)) < 1e-9
     assert f(-3.0, 0.0, TH, short=True)[:2] == (True, "STOP_LOSS") and f(8.6, 10.0, TH, short=True)[:2] == (True, "RUNNER_TRAIL")
     eng = open(os.path.join(ROOT, "services", "trading_engine.py"), encoding="utf-8").read()
-    assert 'MANUAL_EXIT_MODES = ("FIXED", "MOMENTUM", "FLOOR", "FRENZY", "BULLRUN", "BULLRUN_SL", "NOSTOP")' in eng   # (328) one list, 🖐 + 📥 · (343) + NOSTOP
+    assert 'MANUAL_EXIT_MODES = ("FIXED", "MOMENTUM", "FLOOR", "FRENZY", "BULLRUN", "BULLRUN_SL", "NOSTOP") + _slx.MODES' in eng   # (328) one list, 🖐 + 📥 · (343) + NOSTOP
     assert 'if exit_mode not in MANUAL_EXIT_MODES:' in eng[eng.index("    async def open_manual_position("):eng.index("    async def set_exit_override(")]
-    assert "in ('FIXED', 'FLOOR', 'FRENZY', 'BULLRUN', 'BULLRUN_SL', MANUAL_NOSTOP_MODE)) or _ovr_rt):" in eng and 'in ("FIXED", "FLOOR", "FRENZY", "BULLRUN", "BULLRUN_SL", MANUAL_NOSTOP_MODE)) or _ovr_m:' in eng   # realtime intercept + candle-loop branch
+    assert 'MANUAL_OWN_EXIT_MODES = ("FIXED", "FLOOR", "FRENZY", "BULLRUN", "BULLRUN_SL", MANUAL_NOSTOP_MODE) + _slx.MODES' in eng   # (817) one list for both paths
+    assert "in MANUAL_OWN_EXIT_MODES) or _ovr_rt):" in eng and "in MANUAL_OWN_EXIT_MODES) or _ovr_m:" in eng   # realtime intercept + candle-loop branch
     assert '{"RUNNER_TRAIL": "MANUAL_TRAIL", "FRENZY_TP": "MANUAL_TP"}.get(_fz_why, "MANUAL_SL")' in eng and 'short=(direction == "SHORT")' in eng
     assert "getattr(order, 'manual_exit_mode', None) == \"FRENZY\")" in eng                                   # the 12 h cap applies
     html = open(os.path.join(ROOT, "templates", "index.html"), encoding="utf-8").read()
-    assert html.count('<option value="FRENZY">🔥 Frenzy exit</option>') == 2 and "m === 'MOMENTUM' || m === 'FRENZY'" in html   # 🖐 + 📥 import pop-up (DECISION_LOG 328)
+    assert '<option value="FRENZY">' not in html   # (817) no longer offered (the sleeve is off); the engine keeps running the trades that have it
     # the leverage safety check: the 3 % stop is refused where the widest safe stop is tighter
     import asyncio, config as C, services.trading_engine as TE
     e = object.__new__(TE.TradingEngine); e.is_paper_mode = True

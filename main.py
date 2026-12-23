@@ -4016,6 +4016,33 @@ async def manual_import_orders(pair: str, direction: str):
         raise HTTPException(status_code=500, detail=f"import orders read failed: {e}")
 
 
+@app.get("/api/manual/exit_options")
+async def manual_exit_options(direction: str, leverage: float, pair: str = "", entry: Optional[float] = None):
+    """🎯 (DECISION_LOG 817): the active sleeves' exits for this side, each with its take profit / stop / time limit on this coin, or why it
+    cannot be used. entry = the position's entry price (blank = the price now). Read-only."""
+    if not (math.isfinite(leverage) and 1 <= leverage <= 125) or (entry is not None and not (math.isfinite(entry) and entry > 0)):
+        raise HTTPException(status_code=400, detail="leverage must be 1-125 and the entry a price")
+    return {"options": await trading_engine.exit_options(pair, direction, leverage, entry)}
+
+
+class ExitModeRequest(BaseModel):   # 🎯 (DECISION_LOG 817)
+    order_id: int
+    exit_mode: str
+
+
+@app.post("/api/orders/exit_mode")
+async def exit_mode_switch(request: ExitModeRequest, db: AsyncSession = Depends(get_db)):
+    """🎯 (DECISION_LOG 817): an open manual / imported trade switches to an active sleeve's exit. 400 = the readable refusal."""
+    try:
+        o = await trading_engine.set_manual_exit_mode(db, request.order_id, request.exit_mode)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        logger.error(f"[SLEEVE_EXIT] switch failed: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"exit switch failed: {e}")
+    return {"status": "ok", "order_id": o.id, "pair": o.pair, "direction": o.direction, "exit_mode": o.manual_exit_mode}
+
+
 class LiftBlockRequest(BaseModel):   # ⛔ (DECISION_LOG 343)
     order_id: int
 

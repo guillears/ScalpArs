@@ -78,7 +78,7 @@ def test_line_sits_under_the_exit_row_inside_the_modal():
 def test_greyed_boxes_carry_their_reason_and_submit_skips_them():
     ch = _span("function manualExitModeChanged()", "async function openManualPosition()")
     assert "sl.disabled = (m !== 'FIXED' && m !== 'BULLRUN_SL')" in ch      # unchanged rule (DL 320 / Bull-Run pins)
-    assert "tp.disabled = (m === 'MOMENTUM' || m === 'FRENZY' || m === 'BULLRUN' || m === 'BULLRUN_SL')" in ch
+    assert "tp.disabled = !['FIXED', 'FLOOR', 'NOSTOP'].includes(m)" in ch
     assert "manualExitFieldWhy(m, k)" in ch and "el.dataset.why = w" in ch and "el.title = w ?" in ch and "el.style.opacity" in ch
     conv = _span("function manualSlTpConv()", "// 🖐 Oct-20 (operator, DECISION_LOG 320)")
     assert "if (el.disabled) { c.textContent = el.dataset && el.dataset.why ? el.dataset.why : ''; return; }" in conv

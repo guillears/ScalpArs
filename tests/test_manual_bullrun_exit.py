@@ -168,10 +168,10 @@ def test_open_checks(monkeypatch):
 def test_wiring_both_paths_ui_and_override():
     eng = open(os.path.join(ROOT, "services", "trading_engine.py"), encoding="utf-8").read()
     ui = open(os.path.join(ROOT, "templates", "index.html"), encoding="utf-8").read()
-    assert eng.count('in ("FIXED", "FLOOR", "FRENZY", "BULLRUN", "BULLRUN_SL", MANUAL_NOSTOP_MODE)') == 1 and eng.count("in ('FIXED', 'FLOOR', 'FRENZY', 'BULLRUN', 'BULLRUN_SL', MANUAL_NOSTOP_MODE)") == 1   # (343) + NOSTOP
+    assert eng.count("in MANUAL_OWN_EXIT_MODES)") == 2 and 'MANUAL_OWN_EXIT_MODES = ("FIXED", "FLOOR", "FRENZY", "BULLRUN", "BULLRUN_SL", MANUAL_NOSTOP_MODE)' in eng   # (343) + NOSTOP
     assert eng.count("manual_bullrun_exit_for(") == 3                                   # def + monitor + realtime
     assert '(order.manual_exit_mode or "") == "BULLRUN_SL" and _br_unarmed' in eng            # an edit keeps the custom stop only before the arm
     assert "['MOMENTUM', 'FRENZY', 'BULLRUN', 'BULLRUN_SL'].includes" in ui and "['BULLRUN', 'BULLRUN_SL'].includes(o.manual_exit_mode || '')" in ui
-    assert '<option value="BULLRUN">🌊 Bull-Run exit</option><option value="BULLRUN_SL">🌊 Bull-Run TP + custom SL</option>' in ui
-    assert "sl.disabled = (m !== 'FIXED' && m !== 'BULLRUN_SL')" in ui and "m === 'BULLRUN' || m === 'BULLRUN_SL');" in ui
+    assert '<option value="BULLRUN">' not in ui and '<option value="BULLRUN_SL">' not in ui and '<option value="MOMENTUM">Momentum stack' not in ui           # (817) their sleeves are off: no longer offered
+    assert "sl.disabled = (m !== 'FIXED' && m !== 'BULLRUN_SL')" in ui and ui.count("tp.disabled = !['FIXED', 'FLOOR', 'NOSTOP'].includes(m);") == 2
     assert "m === 'BULLRUN_SL' ? `exit: BULL-RUN TP + CUSTOM SL" in ui and "body.exit_mode === 'BULLRUN_SL' && !(body.sl_pct > 0)" in ui

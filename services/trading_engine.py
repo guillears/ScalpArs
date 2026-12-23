@@ -67,6 +67,7 @@ from services import market_crash as _mkt_crash   # 🌋 (DECISION_LOG 693) MARK
 from services.distribution import distribution_trail_k_for   # 🪢 (DECISION_LOG 792) DIST trail k at the open
 from services.distribution import (DISTRIBUTION_SHORT, DISTRIBUTION_CLASS, distribution_enabled, distribution_params, distribution_exit_for,   # 📉 (586)
                                    max_hold_minutes as distribution_max_hold_minutes, ENTRY_MAX_LATE_S as DIST_ENTRY_MAX_LATE_S)
+from services import sleeve_exits as _slx   # 🎯 (DECISION_LOG 817) the active sleeves' exits on manual / imported trades
 from services import encore as _enc_rules   # 🔁💰 (DECISION_LOG 677) ENCORE_LONG pure rules
 from services import nospot as _nsp_rules   # 🚫🔭 (DECISION_LOG 727) NOSPOT_SHORT pure rules (EXACTLY the EXHAUSTION exit: EXHAUSTION_CLASS)
 from services.nospot import NOSPOT_SHORT, nospot_enabled, nospot_params   # 🚫🔭 (727)
@@ -762,6 +763,8 @@ def manual_own_stop_pct(th, exit_mode, fixed_sl_pct):
         if m == "BULLRUN":
             _w = manual_bullrun_worst_stop_pct(th)
             return abs(_w) if _w is not None else abs(float(getattr(th, 'manual_floor_sl_pct', -3.0) or -3.0))
+        if m in _slx.MODES:   # 🎯 (817) a sleeve's exit on a manual row
+            return _slx.own_stop_pct(th, m, fixed_sl_pct)
         if m in ("FIXED", "FLOOR") and fixed_sl_pct is not None and float(fixed_sl_pct) < 0:   # a profit-lock stop (≥ 0) is no loss stop
             return abs(float(fixed_sl_pct))
     except (TypeError, ValueError):
@@ -991,8 +994,9 @@ def manual_floor_for_leverage(th, leverage) -> float:
     return cfg
 
 
-MANUAL_EXIT_MODES = ("FIXED", "MOMENTUM", "FLOOR", "FRENZY", "BULLRUN", "BULLRUN_SL", "NOSTOP")   # 🖐 the exit modes a MANUAL row may carry (📥 328: the import too · 343: NOSTOP)
-MANUAL_EXIT_MODES_TXT = "FIXED, MOMENTUM, FLOOR, FRENZY, BULLRUN, BULLRUN_SL or NOSTOP"
+MANUAL_EXIT_MODES = ("FIXED", "MOMENTUM", "FLOOR", "FRENZY", "BULLRUN", "BULLRUN_SL", "NOSTOP") + _slx.MODES   # 🎯 (817) + the active sleeves' exits · 🖐 the exit modes a MANUAL row may carry (📥 328: the import too · 343: NOSTOP)
+MANUAL_EXIT_MODES_TXT = "FIXED, MOMENTUM, FLOOR, FRENZY, BULLRUN, BULLRUN_SL, NOSTOP, HT, WILLY, ENCORE, EXH or DIST"
+MANUAL_OWN_EXIT_MODES = ("FIXED", "FLOOR", "FRENZY", "BULLRUN", "BULLRUN_SL", MANUAL_NOSTOP_MODE) + _slx.MODES   # the MANUAL intercept of BOTH exit paths owns these (MOMENTUM alone falls through)
 MANUAL_TP_MODES = ("FIXED", "FLOOR", "NOSTOP")   # the modes whose exit is a fixed TP line (typed, or 📥 343 adopted from the app)
 
 
@@ -1044,6 +1048,20 @@ def manual_exit_levels(th, exit_mode, sl_pct, tp_pct, leverage):
                              f"−{manual_liquidation_distance_pct(leverage):.2f}%), too close to this trade's own stop ({_own:.2f}%) — "
                              f"lower the leverage or use a tighter stop")
     return sl, tp
+
+
+def sleeve_exit_leverage_refusal(th, mode, sl, leverage) -> Optional[str]:
+    """🎯 (817) why a sleeve's exit cannot run at this leverage, or None. A sleeve's own stop may be wider than manual_floor_sl_pct (HT −4), but it
+    must sit within MANUAL_LIQ_SAFETY of the liquidation distance and ≥ MANUAL_BACKSTOP_MIN_GAP_PCT inside the exchange safety stop. Pure."""
+    own = _slx.own_stop_pct(th, mode, sl)
+    if own is None:
+        return f"the {_slx.LABEL[mode]} has no stop"
+    liq = manual_liquidation_distance_pct(float(leverage))
+    if own > liq * MANUAL_LIQ_SAFETY + 1e-9:
+        return f"its −{own:.1f} % stop is not safe at {float(leverage):g}× (liquidation ≈ −{liq:.1f} %) — needs a lower leverage"
+    if bool(getattr(th, 'broker_backstop_enabled', False)) and own + MANUAL_BACKSTOP_MIN_GAP_PCT > order_backstop_pct(th, "MANUAL", mode, sl, leverage) + 1e-9:
+        return f"its −{own:.1f} % stop is too close to the exchange safety stop at {float(leverage):g}× — needs a lower leverage"
+    return None
 
 
 def manual_momentum_stop_pct() -> float:
@@ -12592,7 +12610,8 @@ class TradingEngine:
         A failed read keeps the last ATR and never fires an exit."""
         async with AsyncSessionLocal() as _s:
             rows = (await _s.execute(select(Order.id, Order.pair, Order.entry_price, Order.quantity, Order.entry_fee, Order.peak_pnl, Order.encore_atr1h, Order.encore_oi_shadow_at, Order.opened_at).where(and_(
-                Order.status == "OPEN", Order.entry_strategy == ENCORE_LONG, Order.is_paper == self.is_paper_mode)))).all()
+                Order.status == "OPEN", or_(Order.entry_strategy == ENCORE_LONG, and_(Order.entry_strategy == "MANUAL", Order.manual_exit_mode == "ENCORE")),   # 🎯 (817) + a manual trade on ENCORE's exit
+                Order.is_paper == self.is_paper_mode)))).all()
         mem = self.__dict__.setdefault('_encore_mem', {})
         for k in [k for k in mem if k not in {int(x.id) for x in rows}]:
             mem.pop(k, None)
@@ -19298,7 +19317,11 @@ class TradingEngine:
                 raise ValueError(f"{pair} may still carry a leftover reduce-only limit from an earlier close that could not be verified — "
                                  f"try again in a minute (or cancel it on Binance)")
         # 📥 (DECISION_LOG 328) the exit-mode checks (leverage floor, stop needed, backstop gap) live in manual_exit_levels — the import runs the same ones
-        sl, tp = manual_exit_levels(th, exit_mode, sl_pct, tp_pct, leverage)
+        if exit_mode in _slx.MODES:   # 🎯 (817) judged here on the settings; the levels are read off the price below, before the order is sent
+            sl = tp = None
+        else:
+            sl, tp = manual_exit_levels(th, exit_mode, sl_pct, tp_pct, leverage)
+        _slx_plan = None
         emergency = manual_emergency_pct(th, exit_mode, emergency_stop, emergency_stop_pct)   # 🖐 (343) NOSTOP only; None = no exchange stop at all
         _open_warning = None
         _dup = await db.execute(select(func.count(Order.id)).where(and_(Order.status == "OPEN", Order.pair == pair, Order.is_paper == self.is_paper_mode)))
@@ -19365,6 +19388,9 @@ class TradingEngine:
         tc = config.trading_config
         taker_fee_rate = getattr(tc, 'taker_fee', tc.trading_fee)
         notional_value = investment * leverage
+        if exit_mode in _slx.MODES:   # 🎯 (817) the sleeve's levels for this coin (refused here: nothing was sent)
+            _slx_plan = await self.sleeve_exit_plan(pair, exit_mode, direction, leverage, float(price))
+            sl, tp = _slx.row_values(_slx_plan)['pattern_fixed_sl_pct'], _slx.row_values(_slx_plan)['pattern_fixed_tp_pct']
         binance_order_id = None; _bk_algo_id = None
         _clicked_at = datetime.utcnow()
         # 📐 every stamp a momentum fill records (≤ 8 s of exchange reads) — taken BEFORE any order: in live nothing slow may sit
@@ -19538,6 +19564,8 @@ class TradingEngine:
                                              f"against it (it is placed as asked)")
                 except Exception as _bk_err:
                     logger.critical(f"[BACKSTOP_PLACE_FAILED] {pair} {direction} MANUAL: {_bk_err}")
+            if _slx_plan:   # 🎯 (817) WILLY's target from the real fill (never raises)
+                _slx_plan = _slx.at_fill(th, _slx_plan, actual_price, float(taker_fee_rate) * 100.0, self._rtp_maker())
             order = Order(
                 pair=pair, direction=direction, status="OPEN", entry_price=actual_price, investment=investment, leverage=leverage,
                 notional_value=notional_value, quantity=quantity, confidence="STRONG_BUY", entry_strategy="MANUAL",
@@ -19559,7 +19587,7 @@ class TradingEngine:
                 # a momentum fill carries, same formulas (pair_entry_stamps / market_entry_stamps / monitor_entry_stamps). Manual
                 # fills stay out of every systematic read (entry_strategy = MANUAL); their STOP widening never sees the entry ATR
                 # (exit_entry_atr_pct) — only the BULLRUN / BULLRUN_SL modes read it on purpose (stop width + trail, clamped at the leverage floor).
-                **_st,
+                **{**_st, **({k: v for k, v in _slx.row_values(_slx_plan).items() if k not in ('manual_exit_mode', 'pattern_fixed_sl_pct', 'pattern_fixed_tp_pct')} if _slx_plan else {})},   # 🎯 (817) WILLY's target / runner · ENCORE's ATR
                 **{f"manual_ob_{_k}": (_obm or {}).get(_k) for _k in OB_FIELDS},   # 📖 the order book at the click (None when unreadable)
             )
             try:   # 🛡 (DECISION_LOG 292 ①) the backstop record: live = what was placed (none when it failed — the sweep places + records it); paper = what live would place
@@ -19645,6 +19673,171 @@ class TradingEngine:
             pass
         return order
 
+    async def _sleeve_exit_inputs(self, pair, mode) -> dict:
+        """🎯 (817) the coin readings a sleeve's exit is built from, as the sleeve reads them (last CLOSED bars), kept 60 s per coin so the numbers
+        shown are the numbers applied. {} = unreadable (services.sleeve_exits.plan refuses with the reason). Never raises."""
+        if mode == "HT":
+            return {}
+        key, now = (pair, mode), time.monotonic()
+        memo = self.__dict__.setdefault('_slx_inputs', {})
+        hit = memo.get(key)
+        if hit and now - hit[0] < 60.0:
+            return hit[1]
+        out = {}
+        try:
+            ms = int(time.time() * 1000)
+            if mode in ("EXH", "DIST"):
+                T = ms // 900_000 * 900_000
+                if mode == "EXH":
+                    g = _exh_rules.grid5(await asyncio.wait_for(binance_service.fetch_exh_klines(pair, '5m', _exh_rules.KLINE_LIMIT, end_ms=T - 1), 8.0), T)
+                    if g:
+                        t15, _o, h15, l15, c15, _q = _exh_rules.agg15(*g)
+                        k = _exh_rules._k15_at(t15, T)
+                        a = _exh_rules.atr(h15, l15, c15, 14)[k] if k is not None else None
+                        out = {'atr_pct': a / c15[k] * 100.0} if a else {}
+                else:
+                    out = {'atr_pct': _dist_rules.features(await asyncio.wait_for(binance_service.fetch_exh_klines(pair, '15m', _dist_rules.K15_LIMIT, end_ms=T - 1), 8.0), T,
+                                                           config.trading_config.thresholds).get('atr_pct')}
+            elif mode == "ENCORE":
+                out = {'atr1h': _enc_rules.atr1h(await asyncio.wait_for(binance_service.fetch_exh_klines(pair, '1h', 17, end_ms=ms), 8.0), ms)}
+            else:   # WILLY: the live spike episode of the coin (none → refused) and the runner's two readings
+                f = _frenzy_flags.get(pair) or {}
+                if f.get('peak'):
+                    try:
+                        _k1 = await asyncio.wait_for(binance_service.get_ohlcv(f"{pair[:-4]}/USDT:USDT", '1h', 260), 8.0)
+                    except Exception:
+                        _k1 = None
+                    if not _k1:   # said as what it is, never as "no spike" (not remembered: retried on the next ask)
+                        return {'spike_high': f.get('peak'), 'trend_unread': True}
+                    out = {'spike_high': f.get('peak'), 'atr_pct': f.get('atr_pct'), 'gap': closed_ema_gap_pct(_k1, 20, 200)}
+        except Exception as e:
+            logger.warning(f"[SLEEVE_EXIT] {pair} {mode}: readings failed ({str(e)[:120]})")
+            out = {}
+        if any(v is not None for v in out.values()):   # a failed read is retried on the next ask, never remembered
+            if len(memo) > 200:
+                memo.clear()
+            memo[key] = (now, out)
+        return out
+
+    async def sleeve_exit_plan(self, pair, mode, direction, leverage, entry_px) -> dict:
+        """🎯 (817) services.sleeve_exits.plan for this coin + the leverage check. Raises ValueError (readable)."""
+        th, tc = config.trading_config.thresholds, config.trading_config
+        if _slx.SIDE.get(mode) == str(direction or "").upper() and _slx.sleeve_on(th, mode):
+            _own = _slx.own_stop_pct(th, mode) if mode not in _slx.LINE_MODES else None
+            _why = sleeve_exit_leverage_refusal(th, mode, None, leverage) if _own is not None else None
+            if _why:   # refused before any exchange read
+                raise ValueError(f"{_slx.LABEL[mode]}: {_why}")
+            inputs = await self._sleeve_exit_inputs(pair, mode)
+        else:
+            inputs = {}   # plan() names the reason
+        p = _slx.plan(th, mode, direction, entry_px, inputs, float(getattr(tc, 'taker_fee', tc.trading_fee) or 0.0) * 100.0, self._rtp_maker())
+        _why = sleeve_exit_leverage_refusal(th, mode, p['sl'], leverage)
+        if _why:
+            raise ValueError(f"{_slx.LABEL[mode]}: {_why}")
+        return p
+
+    async def exit_options(self, pair, direction, leverage, entry_px=None) -> list:
+        """🎯 (817) GET /api/manual/exit_options: every ACTIVE sleeve's exit for this side with its take profit, stop and time limit in plain
+        numbers (P&L % net of fees + price), or why it cannot be used. Read-only."""
+        th, tc = config.trading_config.thresholds, config.trading_config
+        d, tf = str(direction or "").upper(), float(getattr(tc, 'taker_fee', tc.trading_fee) or 0.0)
+        pair = normalize_manual_pair(pair) if pair else ""
+        e = entry_px
+        if not e and len(pair) > 4:
+            try:
+                e = await self._add_live_price(pair, f"{pair[:-4]}/USDT:USDT")
+            except Exception:
+                e = None
+
+        async def _one(m):
+            o = dict(mode=m, label=_slx.LABEL[m], ok=False, why=None)
+            try:
+                if len(pair) <= 4:
+                    raise ValueError("type the pair first")
+                p = await self.sleeve_exit_plan(pair, m, d, float(leverage), e)
+                px = lambda pct, rate: price_at_pnl(d, e, 1.0, float(e) * tf, pct, rate) if pct is not None else None
+                o.update(ok=True, sl_pct=p['sl'], tp_pct=p['tp'], sl_price=px(p['sl'], tf), tp_price=px(p['tp'], self._rtp_maker()),
+                         hold_min=p['hold_min'], entry_price=float(e), **_slx.texts(th, p, e))
+            except ValueError as err:
+                o['why'] = str(err).removeprefix(f"{_slx.LABEL[m]}: ")
+            except Exception as err:
+                logger.error(f"[SLEEVE_EXIT] {pair} {m}: option failed ({err!r})")
+                o['why'] = "could not be read right now"
+            return o
+        return list(await asyncio.gather(*[_one(m) for m in _slx.MODES if _slx.SIDE[m] == d and _slx.sleeve_on(th, m)]))
+
+    async def set_manual_exit_mode(self, db: AsyncSession, order_id: int, exit_mode: str):
+        """🎯 (817) ✎ switch an OPEN 🖐 / 📥 manual trade to an active sleeve's exit: levels from its own entry price, the time limit still counted
+        from its opening. Refused: a bot trade · an exit that would close it at once · a trade being closed / added to. Raises ValueError.
+        Runs inside the pair's open lock: an ➕ add cannot move the entry / size between the reads and the save."""
+        pair = (await db.execute(select(Order.pair).where(Order.id == int(order_id)))).scalar_one_or_none()
+        async with self._pair_open_guard(pair, 30.0):
+            return await self._set_manual_exit_mode(db, order_id, exit_mode)
+
+    async def _set_manual_exit_mode(self, db: AsyncSession, order_id: int, exit_mode: str):
+        mode = str(exit_mode or "").upper().strip()
+        order = (await db.execute(select(Order).where(Order.id == int(order_id)).execution_options(populate_existing=True))).scalar_one_or_none()
+        if mode not in _slx.MODES:
+            raise ValueError("pick one of the active sleeves' exits")
+        if order is None or order.status != "OPEN":
+            raise ValueError("the position is not open")
+        if bool(order.is_paper) != bool(self.is_paper_mode):
+            raise ValueError("that position belongs to the other mode (paper / live)")
+        if (order.entry_strategy or "") != "MANUAL":
+            raise ValueError("a sleeve's exit can be picked only on manual / imported trades — a bot trade keeps its own (or type a stop / target)")
+        if getattr(order, 'closing_in_progress', False) or order.id in _exit_retry_queue:
+            raise ValueError("this position is being closed right now — nothing to edit")
+        if order.id in (self.__dict__.get('_add_hold') or ()):
+            raise ValueError("an add is in progress on this trade — try again in a few seconds")
+        if not order.leverage or float(order.leverage) <= 0:
+            raise ValueError("this position has no leverage on record — cannot judge a safe stop")
+        th, tc = config.trading_config.thresholds, config.trading_config
+        tf = float(getattr(tc, 'taker_fee', tc.trading_fee) or 0.0)
+        p = await self.sleeve_exit_plan(order.pair, mode, order.direction, float(order.leverage), order.entry_price)
+        price = await self._add_live_price(order.pair, f"{order.pair[:-4]}/USDT:USDT")
+        pnl = pnl_pct_net(order.direction, order.entry_price, order.quantity, order.entry_fee, price, tf) if price else None
+        if pnl is None:
+            raise ValueError("the current price of this position is not available — try again in a moment")
+        held = _held_minutes(order.opened_at)
+        if held is not None and held >= p['hold_min']:
+            raise ValueError(f"this trade is already older than the {_slx.LABEL[mode]}'s time limit — it would close at once")
+        vals = _slx.row_values(p)
+        if mode in _slx.LINE_MODES:
+            now_why = "stop" if pnl <= p['sl'] else "take profit" if pnl >= p['tp'] else None
+        else:
+            r, _ = _slx.exit_for(th, dict(vals, entry_price=order.entry_price, quantity=order.quantity, entry_fee=order.entry_fee, entry_atr_pct=order.entry_atr_pct),
+                                 price, pnl, max(float(order.peak_pnl or 0.0), pnl), held, tf, encore_atr=p['encore_atr'])
+            now_why = {"MANUAL_SL": "stop", "MANUAL_TP": "take profit", "MANUAL_TRAIL": "trailing stop"}.get(r, r)
+        if now_why:
+            raise ValueError(f"the trade is at {pnl:+.2f}% now — the {_slx.LABEL[mode]} would close it at once ({now_why}). Use Close now, or another exit")
+        if order.id in _exit_retry_queue or order.id in (self.__dict__.get('_add_hold') or ()):   # the reads above took seconds: asked again right before anything changes
+            raise ValueError("this position is being closed or added to right now — nothing changed")
+        prev = f"MANUAL:{order.manual_exit_mode or 'FIXED'} sl={order.pattern_fixed_sl_pct} tp={order.pattern_fixed_tp_pct}"[:40]
+        if getattr(order, 'protective_tp_order_id', None) or getattr(order, 'resting_tp_price', None) is not None:
+            w = await self._rtp_withdraw(order.id, "exit switched")   # as set_exit_override: the old limit goes first
+            if w == 'FILLED':
+                raise ValueError("the take profit already filled — the position is closing, nothing changed")
+        res = await db.execute(update(Order).where(and_(Order.id == order.id, Order.status == "OPEN", Order.closing_in_progress == False, Order.entry_price == order.entry_price, Order.quantity == order.quantity))  # noqa: E712
+                               .values(**vals, exit_override_prev=prev, exit_override_at=None, resting_tp_pinned_price=None, manual_emergency_stop_pct=None)
+                               .execution_options(synchronize_session=False))
+        await locked_commit(db)
+        if not (res.rowcount or 0):
+            raise ValueError("the position was closed or changed while this was being saved — nothing changed")
+        await db.refresh(order)
+        self.__dict__.setdefault('_encore_mem', {}).pop(int(order.id), None)
+        self.__dict__['_bk_reprice_at'] = -1e18   # the exchange safety stop follows the new stop on the monitor's next pass
+        try:
+            await self.update_orders_cache(db)
+        except Exception as e:
+            logger.error(f"[SLEEVE_EXIT] {order.pair}: saved, cache rebuild failed ({e}) — the monitor loop picks it up")
+        try:
+            if rtp_row_target(th, order, held) is not None:
+                await self._rtp_heal(order.id)
+        except Exception as e:
+            logger.error(f"[SLEEVE_EXIT] {order.pair} #{order.id}: resting TP placement failed ({e!r}) — the software TP runs")
+        logger.warning(f"[SLEEVE_EXIT] {order.pair} {order.direction} #{order.id}: exit switched to {mode} — stop {p['sl']}% / target {p['tp']} (was {prev}; P&L now {pnl:+.2f}%)")
+        return order
+
     async def set_exit_override(self, db: AsyncSession, order_id: int, sl_pct=None, tp_pct=None):
         """✎ Oct-2 (DECISION_LOG 182; operator: "a solution to override the current SL and TP system, kind of an edit of the current
         setting") — replace an OPEN position's exit with the operator's own stop / target, both as P&L % NET of fees (the convention
@@ -19697,6 +19890,7 @@ class TradingEngine:
                 raise ValueError("type a stop too: this trade has no fixed stop of its own to keep (its current exit is the "
                                  + ("momentum stack" if is_manual and (order.manual_exit_mode or "") == "MOMENTUM" else
                                     "Bull-Run exit" if is_manual and (order.manual_exit_mode or "") in ("BULLRUN", "BULLRUN_SL") else
+                                    f"{_slx.LABEL[order.manual_exit_mode]}" if is_manual and (order.manual_exit_mode or "") in _slx.MODES else
                                     "Frenzy exit" if is_manual else "bot's own exit") + ")")
             sl = float(order.pattern_fixed_sl_pct)
         if sl < floor:
@@ -20858,7 +21052,12 @@ class TradingEngine:
         tf = float(getattr(tc, 'taker_fee', tc.trading_fee) or 0.0)
         entry_fee = notional * tf   # ESTIMATE: the app order's real fee (maker / taker, BNB discount) is not read here (DECISION_LOG 329)
         # the exit: the SAME checks as the 🖐 pop-up at the position's own leverage (floor, stop needed, backstop gap)
-        sl, tp = manual_exit_levels(th, exit_mode, sl_pct, tp_pct, float(lev))
+        _slx_plan = None
+        if exit_mode in _slx.MODES:   # 🎯 (817) the sleeve's levels, from Binance's average entry
+            _slx_plan = await self.sleeve_exit_plan(pair, exit_mode, direction, float(lev), entry)
+            sl, tp = _slx.row_values(_slx_plan)['pattern_fixed_sl_pct'], _slx.row_values(_slx_plan)['pattern_fixed_tp_pct']
+        else:
+            sl, tp = manual_exit_levels(th, exit_mode, sl_pct, tp_pct, float(lev))
         price = await self._add_live_price(pair, symbol)   # the exits' source: the websocket tick ≤ 5 s, else REST
         if price is None:
             try:
@@ -20871,7 +21070,7 @@ class TradingEngine:
         _own = manual_own_stop_pct(th, exit_mode, sl)   # the stop the mode carries (positive); MOMENTUM → the stack's widest
         if exit_mode == "MOMENTUM":
             _own = abs(manual_momentum_stop_pct())
-        _lvl = import_level_refusal(pnl_now, (-_own if _own is not None else None), tp)
+        _lvl = import_level_refusal(pnl_now, (-_own if _own is not None else None), (_slx_plan['tp'] if _slx_plan else tp))
         if _lvl:
             raise ValueError(_lvl)
         if emergency is not None:   # 🖐 (343) the emergency stop: not already through, and strictly inside liquidation (Binance's own figure)
@@ -21135,6 +21334,8 @@ class TradingEngine:
                                        + (f"; {_stop_txt} was KEPT" if (_stop_txt and _kept) else (f"; {_stop_txt} was withdrawn" if _stop_txt else ""))
                                        + ". Check it in the app; the position is untracked again — import it again.")
             fields = dict(_st)
+            if _slx_plan:   # 🎯 (817) WILLY's target / runner · ENCORE's ATR (the stop / TP lines are written below)
+                fields.update(_slx.row_values(_slx_plan))
             fields.update(
                 pair=pair, direction=direction, status="OPEN", entry_price=entry, investment=investment, leverage=float(lev),
                 notional_value=notional, quantity=qty, current_price=float(price), confidence="STRONG_BUY", entry_strategy="MANUAL",
@@ -23708,6 +23909,8 @@ class TradingEngine:
                 max_hold = distribution_max_hold_minutes(config.trading_config.thresholds)
             elif (order.entry_strategy or "") in ENCORE_CLASS:   # 🔁💰 (677) its OWN 5-day time exit (encore_max_hold_hours)
                 max_hold = encore_max_hold_minutes(config.trading_config.thresholds)
+            elif _slx.is_mode(order.entry_strategy, getattr(order, 'manual_exit_mode', None)):   # 🎯 (817) the sleeve's own time limit
+                max_hold = _slx.max_hold_minutes(config.trading_config.thresholds, order.manual_exit_mode)
             elif (order.entry_strategy or "") in FRENZY_STRATEGIES or ((order.entry_strategy or "") == "MANUAL" and getattr(order, 'manual_exit_mode', None) == "FRENZY"):   # 🔥 FRENZY (and a manual trade on the FRENZY exit): the tested 12 h cap (frenzy_max_hold_minutes; 0 = global)
                 _fz_mh = int(float(getattr(config.trading_config.thresholds, 'frenzy_max_hold_minutes', 720) or 0))
                 if _fz_mh > 0:
@@ -23779,7 +23982,7 @@ class TradingEngine:
             # the cache (rebuilt by the edit itself) is read too, as the recovery-hold block above does.
             _ovr_c = cached if (cached and cached.get('exit_override_at') is not None and getattr(order, 'exit_override_at', None) is None) else None
             _ovr_m = getattr(order, 'exit_override_at', None) is not None or _ovr_c is not None
-            if ((order.entry_strategy or "") == "MANUAL" and (getattr(order, 'manual_exit_mode', None) or "FIXED") in ("FIXED", "FLOOR", "FRENZY", "BULLRUN", "BULLRUN_SL", MANUAL_NOSTOP_MODE)) or _ovr_m:
+            if ((order.entry_strategy or "") == "MANUAL" and (getattr(order, 'manual_exit_mode', None) or "FIXED") in MANUAL_OWN_EXIT_MODES) or _ovr_m:
                 if True:
                     # 🖐 MANUAL with its own exit (Custom / Floor / Frenzy): the realtime path owns the exit, but (reviews) the PEAK must
                     # reach the DB — a restart rebuilt the cache with peak 0 and an armed Frenzy trail fell back to the bare stop — and a
@@ -23804,7 +24007,12 @@ class TradingEngine:
                                                                                       config.trading_config.thresholds, order.leverage,
                                                                                       getattr(self, 'is_paper_mode', True),
                                                                                       custom_sl=(getattr(order, 'pattern_fixed_sl_pct', None) if getattr(order, 'manual_exit_mode', None) == "BULLRUN_SL" else None))
-                        else:   # FIXED / FLOOR: the operator's SL / TP stored on the row
+                        elif getattr(order, 'manual_exit_mode', None) in ("WILLY", "ENCORE") and _mf_lbl == "MANUAL" and _ovr_c is None:   # 🎯 (817) the sleeve's own exit
+                            _enc_a, _enc_x = self.encore_rt(order.id, order)
+                            _mf_reason, _mf_line = _slx.exit_for(config.trading_config.thresholds, order, current_price, _mf_pnl, _mf_peak, _held_minutes(order.opened_at),
+                                                                 getattr(config.trading_config, 'taker_fee', config.trading_config.trading_fee), _enc_a, _enc_x)
+                            _mf_close = _mf_reason is not None; _mf_line = float('nan') if _mf_line is None else _mf_line
+                        else:   # FIXED / FLOOR: the operator's SL / TP stored on the row (HT / EXH / DIST, 817: the sleeve's)
                             _mf_tp = _ovr_c.get('pattern_fixed_tp_pct') if _ovr_c else getattr(order, 'pattern_fixed_tp_pct', None)
                             _mf_sl = _ovr_c.get('pattern_fixed_sl_pct') if _ovr_c else getattr(order, 'pattern_fixed_sl_pct', None)
                             # 🎯 (DECISION_LOG 310) a resting TP alive on this row (MANUAL FIXED / override TP) → the software TP is the
@@ -27812,7 +28020,7 @@ class TradingEngine:
             # alt mechanism may touch it. Mirrors the BULLRUN intercept (continue outside the try). MOMENTUM mode falls through.
             _ovr_rt = order_info.get('exit_override_at') is not None   # ✎ the operator's own stop / target replaced this trade's exit
             if (((order_info.get('entry_strategy') or '') == 'MANUAL'
-                    and (order_info.get('manual_exit_mode') or 'FIXED') in ('FIXED', 'FLOOR', 'FRENZY', 'BULLRUN', 'BULLRUN_SL', MANUAL_NOSTOP_MODE)) or _ovr_rt):
+                    and (order_info.get('manual_exit_mode') or 'FIXED') in MANUAL_OWN_EXIT_MODES) or _ovr_rt):
                 try:
                     _mn_peak = max(order_info.get('peak_pnl', 0) or 0, pnl_pct)
                     order_info['peak_pnl'] = _mn_peak
@@ -27832,6 +28040,10 @@ class TradingEngine:
                                                                            custom_sl=(_mn_sl if order_info.get('manual_exit_mode') == 'BULLRUN_SL' else None))
                         _mn_reason = _br_why if _br_c else None
                         _mn_sl, _mn_tp = round(_br_line, 4), None   # for the log line
+                    elif order_info.get('manual_exit_mode') in ("WILLY", "ENCORE") and _mn_lbl == "MANUAL" and not _ovr_rt:   # 🎯 (817) the sleeve's own exit
+                        _enc_a, _enc_x = self.encore_rt(order_id, order_info)
+                        _mn_reason, _mn_sl = _slx.exit_for(config.trading_config.thresholds, order_info, current_price, pnl_pct, _mn_peak, _held_minutes(order_info.get('opened_at')),
+                                                           getattr(config.trading_config, 'taker_fee', config.trading_config.trading_fee), _enc_a, _enc_x)
                     else:
                         # 🎯 (DECISION_LOG 310) a resting TP alive (MANUAL FIXED / override TP) → the software TP is the safety net only
                         _rtp_on_mn = self._rtp_alive(order_id, pair=pair, opened_at=order_info.get('opened_at'))

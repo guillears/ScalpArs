@@ -47,6 +47,7 @@ from services.flatbase import FLATBASE_CLASS as _FB_CLS, paid_funding_pct as _fb
 from services.exhaustion import EXHAUSTION_CLASS as _EXH_CLS
 from services.distribution import DISTRIBUTION_CLASS as _DIST_CLS
 _PRICE_LEVEL_STOP_CLASS = tuple(_FB_CLS) + tuple(_EXH_CLS) + tuple(_DIST_CLS)
+from services.golive_guards import algo_order_fired   # 🛡 (DECISION_LOG 816)
 from services.golive_guards import RECONCILE_INTERVAL_TICKS, RECONCILE_FALLBACK_AFTER_SKIPS, RECONCILE_FALLBACK_EVERY   # 🔎 (DECISION_LOG 321)
 from services.indicators import calculate_indicators, get_signal
 from services.websocket_tracker import websocket_tracker
@@ -4362,6 +4363,8 @@ async def _close_orphan_orders(db: AsyncSession, binance_pairs: set) -> list:
                 _rtp_pre_px = await _get_actual_fill_price(order)
                 if getattr(order, 'backstop_algo_id', None):
                     _rtp_pre_bk = await trading_engine._rtp_io(binance_service.query_backstop_stop(order.backstop_algo_id), f"{order.pair} backstop query")
+                    if _rtp_pre_bk is None:   # 🛡 (816 review) one slow answer must not book a fired stop as EXTERNAL_CLOSE: read once more
+                        _rtp_pre_bk = await trading_engine._rtp_io(binance_service.query_backstop_stop(order.backstop_algo_id), f"{order.pair} backstop query (2nd)")
                 try:
                     await locked_commit(db)   # earlier rows' bookings are committed first: a rollback below only ever undoes THIS row
                 except Exception as _pc_err:
@@ -4397,14 +4400,17 @@ async def _close_orphan_orders(db: AsyncSession, binance_pairs: set) -> list:
                 # whether it TRIGGERED — that close is the dead-man's brake firing while the
                 # bot was down/blind. Recorded as BACKSTOP_STOP (own close_reason: rides the
                 # CSV, close-reason tables and post-exit regret whitelists). STANDING RULE:
-                # ANY live BACKSTOP_STOP = investigate the OUTAGE (deploy/crash/WS/ban), not
-                # the trade — the software layer was dead at that moment.
+                # ANY live BACKSTOP_STOP = check for an OUTAGE first (deploy/crash/WS/ban); a fast
+                # spike through both stops can also fire it (816).
                 if getattr(order, 'backstop_algo_id', None):
                     try:
                         _bk_st = (_rtp_pre_bk if _rtp_pre_bk != "unread" else await binance_service.query_backstop_stop(order.backstop_algo_id))
-                        if _bk_st and str(_bk_st.get('algoStatus', '')).upper() == 'TRIGGERED':
+                        _bk_seen = "Binance answer: " + (str({k: _bk_st.get(k) for k in ('algoStatus', 'actualOrderId', 'actualPrice', 'triggerTime', 'workingType')})
+                                                         if isinstance(_bk_st, dict) else "unreadable")   # 🛡 (816) the evidence, either way
+                        if algo_order_fired(_bk_st):
                             order.close_reason = "BACKSTOP_STOP"
-                            logger.critical(f"[BACKSTOP_FIRED] {order.pair}: resting stop TRIGGERED while the bot was blind — recorded BACKSTOP_STOP (algoId={order.backstop_algo_id})")
+                            logger.critical(f"[BACKSTOP_FIRED] {order.pair}: the resting exchange stop fired before the bot closed — recorded BACKSTOP_STOP "
+                                            f"(algoId={order.backstop_algo_id} · {_bk_seen})")
                             # backstop fires get the 45min post-exit tracking: registered below, once the row is fully booked (DECISION_LOG 419)
                         else:
                             # review fix: NOT triggered (or unknown) → the resting stop is an
@@ -4414,7 +4420,7 @@ async def _close_orphan_orders(db: AsyncSession, binance_pairs: set) -> list:
                                 await trading_engine._rtp_io(binance_service.cancel_backstop_stop(order.pair, order.backstop_algo_id), f"{order.pair} backstop cancel")
                             else:
                                 await binance_service.cancel_backstop_stop(order.pair, order.backstop_algo_id)
-                            logger.warning(f"[BACKSTOP_ORPHAN_CANCELED] {order.pair}: external close with non-triggered backstop — canceled algoId={order.backstop_algo_id}")
+                            logger.warning(f"[BACKSTOP_ORPHAN_CANCELED] {order.pair}: external close, backstop {'not triggered' if isinstance(_bk_st, dict) else 'status UNKNOWN (no answer)'} — canceled algoId={order.backstop_algo_id} · {_bk_seen}")
                     except Exception as _bk_q_err:
                         logger.error(f"[BACKSTOP_QUERY_FAILED] {order.pair}: {_bk_q_err}")
                 # 🎯 (DECISION_LOG 296) a resting TP on the row: cancel + read it FIRST — a filled TP is the reason the position is gone
@@ -4511,7 +4517,7 @@ async def _close_orphan_orders(db: AsyncSession, binance_pairs: set) -> list:
                 if _rtp_lock is not None:
                     await locked_commit(db)   # 🎯 (296) committed INSIDE the close lock — the gate's close re-reads CLOSED and skips
                 closed.append({"pair": order.pair, "direction": order.direction, "pnl": order.pnl, "id": order.id, "strategy": order.entry_strategy})
-                logger.warning(f"[RECONCILE] {order.pair} {order.direction}: closed as EXTERNAL_CLOSE @ {order.exit_price} (not found on Binance)")
+                logger.warning(f"[RECONCILE] {order.pair} {order.direction}: closed as {order.close_reason} @ {order.exit_price} (not found on Binance)")
             except Exception as e:
                 logger.error(f"[RECONCILE] {order.pair} {order.direction}: failed to close orphan order {order.id}: {e}")
                 # #12: a half-booked row must never ride the next row's commit — drop its Transaction and its pending changes

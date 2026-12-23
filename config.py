@@ -551,9 +551,9 @@ class SignalThresholds(BaseModel):
     # 🛡 Aug-11 BROKER BACKSTOP — resting exchange-side STOP_MARKET per LIVE position via the
     # Algo Order API (POST /fapi/v1/algoOrder; -4120 was Binance's MANDATORY conditional-order
     # migration, NOT an account defect — DECISION_LOG 2026-08-11 (6)). Dead-man's brake for
-    # deploy/crash/WS-starve/ban windows: WIDE by design (never races the software stops; fires
-    # only when the bot cannot act). Fires reconcile as close_reason BACKSTOP_STOP (own row in
-    # close-reason tables + post-exit regret whitelists — ANY live fire = investigate the outage).
+    # deploy/crash/WS-starve/ban windows: just beyond the bot's own stop, on the traded price (816): fires when
+    # the bot cannot act, or on a fast spike through both stops. Fires reconcile as close_reason BACKSTOP_STOP (own row in
+    # close-reason tables + post-exit regret whitelists — ANY live fire = check for an outage first).
     # Paper mode: fully dormant. Arm ONLY at go-live, after the testnet contract test passes.
     broker_backstop_enabled: bool = False
     broker_backstop_pct: float = 2.5   # trigger distance (% of entry px) ≈ caps bot-dead tail at ~50% of one slot's margin at 20x
@@ -566,7 +566,7 @@ class SignalThresholds(BaseModel):
     # 🛡 2026-10-12 (DECISION_LOG 271, operator): paper = live. The bot-side −2.2 % floor no longer touches FRENZY / WILLY exits (it was
     # live-only: WILLY's paper "no stop" was a hidden −2.2 % stop live and FRENZY's −3 became −2.2). Each sleeve's OWN stop applies in
     # both modes; the exchange safety stop rests per order just beyond it (order_backstop_pct: own stop + 0.5 %, ≥ this value, ≤ 92 % of
-    # the liquidation distance at the order's leverage), so it fires only when the bot cannot act.
+    # the liquidation distance at the order's leverage), so it fires when the bot cannot act (or on a spike through both, 816).
     # ⭐ OPTION-D 3-layer exit for SPIKE_CHASE longs (replaces the normal long exit stack):
     # L1 fixed SL (MIRA-1 wicked -0.71 pre +17.4; SWARMS breathed -0.75 pre +0.91 — two
     # documented winner-breaths through -0.70; dud premium ~0.5pp/fire accepted).

@@ -3,7 +3,7 @@
 PURE helpers only (no I/O, no config import): the engine / main.py wire them to the exchange and the DB. Kept in one module so the
 tests pin the money-safety rules without a running engine.
 
-  ① per-order backstop record + re-place on change   → backstop_trigger_price · backstop_needs_replace · algo_status_resting
+  ① per-order backstop record + re-place on change   → backstop_trigger_price · backstop_needs_replace · algo_status_resting · algo_order_fired (816)
   ② untracked Binance positions                      → find_untracked_positions · untracked_action
   ④ safe paper → live switch                         → preflight_failures
   ⑤ stop-0 guard                                     → bot_stop_errors · sanitize_bot_stops
@@ -20,6 +20,10 @@ BACKSTOP_REPLACE_TRIGGER_TOL = 0.0002
 BACKSTOP_REPLACE_RETRY_S = 60.0          # a failed re-place is retried at most once a minute per order (never hammer the exchange)
 BACKSTOP_REPRICE_INTERVAL_S = 30.0       # the re-price check runs at most every 30 s (the heal sweep itself runs every monitor pass)
 ALGO_RESTING_STATUSES = ("NEW",)         # Binance algo order statuses that are still resting on the book
+# 🛡 (DECISION_LOG 816) the price the resting stop watches: the TRADED price, the one the bot's own stop reads. On the mark price it fired
+# first when the two split (live DIAUSDT short 12-23: traded high +4.6 %, mark +7.0 %, bot stop 6 %, resting stop 6.5 %).
+BACKSTOP_WORKING_TYPE = "CONTRACT_PRICE"
+ALGO_FIRED_STATUSES = ("TRIGGERING", "TRIGGERED", "FINISHED")   # the trigger fired (the docs list no full set → algo_order_fired reads the order id too)
 BACKSTOP_REPLACE_MAX_PER_PASS = 2        # live re-places per sweep pass (~4 exchange calls each) — a config change never stalls the 1 Hz monitor
 BACKSTOP_HEAL_RETRY_S = 10.0             # the heal sweep retries a FAILED placement at most every 10 s per order (was every pass)
 # the heal sweep leaves an order alone while the bot's OWN close is in flight (close_position nulls the backstop id right before its market
@@ -87,6 +91,17 @@ def algo_status_resting(query_result) -> bool:
     if not isinstance(query_result, dict):
         return False
     return str(query_result.get("algoStatus", "")).upper() in ALGO_RESTING_STATUSES
+
+
+def algo_order_fired(query_result) -> bool:
+    """🛡 (DECISION_LOG 816) a query_backstop_stop() answer says the trigger FIRED: Binance fills actualOrderId only then ("Empty string if
+    not triggered; orderId if triggered"), whatever algoStatus reads after the fill (FINISHED = filled or canceled in the
+    matching engine: the trigger fired, the fill itself is booked from the trades). None / unreadable → False (unknown is not 'fired')."""
+    if not isinstance(query_result, dict):
+        return False
+    if str(query_result.get("actualOrderId") or "").strip() not in ("", "0", "None"):
+        return True
+    return str(query_result.get("algoStatus", "")).upper() in ALGO_FIRED_STATUSES
 
 
 def _pair_of(symbol) -> str:

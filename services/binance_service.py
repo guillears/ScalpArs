@@ -10,6 +10,7 @@ import re
 import math
 import time
 from config import settings, trading_config
+from services.golive_guards import BACKSTOP_WORKING_TYPE   # 🛡 (DECISION_LOG 816) pure module, no import cycle
 from datetime import datetime
 
 logger = logging.getLogger(__name__)
@@ -1577,7 +1578,7 @@ class BinanceService:
                 'type': 'STOP_MARKET',
                 'triggerPrice': _trig,
                 'closePosition': 'true',
-                'workingType': 'MARK_PRICE',
+                'workingType': BACKSTOP_WORKING_TYPE,   # 🛡 (DECISION_LOG 816) the traded price, like the bot's own stop
                 'priceProtect': 'TRUE',
             })
             _aid = res.get('algoId') if isinstance(res, dict) else None
@@ -1594,7 +1595,7 @@ class BinanceService:
                         'algoType': 'CONDITIONAL', 'symbol': pair,
                         'side': 'SELL' if direction == 'LONG' else 'BUY',
                         'type': 'STOP_MARKET', 'triggerPrice': _trig,
-                        'closePosition': 'true', 'workingType': 'MARK_PRICE', 'priceProtect': 'TRUE',
+                        'closePosition': 'true', 'workingType': BACKSTOP_WORKING_TYPE, 'priceProtect': 'TRUE',
                     })
                     _aid = res.get('algoId') if isinstance(res, dict) else None
                     if _aid:

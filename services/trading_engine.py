@@ -18582,8 +18582,8 @@ class TradingEngine:
         # Create order record
         # Aug-11 🛡 BROKER BACKSTOP (live only): resting exchange-side STOP_MARKET via the
         # Algo Order API — dead-man's brake for deploy/crash/WS-starve/ban windows. WIDE by
-        # design (per order since 271: broker_backstop_pct, FRENZY / WILLY own stop + 0.5, from the ACTUAL fill px) so it never races the software
-        # stops; fires only when the bot cannot act. Failure = position still opens on
+        # design (per order since 271: broker_backstop_pct, FRENZY / WILLY own stop + 0.5, from the ACTUAL fill px) just beyond the software
+        # stop, on the traded price (816); fires when the bot cannot act or on a spike through both. Failure = position still opens on
         # software stops, but counted + CRITICAL (never silent — the flip-bug lesson).
         if (not self.is_paper_mode and actual_price and actual_price > 0
                 and bool(getattr(config.trading_config.thresholds, 'broker_backstop_enabled', False))):

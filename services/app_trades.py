@@ -516,9 +516,9 @@ def attribute_episode(ep: Episode, rows: List[RowView], now_ms: int, symbol_orde
     for r in members:
         if any(f in (r.notes or "") for f in ("RTP_FILL_UNVERIFIED", "RTP_SETTLE_BLOCKED")):
             return Verdict("AMBIGUOUS", f"bot row #{r.id} was booked on an unverified exit ({r.notes})", members)
-        if str(r.close_reason or "").upper() == "EXTERNAL_CLOSE" and not (
+        if str(r.close_reason or "").upper() in ("EXTERNAL_CLOSE", "BACKSTOP_STOP") and not (
                 r.exit_price and any(abs(px - r.exit_price) <= EXT_PX_TOL * r.exit_price for px in close_price_candidates(ep))):
-            return Verdict("AMBIGUOUS", f"bot row #{r.id} (EXTERNAL_CLOSE) was booked at {r.exit_price}, no Binance fill at that price "
+            return Verdict("AMBIGUOUS", f"bot row #{r.id} ({r.close_reason}) was booked at {r.exit_price}, no Binance fill at that price "
                                         f"(fallback price)", members)
     last_close = ep.closes()[-1].fill.t if ep.closes() else ep.end_ms
     sold_by_bot = any(r.close_ms is not None and abs(last_close - r.close_ms) <= SOLD_BY_BOT_MS for r in members)

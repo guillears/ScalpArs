@@ -183,20 +183,40 @@ def is_exec_lines(lines) -> bool:
     return any(str(x).startswith(EXEC_PREFIX) for x in str(lines or "").split("+"))
 
 
-def load_blocked(paths=None, since_ms=None, exec_rows=False):
-    """→ one row per (pair, sleeve, bar): te (refusal + 8 s), E (price 0.10 % against the trade), lines, sole, snapshot dict.
-    🚦 (660) exec_rows False (default — every filter reader, gate and study) drops the EXEC_ rows; True keeps ONLY them (key prefix "X|")."""
+_FRAMES = {}      # (833) the BLOCKED rows of the last file set read in this process: several scouts of one opportunity_scout run read the same exports
+
+
+def _blocked_frames(paths):
+    """[BLOCKED rows of each export] — read once per process while no file changes (path, mtime, size). Callers must not modify the frames."""
+    paths = list(paths)
+    try:
+        key = tuple((str(p), os.stat(p).st_mtime_ns, os.stat(p).st_size) for p in paths)
+    except OSError:
+        key = None
+    if key is not None and key in _FRAMES:
+        return _FRAMES[key]
     fr = []
-    for p in (_EG.glob_exports(DEC_GLOB) if paths is None else paths):
+    for p in paths:
         try:
             d = pd.read_csv(p, low_memory=False, usecols=lambda c: c in DEC_COLS)
         except Exception:
+            key = None                                          # an unreadable file is tried again by the next caller
             continue
         if "e" not in d or "bl_sleeve" not in d:
             continue
         d = d[d.e.astype(str) == "BLOCKED"]
         if len(d):
             fr.append(d)
+    if key is not None:
+        _FRAMES.clear()
+        _FRAMES[key] = fr
+    return fr
+
+
+def load_blocked(paths=None, since_ms=None, exec_rows=False):
+    """→ one row per (pair, sleeve, bar): te (refusal + 8 s), E (price 0.10 % against the trade), lines, sole, snapshot dict.
+    🚦 (660) exec_rows False (default — every filter reader, gate and study) drops the EXEC_ rows; True keeps ONLY them (key prefix "X|")."""
+    fr = _blocked_frames(_EG.glob_exports(DEC_GLOB) if paths is None else paths)
     cols = ["pair", "sleeve", "direction", "t_ms", "te", "price", "E", "lines", "sole", "snap", "bar", "day", "key"]
     if not fr:
         return pd.DataFrame(columns=cols)

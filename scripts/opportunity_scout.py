@@ -1521,6 +1521,14 @@ def run():
     except Exception as _hdz_e:
         log(f"HT dip zone failed: {_hdz_e}")
         _rg_sec += ["## 🧱✂ HT DIP ZONE (DECISION_LOG 678)", "", f"Unavailable this run ({str(_hdz_e)[:120]}).", ""]
+    try:                                               # 🧊₿ Dec-24 DL 833 HT FAILED_SPIKE: two exceptions on watch (observe; frozen once at 15 new cases each)
+        if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import scout_ht_fs_lines_833 as _hfl
+        _rg_sec += _hfl.run(now_ms, price_fetch=False)      # BLOCKED TRADES just priced the same refusals
+    except Exception as _hfl_e:
+        log(f"HT failed-spike lines failed: {_hfl_e}")
+        _rg_sec += ["## 🧊₿ HT FAILED SPIKE exceptions (DECISION_LOG 833)", "", f"Unavailable this run ({str(_hfl_e)[:120]}).", ""]
     try:                                               # 🌋 Dec-09 DL 693 MARKET_CRASH long guard — blocked WILLY / HT priced per crash window (alert)
         if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

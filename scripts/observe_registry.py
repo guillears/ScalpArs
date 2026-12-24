@@ -215,6 +215,11 @@ EXIT["scout_ht_encore_668.py"] = dict(dl="668", sleeves="FRENZY_WILLY_HT (+6 tou
 EXIT["scout_ht_encore130_677.py"] = dict(dl="677 · 689 · 690", sleeves="FRENZY_WILLY_HT (+6 touches, ≥ $130M)", walks=dict(EXIT["scout_ht_encore_668.py"]["walks"], encore_stop_pct=10.0, encore_atr_trail_mult=5.0,
                                                                                                                   encore_oi_exit_drop_pct=0.0, encore_max_hold_hours=120.0,
                                                                                                                   encore_fade_exit_min_gain_pct=30.0))   # 🫗 (689) re-based 12-03: A5 / LOCK / LOW walk the fade exit, fresh @689 keys
+# 🧊₿ (833) HT FAILED_SPIKE exceptions on watch: refusals priced on HT's live exit → STALE on an exit change (or when a filter they are counted against changes)
+EXIT["scout_ht_fs_lines_833.py"] = dict(dl="833", sleeves="FRENZY_WILLY_HT (WILLY_FAILED_SPIKE refusals)", walks={
+    "frenzy_willy_ht_tp_pct": 6.0, "frenzy_willy_ht_high_target_enabled": False, "frenzy_willy_ht_late_tp_enabled": False,
+    "frenzy_willy_ht_max_hold_minutes": 1440.0, "frenzy_willy_stop_pct": 4.0, "watch_block_willy_ht_failed_spike": True,
+    "frenzy_willy_ht_burst_rejection_enabled": True, "frenzy_willy_ht_premium_gap_enabled": True, "frenzy_willy_ht_min_dip_pct": 0.7})
 EXIT["scout_market_crash_693.py"] = dict(dl="693", sleeves="FRENZY_WILLY · FRENZY_WILLY_HT (MARKET_CRASH refusals)",   # 🌋 (693) priced by scout_blocked_filters on each sleeve's live exit
                                          walks=dict(EXIT["scout_blocked_filters.py"]["walks"]))
 PROXY = {"scout_bearrun_v2.py": "359", "scout_bearrun_r24.py": "369",

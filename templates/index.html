@@ -1062,7 +1062,7 @@
                     <span id="pnl-mon-year-counts" class="text-xs text-gray-400"></span>
                 </div>
                 <div id="pnl-monthly-grid" class="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-1"></div>
-                <div class="mt-3 text-xs text-gray-600">Click a month to open it in the daily calendar · %/day = daily compound rate over the days run that month · partial = the month did not run in full · resets with paper reset</div>
+                <div class="mt-3 text-xs text-gray-600">Click a month to open it in the daily calendar · %/day = daily compound rate over the bot's running time that month · partial = the month did not run in full · resets with paper reset</div>
             </div>
         </section>
 
@@ -4599,7 +4599,7 @@
                     <!-- 📈 Daily Compound Return over time (DECISION_LOG 493) -->
                     <div class="mt-6 pt-6 border-t border-white/10">
                         <h3 class="text-sm font-semibold text-gray-300 mb-2">Daily Compound Return — day by day</h3>
-                        <p class="text-xs text-gray-500 mb-2">Each day's realised P&amp;L ÷ the account value at the start of that day (deposits / top-ups / expenses split out; a day with no close counts as 0 %). <span class="text-blue-300">Solid line</span> = the batch's daily compound rate up to that day · <span class="text-amber-300">dashed</span> = the last 7 days only · bars = each day's return. The shaded first 5 days are too early to read. ⚙ = settings changed that day (hover for which). Calendar days in your local time; resets with the paper reset.</p>
+                        <p class="text-xs text-gray-500 mb-2">Each day's realised P&amp;L ÷ the account value at the start of that day (deposits / top-ups / expenses split out; a day with no close counts as 0 %). <span class="text-blue-300">Solid line</span> = the batch's daily compound rate up to that day, over the bot's running time (the figures below = the same to this minute, as in the performance table) · <span class="text-amber-300">dashed</span> = the last 7 days only · bars = each day's return. The shaded first 5 days are too early to read. ⚙ = settings changed that day (hover for which). Calendar days in your local time; resets with the paper reset.</p>
                         <p id="dcr-chart-stats" class="text-xs mb-3 text-gray-300" style="display:none;"></p>
                         <div style="height: 320px; position: relative;">
                             <canvas id="dcr-chart"></canvas>
@@ -9320,6 +9320,7 @@
                 }
             }
             const monthPct = hasPct ? (monthCompound - 1) * 100 : null;
+            // ⏱ (831) the rates divide by the bot's running time (pnlRunDays, further down); the count here is only the fallback.
             // Jul 13 (operator-requested): denominators = ELAPSED experiment days, not just days
             // with trades — the bot is live and at-risk on zero-trade days; excluding them inflates
             // $/day and %/day vs the review routine's calendar-day convention (the baseline
@@ -9335,9 +9336,9 @@
                     if (_k < todayKey || (_k === todayKey && _e)) monthElapsed++;
                 }
             }
-            // Geometric mean per ELAPSED day (calendar-day convention; the performance
-            // table's DCR uses bot runtime-days instead, so the two can differ slightly)
-            const avgDayPct = (hasPct && monthElapsed > 0 && monthCompound > 0)
+            const runT = pnlRunDays(pnlCalData);
+            if (runT) monthElapsed = runT.month(y, m);   // ⏱ (831) the bot's running time, as in the performance table
+            const avgDayPct = (hasPct && monthElapsed >= RUN_MIN_DAYS && monthCompound > 0)
                 ? (Math.pow(monthCompound, 1 / monthElapsed) - 1) * 100 : null;
 
             let html = '';
@@ -9368,15 +9369,16 @@
             const totEl = document.getElementById('pnl-cal-month-total');
             const pctStr2 = monthPct !== null ? `  (${monthPct >= 0 ? '+' : ''}${monthPct.toFixed(2)}% compounded)` : '';
             // Jul 11 (operator-requested): $/day inline with the %/day — the review routine's
-            // realized-$ scaling metric. Jul 13: denominator = ELAPSED days (zero-trade days count).
+            // realized-$ scaling metric. Denominator = the running time (831), zero-trade days count.
             const monthTradeDays = greenDays + redDays;
-            const avgUsdInline = monthElapsed > 0
+            const avgUsdInline = monthElapsed >= RUN_MIN_DAYS
                 ? ` (≈${_pnlCalFmt$(monthTotal / monthElapsed)}/day)` : '';
             const avgStr = avgDayPct !== null
-                ? `  · ≈${avgDayPct >= 0 ? '+' : ''}${avgDayPct.toFixed(2)}%/day${avgUsdInline} over ${monthElapsed} day${monthElapsed === 1 ? '' : 's'} (${monthTradeDays} active)` : '';
+                ? `  · ≈${avgDayPct >= 0 ? '+' : ''}${avgDayPct.toFixed(2)}%/day${avgUsdInline} over ${_runDaysTxt(monthElapsed, !!runT)} (${monthTradeDays} with trades)` : '';
             totEl.textContent = `${_pnlCalFmt$(monthTotal)} this month${pctStr2}${avgStr}`;
             totEl.className = 'font-bold ' + (monthTotal >= 0 ? 'text-emerald-400' : 'text-red-400');
-            totEl.title = 'avg %/day and $/day = geometric/arithmetic mean over ELAPSED experiment days (zero-trade days count — the bot was live and at-risk; today counts once it has a trade or is complete). The performance table’s Daily Compound Return uses bot runtime-days, so the two can differ slightly';
+            totEl.title = runT ? 'Per day = over the time the bot has been RUNNING, the same as the performance table’s Daily Compound Return: a part of a day counts as a part, days without a trade count, paused time does not (it is spread evenly over the months)'
+                : 'Per day = over calendar days (the running time is under half a day, or does not cover the days with trades)';
             document.getElementById('pnl-cal-month-counts').innerHTML =
                 `<span class="text-gray-500">Profitable:</span> <span class="text-emerald-400">${greenDays} day${greenDays === 1 ? '' : 's'} / ${_pnlCalFmt$(greenSum)}</span>` +
                 ` <span class="text-gray-600">·</span> ` +
@@ -9408,13 +9410,15 @@
                         : new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
                     let lifeElapsed = Math.round((_lifeEndD - _lifeStartD) / 86400000) + 1;
                     if (lifeElapsed < allKeys.length) lifeElapsed = allKeys.length;
-                    const lifeAvgUsd = lifeElapsed > 0 ? `<span class="${cls}">avg ${_pnlCalFmt$(lifeTotal / lifeElapsed)}/day</span> <span class="text-gray-600">·</span> ` : '';
+                    if (runT) lifeElapsed = runT.total;   // ⏱ (831)
+                    const lifeAvgPct = lifePct !== null && lifeCompound > 0 && lifeElapsed >= RUN_MIN_DAYS ? ` (≈${_pnlSignedPct((Math.pow(lifeCompound, 1 / lifeElapsed) - 1) * 100, 2)}/day)` : '';
+                    const lifeAvgUsd = lifeElapsed > 0 ? `<span class="${cls}">avg ${_pnlCalFmt$(lifeTotal / lifeElapsed)}/day${lifeAvgPct}</span> <span class="text-gray-600">·</span> ` : '';
                     lifeEl.innerHTML =
                         `<span class="text-gray-500">Total (all months):</span> ` +
                         `<span class="${cls} font-semibold">${_pnlCalFmt$(lifeTotal)}${lifePctStr}</span> ` +
                         `<span class="text-gray-600">·</span> ${lifeAvgUsd}` +
-                        `<span class="text-gray-500">${lifeElapsed} day${lifeElapsed === 1 ? '' : 's'} (${allKeys.length} active) · ${range}</span>`;
-                    lifeEl.title = 'Cumulative across every month in this experiment (clears on paper reset). avg $/day over ELAPSED days — zero-trade days count (the bot was live and at-risk); today counts once it has a trade or is complete. Compounded % chains each trading day’s return.';
+                        `<span class="text-gray-500">${_runDaysTxt(lifeElapsed, !!runT)} (${allKeys.length} with trades) · ${range}</span>`;
+                    lifeEl.title = 'Cumulative across every month in this experiment (clears on paper reset). Per day = over the time the bot has been running, the same as the performance table’s Daily Compound Return. Compounded % chains each trading day’s return.';
                 } else {
                     lifeEl.textContent = '';
                 }
@@ -9437,9 +9441,28 @@
         }
 
         // ===== 📆 Monthly P&L (DECISION_LOG 426): same days, same conventions as the daily calendar's header =====
+        // ⏱ (DECISION_LOG 831, operator) every %/day and $/day here divides by the bot's RUNNING time, like the performance table's Daily
+        // Compound Return, never by whole calendar days (a first evening and a day still open are not 2 days). Only the TOTAL running time is
+        // stored (paused time is not in it, when it was paused is not known), so it is spread evenly from the start to now over the months / days.
+        // PURE → {total, month(y, m), upTo('YYYY-MM-DD')} in days, or null = not usable (under half a day, or a timer that does not cover the
+        // days with trades: a reset that kept them) → the caller counts calendar days, as before.
+        const RUN_MIN_DAYS = 0.5;        // under it no rate: a few hours to the power of a day is noise (the performance table's own floor)
+        function pnlRunDays(cal) {
+            const DAY = 86400000, T = Number(cal && cal.runtime_days), now = Number(cal && cal.runtime_as_of_ms), keys = Object.keys((cal && cal.days) || {}).sort();
+            if (!(T >= RUN_MIN_DAYS) || !(now > 0) || !keys.length || keys.length > T + 2) return null;
+            const at = (k, plus) => new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10) + plus).getTime();
+            let s0 = now - T * DAY;
+            if (s0 >= at(keys[0], 1)) s0 = at(keys[0], 0);          // it was paused: the run began before the first day's trades
+            const share = (a, b) => now > s0 ? T * Math.max(0, Math.min(b, now) - Math.max(a, s0)) / (now - s0) : 0;
+            const first = keys[0].slice(0, 7);
+            return { total: T, upTo: k => share(s0, at(k, 1)),
+                     month: (y, m) => share(`${y}-${String(m).padStart(2, '0')}` === first ? s0 : new Date(y, m - 1, 1).getTime(), new Date(y, m, 1).getTime()) };
+        }
+        function _runDaysTxt(x, running) { return Number.isInteger(x) && !running ? `${x} day${x === 1 ? '' : 's'}` : `${x.toFixed(2)} running days`; }
+
         let pnlMonYear = null;           // null = follow the current year; an arrow click pins the year shown
 
-        function pnlMonthlySummary(days, todayKey) {   // PURE → the batch's months in order, first traded month → this month (a month with no trades stays in)
+        function pnlMonthlySummary(days, todayKey, run) {   // PURE → the batch's months in order, first traded month → this month (a month with no trades stays in)
             const keys = Object.keys(days || {}).sort();
             if (!keys.length) return [];
             const expStart = keys[0];
@@ -9463,11 +9486,12 @@
                     if (r.worst === null || e.pnl < r.worst.pnl) r.worst = { day: k, pnl: e.pnl };
                     if (e.day_return_pct !== null && e.day_return_pct !== undefined) { comp *= (1 + e.day_return_pct / 100); hasPct = true; }
                 }
-                r.activeDays = r.greenDays + r.redDays;   // the daily header's "(N active)"
+                if (run) { r.elapsed = run.month(y, m); r.running = true; }   // ⏱ (831)
+                r.activeDays = r.greenDays + r.redDays;   // the daily header's "(N with trades)"
                 r.wr = r.trades ? 100 * r.wins / r.trades : null;
                 if (hasPct) {
                     r.compoundPct = (comp - 1) * 100;
-                    if (r.elapsed > 0 && comp > 0) r.dcrPct = (Math.pow(comp, 1 / r.elapsed) - 1) * 100;
+                    if (r.elapsed >= RUN_MIN_DAYS && comp > 0) r.dcrPct = (Math.pow(comp, 1 / r.elapsed) - 1) * 100;
                 }
                 const lastOfMonth = `${mk}-${String(dim).padStart(2, '0')}`;
                 r.partial = expStart > `${mk}-01` || todayKey <= lastOfMonth;
@@ -9481,14 +9505,14 @@
             const t = { pnl: 0, trades: 0, wins: 0, wr: null, greenMonths: 0, redMonths: 0, elapsed: 0, activeDays: 0, greenDays: 0, redDays: 0, compoundPct: null, dcrPct: null };
             let comp = 1, hasPct = false;
             for (const r of months) {
-                t.pnl += r.pnl; t.trades += r.trades; t.wins += r.wins; t.elapsed += r.elapsed; t.activeDays += r.activeDays; t.greenDays += r.greenDays; t.redDays += r.redDays;
+                t.pnl += r.pnl; t.trades += r.trades; t.wins += r.wins; t.elapsed += r.elapsed; t.activeDays += r.activeDays; t.greenDays += r.greenDays; t.redDays += r.redDays; if (r.running) t.running = true;
                 if (r.pnl > 0) t.greenMonths++; else if (r.pnl < 0) t.redMonths++;
                 if (r.compoundPct !== null) { comp *= (1 + r.compoundPct / 100); hasPct = true; }
             }
             t.wr = t.trades ? 100 * t.wins / t.trades : null;
             if (hasPct) {
                 t.compoundPct = (comp - 1) * 100;
-                if (t.elapsed > 0 && comp > 0) t.dcrPct = (Math.pow(comp, 1 / t.elapsed) - 1) * 100;
+                if (t.elapsed >= RUN_MIN_DAYS && comp > 0) t.dcrPct = (Math.pow(comp, 1 / t.elapsed) - 1) * 100;
             }
             return t;
         }
@@ -9528,7 +9552,7 @@
             const y = pnlMonYear === null ? new Date().getFullYear() : pnlMonYear;
             const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
             const todayKey = _pnlLocalTodayKey();
-            const months = pnlMonthlySummary(pnlCalData.days || {}, todayKey).filter(r => r.y === y);
+            const months = pnlMonthlySummary(pnlCalData.days || {}, todayKey, pnlRunDays(pnlCalData)).filter(r => r.y === y);
             document.getElementById('pnl-mon-year-label').textContent = String(y);
             const byM = {};
             let maxAbs = 0;
@@ -9545,7 +9569,7 @@
                 const alpha = (0.08 + 0.30 * (maxAbs > 0 ? Math.min(1, Math.abs(r.pnl) / maxAbs) : 0)).toFixed(2);
                 const bg = r.pnl >= 0 ? `background: rgba(52, 211, 153, ${alpha});` : `background: rgba(248, 113, 113, ${alpha});`;
                 const txt = r.pnl >= 0 ? 'text-emerald-300' : 'text-red-300';
-                const title = `${monthNames[m - 1]} ${y} — ${r.activeDays} active of ${r.elapsed} day${r.elapsed === 1 ? '' : 's'} · profitable ${r.greenDays} / loss ${r.redDays} · best ${r.best.day} ${_pnlCalFmt$(r.best.pnl)} · worst ${r.worst.day} ${_pnlCalFmt$(r.worst.pnl)}`;
+                const title = `${monthNames[m - 1]} ${y} — ${r.activeDays} day${r.activeDays === 1 ? '' : 's'} with trades · ${_runDaysTxt(r.elapsed, r.running)} · profitable ${r.greenDays} / loss ${r.redDays} · best ${r.best.day} ${_pnlCalFmt$(r.best.pnl)} · worst ${r.worst.day} ${_pnlCalFmt$(r.worst.pnl)}`;
                 html += `<div class="${cls} cursor-pointer hover:brightness-125" style="${bg}" title="${title}" ${click}>${head}` +
                     `<div class="text-xs font-bold ${txt} mt-1">${_pnlCalFmt$(r.pnl)}</div>` +
                     `<div class="text-[10px] ${txt} opacity-80">${_pnlSignedPct(r.compoundPct, 2)}</div>` +
@@ -9557,7 +9581,7 @@
             const cntEl = document.getElementById('pnl-mon-year-counts');
             const t = pnlMonthlyTotal(months);
             if (!t.trades) { totEl.textContent = `No trades in ${y}`; totEl.className = 'font-bold text-gray-500'; cntEl.innerHTML = ''; return; }
-            totEl.textContent = `${_pnlCalFmt$(t.pnl)} in ${y} (${_pnlSignedPct(t.compoundPct, 2)} compounded) · ≈${_pnlSignedPct(t.dcrPct, 2)}/day over ${t.elapsed} day${t.elapsed === 1 ? '' : 's'}`;
+            totEl.textContent = `${_pnlCalFmt$(t.pnl)} in ${y} (${_pnlSignedPct(t.compoundPct, 2)} compounded) · ≈${_pnlSignedPct(t.dcrPct, 2)}/day over ${_runDaysTxt(t.elapsed, t.running)}`;
             totEl.className = 'font-bold ' + (t.pnl >= 0 ? 'text-emerald-400' : 'text-red-400');
             cntEl.innerHTML = `<span class="text-gray-500">Profitable:</span> <span class="text-emerald-400">${t.greenMonths} month${t.greenMonths === 1 ? '' : 's'}</span> <span class="text-gray-600">·</span> <span class="text-gray-500">Loss:</span> <span class="text-red-400">${t.redMonths} month${t.redMonths === 1 ? '' : 's'}</span>`;
         }
@@ -9592,11 +9616,11 @@
         }
 
         function monthlyPnlReportLines(hr2) {   // 📆 (DECISION_LOG 426) Monthly P&L — called by BOTH text exports (clipboard + saved file)
-            const out = [`\n${hr2}`, `## 📆 Monthly P&L (DECISION_LOG 426 — the daily calendar's days grouped by month; paper: this batch, live: lifetime; View: ${ORIGIN_LABELS[pnlCalDataView] || 'All trades'})\n`];
+            const out = [`\n${hr2}`, `## 📆 Monthly P&L (DECISION_LOG 426 — the daily calendar's days grouped by month; %/day over the bot's running time, spread evenly over the months; paper: this batch, live: lifetime; View: ${ORIGIN_LABELS[pnlCalDataView] || 'All trades'})\n`];
             if (!pnlCalData || !pnlCalData.days) { out.push('  Not loaded yet — the calendar data had not arrived when this report was built.'); return out; }
-            const months = pnlMonthlySummary(pnlCalData.days || {}, _pnlLocalTodayKey());
+            const months = pnlMonthlySummary(pnlCalData.days || {}, _pnlLocalTodayKey(), pnlRunDays(pnlCalData));
             if (!months.length) { out.push('  No closed trades yet.'); return out; }
-            const row = (lab, r, note) => `  ${lab.padEnd(9)} ${(_pnlCalFmt$(r.pnl)).padStart(10)} ${_pnlSignedPct(r.compoundPct, 2).padStart(10)} ${_pnlSignedPct(r.dcrPct, 2).padStart(9)} ${`${r.activeDays}/${r.elapsed}`.padStart(9)} ${String(r.trades).padStart(6)} ${(r.wr === null ? '—' : r.wr.toFixed(0) + '%').padStart(5)} ${`${r.greenDays}/${r.redDays}`.padStart(9)}  ${note}`;
+            const row = (lab, r, note) => `  ${lab.padEnd(9)} ${(_pnlCalFmt$(r.pnl)).padStart(10)} ${_pnlSignedPct(r.compoundPct, 2).padStart(10)} ${_pnlSignedPct(r.dcrPct, 2).padStart(9)} ${`${r.activeDays}/${r.running ? r.elapsed.toFixed(2) : r.elapsed}`.padStart(9)} ${String(r.trades).padStart(6)} ${(r.wr === null ? '—' : r.wr.toFixed(0) + '%').padStart(5)} ${`${r.greenDays}/${r.redDays}`.padStart(9)}  ${note}`;
             out.push(`  ${'Month'.padEnd(9)} ${'P&L $'.padStart(10)} ${'Compound'.padStart(10)} ${'%/day'.padStart(9)} ${'Act/Days'.padStart(9)} ${'Trades'.padStart(6)} ${'WR'.padStart(5)} ${'Win/Loss'.padStart(9)}  Best · Worst day`);
             for (const r of months) out.push(row(r.key, r, (r.best ? `${r.best.day} ${_pnlCalFmt$(r.best.pnl)} · ${r.worst.day} ${_pnlCalFmt$(r.worst.pnl)}` : 'no trades') + (r.partial ? ' · partial' : '')));
             const t = pnlMonthlyTotal(months);
@@ -9607,13 +9631,13 @@
         // ── 📈 Daily Compound Return over time (DECISION_LOG 493) ───────────────────
         // Every calendar day from the batch's first day to today (today only once it has a close — the monthly %/day rule):
         // r_d = the day's flow-stripped account growth − 1 (ALL) or the sleeve's day P&L ÷ the start-of-day base (a sleeve view);
-        // 0 % on a day with no close. batch = (Π(1+r))^(1/days) − 1 up to that day · roll7 = the same over the last ≤ 7 days.
+        // 0 % on a day with no close. batch = (Π(1+r))^(1/running days) − 1 up to that day · roll7 = the same over the last ≤ 7 days.
         const DCR_EARLY_DAYS = 5;
         function _dcrNextDay(k) {   // 'YYYY-MM-DD' + 1 calendar day (UTC arithmetic on the date only — no DST drift)
             const t = new Date(Date.UTC(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10)) + 86400000);
             return t.toISOString().slice(0, 10);
         }
-        function dcrSeries(cal, sleeve, todayKey) {   // PURE → [{day, r, batch, roll7, pnl, trades, marks}] (r / batch / roll7 as fractions)
+        function dcrSeries(cal, sleeve, todayKey, run) {   // PURE → [{day, r, batch, roll7, pnl, trades, marks}] (r / batch / roll7 as fractions)
             const days = (cal && cal.days) || {};
             const keys = Object.keys(days).sort();
             const start = (cal && cal.batch_start_day) || keys[0];
@@ -9625,7 +9649,7 @@
             const lastTraded = keys.length ? keys[keys.length - 1] : todayKey;   // (review) a start after today and no closes → no series
             const end = lastTraded > todayKey ? lastTraded : todayKey;
             const out = [];
-            let logSum = 0; const logs = [];
+            let logSum = 0; const logs = [], rts = [];
             for (let k = start; k <= end; k = _dcrNextDay(k)) {
                 const e = days[k];
                 if (k === todayKey && !e) break;            // today counts once it has a close (same as the monthly %/day)
@@ -9644,8 +9668,21 @@
                 logSum += lg; logs.push(lg);
                 const n = logs.length, w = Math.min(7, n);
                 let l7 = 0; for (let i = n - w; i < n; i++) l7 += logs[i];
+                // ⏱ (831) ÷ the running time up to that day (and inside the 7-day window); under half a day of it, whole days as before
+                rts.push(run ? run.upTo(k) : n);
+                const dB = rts[n - 1] >= 0.5 ? rts[n - 1] : n, d7 = n > w ? rts[n - 1] - rts[n - 1 - w] : dB;
                 out.push({ day: k, r, pnl, trades, marks: marks[k] || null,
-                           batch: Math.exp(logSum / n) - 1, roll7: Math.exp(l7 / w) - 1 });
+                           batch: Math.exp(logSum / dB) - 1, roll7: Math.exp(l7 / (d7 >= 0.5 ? d7 : w)) - 1 });
+            }
+            // now = the batch rate to this minute (today without a close yet still counts as running time) — the performance table's figure
+            if (out.length) {
+                const L = out[out.length - 1], n = logs.length, w = Math.min(7, n);
+                L.now = run ? Math.exp(logSum / run.total) - 1 : L.batch; L.now7 = L.roll7;
+                if (run) {   // the last 7 days to this minute too: on a batch of ≤ 7 days the two are the same trades and must be the same number
+                    let l7 = 0; for (let i = n - w; i < n; i++) l7 += logs[i];
+                    const d7 = run.total - (n > w ? rts[n - 1 - w] : 0);
+                    L.now7 = Math.exp(l7 / (d7 >= 0.5 ? d7 : w)) - 1;
+                }
             }
             return out;
         }
@@ -9663,7 +9700,7 @@
             const stats = document.getElementById('dcr-chart-stats');
             if (!canvas || !empty || typeof Chart === 'undefined') return;
             const sleeve = 'ALL';   // the whole account — no per-sleeve filter on the chart (operator 11-06); per-sleeve rows live in the exports
-            const ser = dcrSeries(pnlCalData, sleeve, _pnlLocalTodayKey());
+            const ser = dcrSeries(pnlCalData, sleeve, _pnlLocalTodayKey(), pnlRunDays(pnlCalData));
             const hash = JSON.stringify([sleeve, ser]);
             if (hash === window._dcrHash && window._dcrChart) return;
             window._dcrHash = hash;
@@ -9680,8 +9717,8 @@
             if (stats) {
                 const c = v => v >= 0 ? 'text-emerald-400' : 'text-red-400';
                 const g = t => `<span class="text-gray-500">${t}</span>`;
-                stats.innerHTML = `${g(sleeve === 'ALL' ? 'Batch' : sleeve + ' · batch')} <span class="${c(last.batch)} font-semibold">${_dcrPct(last.batch)}/day</span> · ` +
-                    `${g('last 7 days')} <span class="${c(last.roll7)}">${_dcrPct(last.roll7)}/day</span> · ` +
+                stats.innerHTML = `${g(sleeve === 'ALL' ? 'Batch' : sleeve + ' · batch')} <span class="${c(last.now)} font-semibold">${_dcrPct(last.now)}/day</span> · ` +
+                    `${g('last 7 days')} <span class="${c(last.now7)}">${_dcrPct(last.now7)}/day</span> · ` +
                     `${g('days')} ${ser.length} (${green} green · ${red} red · ${ser.length - green - red} flat)` +
                     (ser.length <= DCR_EARLY_DAYS ? ` · <span class="text-amber-300">too early to read</span>` : '') +
                     ` · ${g('view')} ${ORIGIN_LABELS[pnlCalDataView] || 'All trades'}`;
@@ -9792,10 +9829,10 @@
         }
 
         function dailyCompoundReportLines(hr2) {   // 📈 (DECISION_LOG 493) — called by BOTH text exports (clipboard + saved file)
-            const out = [`\n${hr2}`, `## 📈 Daily Compound Return — day by day (DECISION_LOG 493 — day P&L ÷ start-of-day account value, flows split out, 0 % on a no-close day; batch = compound rate up to that day, 7d = last 7 days; View: ${ORIGIN_LABELS[pnlCalDataView] || 'All trades'})\n`];
+            const out = [`\n${hr2}`, `## 📈 Daily Compound Return — day by day (DECISION_LOG 493 — day P&L ÷ start-of-day account value, flows split out, 0 % on a no-close day; batch = compound rate up to that day over the bot's running time, 7d = last 7 days; View: ${ORIGIN_LABELS[pnlCalDataView] || 'All trades'})\n`];
             if (!pnlCalData || !pnlCalData.days) { out.push('  Not loaded yet — the calendar data had not arrived when this report was built.'); return out; }
             const today = _pnlLocalTodayKey();
-            const ser = dcrSeries(pnlCalData, 'ALL', today);
+            const ser = dcrSeries(pnlCalData, 'ALL', today, pnlRunDays(pnlCalData));
             if (!ser.length) { out.push('  No closed trades yet.'); return out; }
             const DCR_EXPORT_DAYS = 60;   // (493 review) live = lifetime history → the day table shows the last 60 days; the summary covers all
             if (ser.length > DCR_EXPORT_DAYS) out.push(`  (${ser.length} days in all — the table shows the last ${DCR_EXPORT_DAYS}; the per-sleeve summary below covers every day)`);
@@ -9806,9 +9843,9 @@
             out.push('', `  Per sleeve (its P&L on the same account base; rows do NOT add up to the account line):`);
             out.push(`  ${'Sleeve'.padEnd(20)} ${'Batch %/d'.padStart(10)} ${'7d %/d'.padStart(9)} ${'Active days'.padStart(12)}`);
             for (const s of dcrSleeveOptions(pnlCalData)) {
-                const ss = dcrSeries(pnlCalData, s, today); if (!ss.length) continue;
+                const ss = dcrSeries(pnlCalData, s, today, pnlRunDays(pnlCalData)); if (!ss.length) continue;
                 const l = ss[ss.length - 1];
-                out.push(`  ${s.padEnd(20)} ${_dcrPct(l.batch).padStart(10)} ${_dcrPct(l.roll7).padStart(9)} ${String(ss.filter(p => p.r !== 0).length + '/' + ss.length).padStart(12)}`);
+                out.push(`  ${s.padEnd(20)} ${_dcrPct(l.now).padStart(10)} ${_dcrPct(l.now7).padStart(9)} ${String(ss.filter(p => p.r !== 0).length + '/' + ss.length).padStart(12)}`);
             }
             return out;
         }

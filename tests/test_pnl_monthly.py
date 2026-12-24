@@ -12,7 +12,7 @@ HTML = open(os.path.join(ROOT, "templates", "index.html"), encoding="utf-8").rea
 
 
 def _pure():
-    a = HTML.index("function pnlMonthlySummary(")
+    a = HTML.index("const RUN_MIN_DAYS")
     b = HTML.index("function _pnlSignedPct(")
     return HTML[a:b]
 

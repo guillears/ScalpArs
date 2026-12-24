@@ -3193,6 +3193,8 @@ async def get_pnl_calendar(tz_offset_min: int = 0, origin: str = None, db: Async
         avg7 = avg7_by_month.get(_cur_mk, [])
     return {"days": days, "portfolio_now": round(portfolio_now, 2) if portfolio_now is not None else None,
             "batch_start_day": batch_start_day, "config_marks": config_marks,   # 📈 (493) the daily-compound chart
+            # ⏱ (831) the bot's running time, the exponent of the performance table's Daily Compound Return: every %/day on the page divides by it
+            "runtime_days": trading_engine.get_runtime_seconds() / 86400.0, "runtime_as_of_ms": int(datetime.utcnow().replace(tzinfo=timezone.utc).timestamp() * 1000),
             "portfolio_real": round(portfolio_real, 2) if portfolio_real is not None else None,
             "origin": _origin, "origin_out_pnl": round(_origin_out_pnl, 2),
             # 🎨 (386) sparkline inputs: hourly realized P&L (UTC hour start ms, last 8 days), external flows / paper top-ups, and the

@@ -73,6 +73,10 @@ EXIT = {
     "scout_exh_ddrsi_760.py": dict(dl="760 · 794", sleeves="EXHAUSTION_SHORT (blocked EXH_DD_BTCRSI signals)", walks={"exhaustion_tp_atr_mult": 20.0,
                                    "exhaustion_tp_cap_pct": 6.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,
                                    "exhaustion_max_hold_hours": 24.0}),
+    # 🏔 (832) EXH_OLD_TOP revert alert: skipped signals priced on the live EXHAUSTION exit → STALE on an exit change
+    "scout_exh_old_top_832.py": dict(dl="832", sleeves="EXHAUSTION_SHORT (blocked EXH_OLD_TOP signals)", walks={"exhaustion_tp_atr_mult": 20.0,
+                                     "exhaustion_tp_cap_pct": 6.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,
+                                     "exhaustion_max_hold_hours": 24.0}),
     # 📉 (761) NOSPOT_DD_BTCRSI revert alert: blocked NOSPOT signals priced on the live EXHAUSTION exit (NOSPOT runs it) → STALE on an exit change
     "scout_nospot_ddrsi_761.py": dict(dl="761 · 794", sleeves="NOSPOT_SHORT (blocked NOSPOT_DD_BTCRSI signals)", walks={"exhaustion_tp_atr_mult": 20.0,
                                       "exhaustion_tp_cap_pct": 6.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,

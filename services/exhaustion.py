@@ -63,6 +63,7 @@ DEFAULTS = dict(rsi_period=14, rsi_level=70.0, vol_decay_min=0.6366, ssc_max=-0.
                 bear_max=80.0, min_h_spike=0.5,           # 🌡⏱ (DECISION_LOG 650) EXH_BEAR80 / EXH_EARLY_SPIKE cuts
                 crowded_max=0.0,                          # 🫂 (DECISION_LOG 694) EXH_CROWDED_SHORTS: block while BTC's last SETTLED funding < this (decimal)
                 e2_runup_max=5.0, e2_age_min=1.0,         # 🕯 (DECISION_LOG 747) EXH_E2: block run-up 3 h ≤ this % ∧ 24 h high older than this many hours
+                old_top_max_age=0.75, fresh_mult=1.25,    # 🏔 (DECISION_LOG 832) EXH_OLD_TOP: block a 24 h high older than this many hours · the fresh-top size factor (off)
                 ddrsi_dd_max=-20.0, ddrsi_rsi_min=60.0)   # 📉 (DECISION_LOG 760) EXH_DD_BTCRSI: block BTC ≤ this % under its 30-day high ∧ BTC 5m RSI ≥ this
 FIELDS = dict(rsi_period='exhaustion_rsi_period', rsi_level='exhaustion_rsi_level', vol_decay_min='exhaustion_vol_decay_min',
               ssc_max='exhaustion_spot_share_chg_max', tp_atr='exhaustion_tp_atr_mult', tp_cap='exhaustion_tp_cap_pct',
@@ -73,6 +74,7 @@ FIELDS = dict(rsi_period='exhaustion_rsi_period', rsi_level='exhaustion_rsi_leve
               bear_max='exhaustion_bear_pct_max', min_h_spike='exhaustion_min_hours_after_spike',
               crowded_max='exhaustion_crowded_shorts_btc_funding_max',
               e2_runup_max='exhaustion_e2_runup_max_pct', e2_age_min='exhaustion_e2_high_age_min_h',
+              old_top_max_age='exhaustion_old_top_max_age_h', fresh_mult='exhaustion_fresh_top_size_mult',
               ddrsi_dd_max='exhaustion_ddrsi_btc_dd_max_pct', ddrsi_rsi_min='exhaustion_ddrsi_btc_rsi_min')
 MAX_H_CAP = 100.0                          # the 1,500-bar window must hold the spike bar, 25 h of volume and the RSI warm-up
 _RANGES = dict(rsi_period=("a whole number ≥ 2 and ≤ 50", lambda x: 2 <= x <= 50 and x == int(x)),
@@ -94,6 +96,8 @@ _RANGES = dict(rsi_period=("a whole number ≥ 2 and ≤ 50", lambda x: 2 <= x <
                crowded_max=("a number ≥ −0.001 and ≤ 0.001 (BTC funding per settlement, a decimal — 0 = block below zero)", lambda x: -0.001 <= x <= 0.001),
                e2_runup_max=("a number ≥ −20 and ≤ 50 (the coin's 3 h run-up, %)", lambda x: -20.0 <= x <= 50.0),
                e2_age_min=("a number ≥ 0 and ≤ 23 (hours since the 24 h high)", lambda x: 0 <= x <= 23.0),
+               old_top_max_age=("a number ≥ 0.25 and ≤ 24 (hours since the 24 h high)", lambda x: 0.25 <= x <= 24.0),
+               fresh_mult=("a number ≥ 1 and ≤ 1.5 (× the EXHAUSTION invest mult)", lambda x: 1.0 <= x <= 1.5),
                ddrsi_dd_max=("a number ≥ −90 and ≤ 0 (BTC % under its 30-day high)", lambda x: -90.0 <= x <= 0.0),
                ddrsi_rsi_min=("a number ≥ 50 and ≤ 100 (BTC 5m RSI)", lambda x: 50.0 <= x <= 100.0))
 
@@ -108,6 +112,7 @@ B_BEAR80, B_BEAR80_UNREAD, B_EARLY_SPIKE = "EXH_BEAR80", "EXH_BEAR80_UNREAD", "E
 B_CROWDED, B_CROWDED_UNREAD = "EXH_CROWDED_SHORTS", "EXH_CROWDED_SHORTS_UNREAD"   # 🫂 (DECISION_LOG 694) the block · the fail-open counter
 B_E2, B_E2_UNREAD = "EXH_E2", "EXH_E2_UNREAD"   # 🕯 (DECISION_LOG 747) the block · the fail-open counter
 B_DDRSI, B_DDRSI_UNREAD = "EXH_DD_BTCRSI", "EXH_DD_BTCRSI_UNREAD"   # 📉 (DECISION_LOG 760) the block · the fail-open counter
+B_OLD_TOP, B_OLD_TOP_UNREAD = "EXH_OLD_TOP", "EXH_OLD_TOP_UNREAD"   # 🏔 (DECISION_LOG 832) the block · the fail-open counter
 C_SPOT_MAPPED = "EXH_SPOT_MAPPED"   # 🔤 (DECISION_LOG 589) engine counter (NOT a filter block): a perp read against its prefix-stripped spot symbol
 B_SPOT_MISMATCH = "EXH_SPOT_MISMATCH"   # 🔤 (589 re-review 5) a mapped spot coin that does not price like the perp (or an unreadable close) → blocked
 B_SPOT_MISMATCH_TXT = "mapped spot price mismatch"
@@ -145,7 +150,7 @@ def exhaustion_config_errors(th, base_leverage=20.0) -> list:
     for k in ('exhaustion_short_enabled', 'resting_tp_exhaustion_enabled', 'momentum_long_entries_enabled', 'momentum_short_entries_enabled',
               'exhaustion_ssc_oivol_block_enabled', 'exhaustion_wide_enabled', 'exhaustion_bear80_block_enabled',
               'exhaustion_early_spike_block_enabled', 'exhaustion_crowded_shorts_block_enabled', 'exhaustion_e2_block_enabled',
-              'exhaustion_ddrsi_block_enabled'):
+              'exhaustion_ddrsi_block_enabled', 'exhaustion_old_top_block_enabled', 'exhaustion_fresh_top_size_enabled'):
         if not isinstance(getattr(th, k, True), bool):
             errs.append(f"{k} must be true or false")
     vals = {}
@@ -694,6 +699,46 @@ def ddrsi_block(btc_dd30, btc_rsi5, universe, th) -> Tuple[Optional[str], bool, 
         return None, False, ""
     except Exception:
         return None, True, "EXH_DD_BTCRSI judge error (fail-open)"
+
+
+def old_top_enabled(th) -> bool:
+    """the EXH_OLD_TOP switch (exhaustion_old_top_block_enabled); anything but True = off."""
+    return getattr(th, 'exhaustion_old_top_block_enabled', False) is True
+
+
+def old_top_block(age, universe, th) -> Tuple[Optional[str], bool, str]:
+    """🏔 (DECISION_LOG 832, declared override) (block code or None, unread, reason). age = hours since the 24 h high at the signal close (e2_features,
+    stamped entry_exh_high_age_h; whole 5m bars). Switch off or a WIDE episode → (None, False, ""). Unreadable → (None, True, why) — FAIL-OPEN.
+    BLOCK iff age > exhaustion_old_top_max_age_h (exactly the cut = traded): the top is old, so this RSI cross is a later, weaker bounce rolling
+    over — not the exhaustion of the push that made the high. Never raises."""
+    try:
+        if not old_top_enabled(th):
+            return None, False, ""
+        if str(universe or UNIV_FRENZY).upper() != UNIV_FRENZY:
+            return None, False, ""
+        a = _fin(age)
+        if a is None:
+            return None, True, "24 h high age unreadable — EXH_OLD_TOP skipped (fail-open)"
+        cut = exhaustion_params(th)['old_top_max_age']
+        if a > cut + 1e-9:
+            return B_OLD_TOP, False, (f"the 24 h high is {a * 60:.0f} min old > {cut * 60:g} min — a later bounce under an old top "
+                                      "(DL 832 declared override, shadow-priced)")
+        return None, False, ""
+    except Exception:
+        return None, True, "EXH_OLD_TOP judge error (fail-open)"
+
+
+def fresh_top_mult(age, universe, th) -> float:
+    """🏔 (DECISION_LOG 832) the invest-mult factor of an EXHAUSTION_SHORT on a FRESH top: exhaustion_fresh_top_size_mult when the switch
+    exhaustion_fresh_top_size_enabled is True, the episode is FRENZY and the 24 h high is ≤ exhaustion_old_top_max_age_h old; else exactly 1.0
+    (off, WIDE, old or unreadable — never a wider size on a doubt). Never raises."""
+    try:
+        if getattr(th, 'exhaustion_fresh_top_size_enabled', False) is not True or str(universe or UNIV_FRENZY).upper() != UNIV_FRENZY:
+            return 1.0
+        a, p = _fin(age), exhaustion_params(th)
+        return float(p['fresh_mult']) if (a is not None and 0.0 <= a <= p['old_top_max_age'] + 1e-9) else 1.0
+    except Exception:
+        return 1.0
 
 
 def regime_block(bear_pct, T, sp, universe, th) -> Tuple[Optional[str], bool, Optional[str]]:

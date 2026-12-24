@@ -1720,6 +1720,14 @@ def run():
     except Exception as _sdr_e:
         log(f"EXH_DD_BTCRSI revert alert failed: {_sdr_e}")
         _rg_sec += ["## 📉 EXH_DD_BTCRSI (DL 760)", "", f"Unavailable this run ({str(_sdr_e)[:120]}).", ""]
+    try:                                               # 🏔 Dec-24 EXH_OLD_TOP revert alert (DECISION_LOG 832; first 20 priced skips on ≥ 8 days, frozen once) + the fresh-top count
+        if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import scout_exh_old_top_832 as _sot
+        _rg_sec += _sot.run(now_ms)
+    except Exception as _sot_e:
+        log(f"EXH_OLD_TOP revert alert failed: {_sot_e}")
+        _rg_sec += ["## 🏔 EXH_OLD_TOP (DL 832)", "", f"Unavailable this run ({str(_sot_e)[:120]}).", ""]
     try:                                               # 📉 Dec-14 NOSPOT_DD_BTCRSI revert alert (DECISION_LOG 761; the first 10 priced blocked signals, frozen once)
         if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

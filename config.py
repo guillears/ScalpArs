@@ -1858,6 +1858,21 @@ class SignalThresholds(BaseModel):
     exhaustion_ddrsi_block_enabled: bool = False
     exhaustion_ddrsi_btc_dd_max_pct: float = -20.0  # block when BTC is AT OR BELOW this % under its 30-day high …
     exhaustion_ddrsi_btc_rsi_min: float = 60.0      # … AND BTC's closed-bar 5m RSI is AT OR ABOVE this
+    # 🏔 (DECISION_LOG 832, operator 2026-12-24 "why half size on old tops vs disable it ?" · "yes, build it", DECLARED OVERRIDE, LIVE) EXH_OLD_TOP —
+    # no FRENZY-universe EXHAUSTION_SHORT entry when the coin's 24 h high is OLDER than exhaustion_old_top_max_age_h at the signal (the stamp
+    # entry_exh_high_age_h). The trade fades the exhaustion of a push; an old top means that push already ended and this RSI cross is a later bounce.
+    # Evidence (reports/EXH_AB_OOS_2026-12-24.md, today's rules + exit + funding), old vs fresh tops, %/fill: unseen 2020-09 → 2024-05 233 · 40 % ·
+    # −0.16 vs 790 · +0.48 (p 0.049) · 2024-06 → 2026-11 429 · 50 % · +0.26 vs +1.15 (p 0.001) · worse in 11 of 13 half-years · B28 13 · +0.46 vs +1.31.
+    # Skipping: unseen +0.108 → +0.134 %/day, 2024–26 +0.917 → +0.875, all years +0.420 → +0.420; max DD −49.4 → −44.8. BELOW the locked filter
+    # bar: old tops are breakeven (+0.11 over all years), not negative → declared override for the smaller drawdown. Unreadable → fail-open
+    # (EXH_OLD_TOP_UNREAD); WIDE and NOSPOT never blocked (not studied).
+    # 🔒 Revert alert (scripts/scout_exh_old_top_832.py): first 20 priced skips on ≥ 8 days, mean > 0 ∧ ≥ the kept EXH fills' mean → REVERT ALERT.
+    exhaustion_old_top_block_enabled: bool = False
+    exhaustion_old_top_max_age_h: float = 0.75      # block when the 24 h high is OLDER than this many hours (strict; 0.75 = 45 min; never refit)
+    # 🏔 the bigger size on FRESH tops (≤ the cut above): exhaustion_invest_mult × this. OFF — the operator decides once 20 live fresh-top fills are
+    # positive overall. Skip + 1.25× in the same study: unseen +0.108 → +0.159 %/day · 2024–26 +0.917 → +1.069 (max DD −44.2).
+    exhaustion_fresh_top_size_enabled: bool = False
+    exhaustion_fresh_top_size_mult: float = 1.25
     # 🪫🌐 2026-11-18 EXHAUSTION WIDE universe (DECISION_LOG 585 — operator-approved PAPER run, DECLARED OVERRIDE: reports/LEADS_DEEP_2026-11-18.md
     # L4 stamped OBSERVE — it fails B1, 3 of 7 half-years < 0 after DL 582; the frozen cell is the plateau PEAK → 30–50 % haircut). An EXTENSION of
     # EXHAUSTION_SHORT, not a new sleeve: its own detector also tracks spikes by the SAME bar rule at a volume multiple ≥ this (15×, not 20×) on

@@ -40,7 +40,8 @@ ORDER_COLS = ("opened_at", "closed_at", "pair", "direction", "status", "entry_st
 DEC_COLS = ("e", "pair", "exh_signal_at", "exh_status", "exh_block", "exh_reason",
             # 🧯 (DECISION_LOG 582) what scripts/scout_exh_ssc_oivol.py prices an EXH_SSC_OIVOL block with
             "exh_decision_price", "exh_atr_pct", "exh_tp_pct", "exh_sl_pct", "exh_q5_usd", "exh_vol24_usd", "exh_spot_share_chg",
-            "exh_oi_usd", "exh_oi_vol", "exh_model_slip_pct", "exh_shadow_notional_usd", "exh_universe")   # 🌐 (585)
+            "exh_oi_usd", "exh_oi_vol", "exh_model_slip_pct", "exh_shadow_notional_usd", "exh_universe",   # 🌐 (585)
+            "exh_high_age_h")   # 🏔 (832) hours since the 24 h high (scripts/scout_exh_old_top_832.py)
 
 
 def frenzy_universe(df, col):

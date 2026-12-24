@@ -11790,6 +11790,18 @@ class TradingEngine:
             await self._exh_journal(pair, T, _exh_rules.ST_BLOCKED, _dr_code, _dr_why, sp, f=f, sig=sig, tp=tp, sl=sl, oi_usd=_oi_usd,
                                     oi_vol=_oi_vol, model_slip=_exh_rules.model_slip_pct(_sh_not, f.get('q5')), shadow_notional=_sh_not)
             return
+        # 🏔 (DECISION_LOG 832, DECLARED OVERRIDE) EXH_OLD_TOP — FRENZY universe, the LAST rule gate: the 24 h high is > 45 min old at the signal →
+        # BLOCKED, journaled with the shadow fields the revert scout prices (scripts/scout_exh_old_top_832.py). Unreadable → FAIL-OPEN (counted
+        # EXH_OLD_TOP_UNREAD). WIDE / NOSPOT never blocked.
+        _ot_code, _ot_unread, _ot_why = _exh_rules.old_top_block(f.get('high_age_h'), universe, th)
+        if _ot_unread:
+            self._exh_count(_exh_rules.B_OLD_TOP_UNREAD, pair)
+        if _ot_code:
+            self._exh_count(_ot_code, pair)
+            _sh_not = await self._exh_shadow_notional(db)
+            await self._exh_journal(pair, T, _exh_rules.ST_BLOCKED, _ot_code, _ot_why, sp, f=f, sig=sig, tp=tp, sl=sl, oi_usd=_oi_usd,
+                                    oi_vol=_oi_vol, model_slip=_exh_rules.model_slip_pct(_sh_not, f.get('q5')), shadow_notional=_sh_not)
+            return
         _sym = (info or {}).get('symbol') or pair.replace('USDT', '/USDT:USDT')
         try:
             _fr = await asyncio.wait_for(binance_service.fetch_funding_rate(_sym, max_age_s=300), 4.0)   # public premiumIndex (observe stamp)
@@ -17626,6 +17638,10 @@ class TradingEngine:
             if _exh:   # 🪫 (578) the values the engine USES (a bad value → the study's 0.5 / 0.25, never a wider size)
                 _exp = nospot_params(_th_sg) if _nsp else exhaustion_params(_th_sg)   # 🚫🔭 (727) NOSPOT: its own nospot_invest_mult / nospot_lev_mult (0.2 / 0.25; a bad value → 0.2 / 0.25, DL 770)
                 _sg_inv, _sg_lev = _exp['invest'], _exp['lev']
+                _ft_mult = 1.0 if _nsp else _exh_rules.fresh_top_mult(entry_exh_high_age_h, entry_exh_universe, _th_sg)   # 🏔 (832) off = exactly 1.0
+                if _ft_mult != 1.0:
+                    logger.info(f"[EXHAUSTION_SHORT] {pair}: fresh 24 h top ({entry_exh_high_age_h} h) → invest mult {_sg_inv:g} × {_ft_mult:g} (DL 832)")
+                    _sg_inv = _sg_inv * _ft_mult
             if _dsh:   # 📉 (586) the values the engine USES (a bad value → 0.5 / 0.25, never a wider size)
                 _dsp = distribution_params(_th_sg)
                 _sg_inv, _sg_lev = _dsp['invest'], _dsp['lev']

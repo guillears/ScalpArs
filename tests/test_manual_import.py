@@ -62,10 +62,14 @@ def test_shared_exit_checks_and_max_stop():
     with pytest.raises(ValueError, match="needs a stop loss"):
         T.manual_exit_levels(TH, "FIXED", None, None, 20)
     with pytest.raises(ValueError, match="wider than the widest stop allowed at 20×"):
-        T.manual_exit_levels(TH, "FIXED", 3.5, None, 20)
+        T.manual_exit_levels(TH, "FIXED", 3.7, None, 20)
+    assert T.manual_exit_levels(TH, "FIXED", 6, 3, 5) == (-6.0, 3.0) and T.manual_exit_levels(TH, "FIXED", 15.6, None, 5)[0] == -15.6      # (824) Custom: 80 % of the liquidation distance
+    with pytest.raises(ValueError, match="allowed at 5×: -3.00%"):                            # the Bull-Run exit still stops at the leverage floor
+        T.manual_exit_levels(TH, "BULLRUN_SL", 6, None, 5)
+    assert T.manual_custom_stop_limit(TH, 10) == -7.6 and T.manual_custom_stop_limit(TH, None) == T.manual_custom_stop_limit(TH, "x") == -3.0
     with pytest.raises(ValueError, match="too close to this trade's own stop"):                # 50×: safety stop ≤ 1.38 %, stop 1.2 + 0.3 gap
         T.manual_exit_levels(TH, "FIXED", 1.2, None, 50)
-    assert T.manual_max_stop_pct(TH, 20) == 3.0 and abs(T.manual_max_stop_pct(TH, 50) - (1.5 * 0.92 - 0.3)) < 1e-9
+    assert T.manual_max_stop_pct(TH, 20) == 3.6 and abs(T.manual_max_stop_pct(TH, 50) - (1.5 * 0.92 - 0.3)) < 1e-9
     T.manual_exit_levels(TH, "FIXED", T.manual_max_stop_pct(TH, 50), None, 50)                # the shown limit is accepted …
     with pytest.raises(ValueError):
         T.manual_exit_levels(TH, "FIXED", T.manual_max_stop_pct(TH, 50) + 0.01, None, 50)     # … and nothing wider
@@ -223,7 +227,7 @@ def test_short_floor_mode_and_import_is_a_manual_origin(monkeypatch, tmp_path):
     (dict(positions_seq=([_pos(contracts=2.0)],)), _imp(), "dust, not a position"),
     (dict(positions_seq=([_pos(lev=1, notional=0.0, margin=0.0)],)), _imp(), "did not report this position's leverage"),
     (dict(positions_seq=([_pos(lev=1, notional=2000.0, margin=2000.0 / 19.5)],)), _imp(), "leverage reads 19.5× — not a whole number"),
-    (dict(), _imp(sl=3.5), "wider than the widest stop allowed at 20×"),
+    (dict(), _imp(sl=3.7), "wider than the widest stop allowed at 20×"),
     (dict(positions_seq=([_pos(lev=50)],)), _imp(sl=1.2), "too close to this trade's own stop"),
     (dict(), _imp(sl=None), "mode needs a stop loss"),
     (dict(price=1.97), _imp(), "a stop at -1.50% would close it at once"),
@@ -349,7 +353,7 @@ def test_candidates_join_the_snapshot_and_skip_side_mismatch(monkeypatch, tmp_pa
     assert f["side"] == "LONG" and f["qty"] == 1000.0 and f["entry_price"] == 2.0 and f["leverage"] == 20 and f["notional"] == 2100.0   # (343) at mark
     assert f["notional_basis"] == "mark" and f["notional_entry"] == 2000.0
     assert f["investment"] == 100.0 and f["mark_price"] == 2.1 and f["unrealized_pnl"] == 100.0 and f["floor_stop_pct"] == -3.0
-    assert f["max_stop_pct"] == 3.0 and f["importable"] is True and f["why_not"] is None and 11 <= f["snapshot_age_s"] <= 30
+    assert f["max_stop_pct"] == 3.6 and f["importable"] is True and f["why_not"] is None and 11 <= f["snapshot_age_s"] <= 30
     assert c["BAZUSDT"]["importable"] is False and "not a whole number" in c["BAZUSDT"]["why_not"]
     eng.is_paper_mode = True
     assert eng.import_candidates() == []
@@ -474,18 +478,21 @@ global.manualStopForLeverage = (lev, f) => ({ stop: Math.max(f, -(100 / lev - 0.
 ['import-risk-line', 'import-what-line', 'import-sl', 'import-tp', 'import-sl-conv', 'import-tp-conv'].forEach(i => mk(i));
 mk('import-exit-mode', 'FIXED');
 """ + code + """
-_importCands = [{ pair: 'FOOUSDT', side: 'LONG', qty: 1000, entry_price: 2.0, leverage: 20, floor_stop_pct: -3, max_stop_pct: 3, importable: true }];
+_importCands = [{ pair: 'FOOUSDT', side: 'LONG', qty: 1000, entry_price: 2.0, leverage: 20, floor_stop_pct: -3, max_stop_pct: 3.6, importable: true }];
 _importModalPair = 'FOOUSDT';
 els['import-sl'].value = '1.5'; importRiskLine();
 const r1 = els['import-risk-line'].textContent, conv1 = els['import-sl-conv'].textContent;
 els['import-sl'].value = '4'; importRiskLine(); const r2 = els['import-risk-line'].textContent;
+els['import-sl'].value = '3.5'; importRiskLine(); const r4 = els['import-risk-line'].textContent;
+els['import-exit-mode'].value = 'BULLRUN_SL'; importRiskLine(); const r5 = els['import-risk-line'].textContent; els['import-exit-mode'].value = 'FIXED';
 _importSlTpUnit = 'usd'; els['import-sl'].value = '30'; const p3 = importFieldPct('import-sl');
-console.log(JSON.stringify({ r1, conv1, r2, p3, n: importNotional() }));
+console.log(JSON.stringify({ r1, conv1, r2, r4, r5, p3, n: importNotional() }));
 """
     r = json.loads(subprocess.run(["node", "-e", prog], capture_output=True, text=True, check=True).stdout)
     assert r["n"] == 2000 and r["p3"] == 1.5 and r["conv1"] == "= $30.00"
     assert "Position $2,000 · risk at the −1.5 % stop ≈ −$30.00 (3.0 % of the account)" == r["r1"], r["r1"]
-    assert "the import will be refused" in r["r2"]
+    assert "wider than the −3.60 %" in r["r2"] and "the import will be refused" in r["r2"]
+    assert r["r4"].endswith("wide stop: past your −3 % floor setting") and "refused" not in r["r4"] and "wider than the −3.00 %" in r["r5"]   # (824)
 
 
 # ── review fixes (DECISION_LOG 328 "Reviews") ─────────────────────────────────────────────────────────────────────────────────────

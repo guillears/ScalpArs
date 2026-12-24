@@ -893,7 +893,7 @@
             <div id="manual-entry-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="manual-entry-modal-title" onclick="manualModalBackdropClick(event)">
                 <div class="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl border border-amber-500/30 bg-[#1f2333] p-4 shadow-2xl" oninput="manualRiskLine()" onchange="manualRiskLine()">
                     <div class="flex items-center justify-between mb-3">
-                        <h3 id="manual-entry-modal-title" class="text-sm font-semibold text-amber-300" title="Opens a position NOW at market, bypassing every entry gate and cell multiplier. Labelled MANUAL — never counted in any systematic sleeve. SL/TP are % of price move NET of fees (leverage-invariant, the same pnl every exit uses): 1.5 ≈ −1.4% raw price ≈ −30% of margin at 20×. MAX_HOLD still applies as the universal safety net. The widest stop allowed is leverage-aware: the tighter of the config floor and 80% of the liquidation distance (100/leverage minus 0.5% maintenance margin) — with the default floor: 20× → −3.0%, 30× → −2.3%, 50× → −1.2%, 100× → −0.4%. Works in paper and in LIVE (live: a real market order + an exchange safety stop; needs the broker backstop on and whole-number leverage).">🖐 Manual entry</h3>
+                        <h3 id="manual-entry-modal-title" class="text-sm font-semibold text-amber-300" title="Opens a position NOW at market, bypassing every entry gate and cell multiplier. Labelled MANUAL — never counted in any systematic sleeve. SL/TP are % of price move NET of fees (leverage-invariant, the same pnl every exit uses): 1.5 ≈ −1.4% raw price ≈ −30% of margin at 20×. MAX_HOLD still applies as the universal safety net. The widest Custom stop is 80% of the liquidation distance (100/leverage minus 0.5% maintenance margin): 5× → −15.6%, 10× → −7.6%, 20× → −3.6%, 30× → −2.2%; past the config floor (−3%) the pop-up warns. The Floor stop is the tighter of the two. Works in paper and in LIVE (live: a real market order + an exchange safety stop; needs the broker backstop on and whole-number leverage).">🖐 Manual entry</h3>
                         <button type="button" id="manual-entry-close" onclick="closeManualModal()" class="px-2 py-0.5 rounded text-gray-400 hover:text-white hover:bg-white/10" title="Close (Esc)" aria-label="Close">✕</button>
                     </div>
                     <div class="flex flex-wrap items-end gap-3 text-xs">
@@ -901,7 +901,7 @@
                     <label class="flex flex-col text-gray-400">Side<select id="manual-direction" class="bg-white/5 border border-amber-500/40 rounded px-2 py-1 text-amber-200"><option value="LONG">LONG</option><option value="SHORT">SHORT</option></select></label>
                     <label class="flex flex-col text-gray-400">Size $<input id="manual-investment" type="number" step="10" min="1" value="500" oninput="manualLimitHint()" class="w-20 bg-white/5 border border-amber-500/40 rounded px-2 py-1 text-amber-200"></label>
                     <label class="flex flex-col text-gray-400">Lev<input id="manual-leverage" type="number" step="1" min="1" max="125" value="20" oninput="manualLimitHint()" class="w-14 bg-white/5 border border-amber-500/40 rounded px-2 py-1 text-amber-200"></label>
-                    <label class="flex flex-col text-gray-400" title="Active sleeves = the exit of a sleeve that is ON today (longs: HT, WILLY, ENCORE · shorts: EXH, DIST), with its take profit, stop and time limit on this coin shown below; greyed = not usable here, with the reason · Custom = only your SL (and optional TP) · Floor stop = the widest safe stop for the leverage + optional TP · No stop = only the optional TP and the emergency stop">Exit<select id="manual-exit-mode" class="max-w-[15rem] bg-white/5 border border-amber-500/40 rounded px-2 py-1 text-amber-200" onchange="manualExitModeChanged()"><optgroup id="manual-exit-sleeves" label="Active sleeves"></optgroup><optgroup label="Manual"><option value="FIXED" selected>Custom SL/TP</option><option value="FLOOR">Floor stop (+ opt. TP)</option><option value="NOSTOP">🚫 No stop (+ opt. TP)</option></optgroup></select></label>
+                    <label class="flex flex-col text-gray-400" title="Active sleeves = the exit of a sleeve that is ON today (longs: HT, WILLY, ENCORE · shorts: EXH, DIST), with its take profit, stop and time limit on this coin shown below; greyed = not usable here, with the reason · Custom = only your SL (and optional TP) · Floor stop = the floor setting (−3 %), tighter at high leverage, + optional TP · No stop = only the optional TP and the emergency stop">Exit<select id="manual-exit-mode" class="max-w-[15rem] bg-white/5 border border-amber-500/40 rounded px-2 py-1 text-amber-200" onchange="manualExitModeChanged()"><optgroup id="manual-exit-sleeves" label="Active sleeves"></optgroup><optgroup label="Manual"><option value="FIXED" selected>Custom SL/TP</option><option value="FLOOR">Floor stop (+ opt. TP)</option><option value="NOSTOP">🚫 No stop (+ opt. TP)</option></optgroup></select></label>
                     <div class="flex flex-col text-gray-400" title="⇄ (DECISION_LOG 326) type the stop / target in % (P&amp;L net of fees, what the engine uses) or in $ (= Size × Lev × % / 100, exactly). The order always carries the %. Remembered in this browser.">Unit<div id="manual-sltp-unit" role="group" aria-label="Stop / target unit" class="flex rounded border border-amber-500/40 overflow-hidden"><button type="button" id="manual-sltp-unit-pct" onclick="manualSetSlTpUnit('pct')" aria-pressed="true" class="px-2 py-1 text-xs">%</button><button type="button" id="manual-sltp-unit-usd" onclick="manualSetSlTpUnit('usd')" aria-pressed="false" class="px-2 py-1 text-xs border-l border-amber-500/40">$</button></div></div>
                     <label class="flex flex-col text-gray-400"><span class="whitespace-nowrap"><span id="manual-sl-unit-lbl">SL %</span> <span id="manual-sl-conv" class="text-[10px] text-gray-500"></span></span><input id="manual-sl" type="number" step="0.1" min="0" placeholder="1.5" class="w-20 bg-white/5 border border-amber-500/40 rounded px-2 py-1 text-amber-200"></label>
                     <label class="flex flex-col text-gray-400"><span class="whitespace-nowrap"><span id="manual-tp-unit-lbl">TP %</span> <span id="manual-tp-conv" class="text-[10px] text-gray-500"></span></span><input id="manual-tp" type="number" step="0.1" min="0" placeholder="opt." class="w-20 bg-white/5 border border-amber-500/40 rounded px-2 py-1 text-amber-200"></label>
@@ -955,7 +955,7 @@
                         <div id="import-pos-facts" class="text-gray-400"></div>
                     </div>
                     <div class="flex flex-wrap items-end gap-3 text-xs mt-3">
-                    <label class="flex flex-col text-gray-400" title="Active sleeves = the exit of a sleeve that is ON today (longs: HT, WILLY, ENCORE · shorts: EXH, DIST), with its take profit, stop and time limit on this coin shown below; greyed = not usable here, with the reason · Custom = only your SL (and optional TP) · Floor stop = the widest safe stop for the leverage + optional TP · No stop = only the optional TP and the emergency stop">Exit<select id="import-exit-mode" class="max-w-[15rem] bg-white/5 border border-sky-500/40 rounded px-2 py-1 text-sky-200" onchange="importExitModeChanged()"><optgroup id="import-exit-sleeves" label="Active sleeves"></optgroup><optgroup label="Manual"><option value="FIXED">Custom SL/TP</option><option value="FLOOR" selected>Floor stop (+ opt. TP)</option><option value="NOSTOP">🚫 No stop (+ opt. TP)</option></optgroup></select></label>
+                    <label class="flex flex-col text-gray-400" title="Active sleeves = the exit of a sleeve that is ON today (longs: HT, WILLY, ENCORE · shorts: EXH, DIST), with its take profit, stop and time limit on this coin shown below; greyed = not usable here, with the reason · Custom = only your SL (and optional TP) · Floor stop = the floor setting (−3 %), tighter at high leverage, + optional TP · No stop = only the optional TP and the emergency stop">Exit<select id="import-exit-mode" class="max-w-[15rem] bg-white/5 border border-sky-500/40 rounded px-2 py-1 text-sky-200" onchange="importExitModeChanged()"><optgroup id="import-exit-sleeves" label="Active sleeves"></optgroup><optgroup label="Manual"><option value="FIXED">Custom SL/TP</option><option value="FLOOR" selected>Floor stop (+ opt. TP)</option><option value="NOSTOP">🚫 No stop (+ opt. TP)</option></optgroup></select></label>
                     <div class="flex flex-col text-gray-400" title="⇄ (DECISION_LOG 326) type the stop / target in % (P&amp;L net of fees, what the engine uses) or in $ (= quantity × entry × % / 100, exactly). The import always carries the %. Remembered in this browser.">Unit<div id="import-sltp-unit" role="group" aria-label="Stop / target unit" class="flex rounded border border-sky-500/40 overflow-hidden"><button type="button" id="import-sltp-unit-pct" onclick="importSetSlTpUnit('pct')" aria-pressed="true" class="px-2 py-1 text-xs">%</button><button type="button" id="import-sltp-unit-usd" onclick="importSetSlTpUnit('usd')" aria-pressed="false" class="px-2 py-1 text-xs border-l border-sky-500/40">$</button></div></div>
                     <label class="flex flex-col text-gray-400"><span class="whitespace-nowrap"><span id="import-sl-unit-lbl">SL %</span> <span id="import-sl-conv" class="text-[10px] text-gray-500"></span></span><input id="import-sl" type="number" step="0.1" min="0" placeholder="1.5" class="w-20 bg-white/5 border border-sky-500/40 rounded px-2 py-1 text-sky-200"></label>
                     <label class="flex flex-col text-gray-400"><span class="whitespace-nowrap"><span id="import-tp-unit-lbl">TP %</span> <span id="import-tp-conv" class="text-[10px] text-gray-500"></span></span><input id="import-tp" type="number" step="0.1" min="0" placeholder="opt." class="w-20 bg-white/5 border border-sky-500/40 rounded px-2 py-1 text-sky-200"></label>
@@ -5328,10 +5328,10 @@
                         <div class="md:col-span-2">
                             <label class="block text-sm text-gray-400 mb-2">🖐 Manual stop by leverage <span class="text-gray-500">(read-only — derived, not a setting)</span></label>
                             <table class="text-sm font-mono">
-                                <thead><tr class="text-gray-500 text-xs"><th class="text-right pr-4 font-normal">Leverage</th><th class="text-right pr-4 font-normal">Liquidation ≈</th><th class="text-right pr-4 font-normal">Widest stop</th><th class="text-right font-normal">Loss of margin at that stop (fees incl.)</th></tr></thead>
+                                <thead><tr class="text-gray-500 text-xs"><th class="text-right pr-4 font-normal">Leverage</th><th class="text-right pr-4 font-normal">Liquidation ≈</th><th class="text-right pr-4 font-normal">Floor stop</th><th class="text-right pr-4 font-normal">Widest Custom stop</th><th class="text-right font-normal">Loss of margin at the Floor stop (fees incl.)</th></tr></thead>
                                 <tbody id="manual-stop-table"></tbody>
                             </table>
-                            <p class="text-xs text-gray-500 mt-1">A manual position's stop can never be wider than 80% of the distance to liquidation (≈ 100 ÷ leverage − 0.5% maintenance allowance), nor wider than the Manual floor stop setting (<span id="manual-stop-table-floor">−3.00</span>% — the table follows the field as you type; the engine uses the saved value). Checked when the position opens: <b>Floor</b> mode uses this stop · <b>Custom SL/TP</b> refuses a wider typed stop (table values are rounded toward the safe side by up to 0.01) · <b>Momentum</b> mode keeps its own tighter stops and is refused at leverages where they would exceed this limit. Stops are % of price net of fees, so they fire slightly earlier in raw price. Liquidation is an estimate (exchange maintenance tiers vary with size; paper does not simulate liquidation; slippage past the stop is not included). In live the exchange safety stop sits beyond the trade's own stop (own stop + 0.5 %, never past 92 % of the liquidation distance) and a stop too close to it is refused.</p>
+                            <p class="text-xs text-gray-500 mt-1">A manual position's stop can never be wider than 80% of the distance to liquidation (≈ 100 ÷ leverage − 0.5% maintenance allowance). The Floor stop is also never wider than the Manual floor stop setting (<span id="manual-stop-table-floor">−3.00</span>% — the table follows the field as you type; the engine uses the saved value). Checked when the position opens: <b>Floor</b> mode uses the Floor stop · <b>Custom SL/TP</b> refuses a stop wider than the Widest Custom stop (table values are rounded toward the safe side by up to 0.01) · <b>Momentum</b> mode keeps its own tighter stops and is refused at leverages where they would exceed the Floor stop. Stops are % of price net of fees, so they fire slightly earlier in raw price. Liquidation is an estimate (exchange maintenance tiers vary with size; paper does not simulate liquidation; slippage past the stop is not included). In live the exchange safety stop sits beyond the trade's own stop (own stop + 0.5 %, never past 92 % of the liquidation distance) and a stop too close to it is refused.</p>
                         </div>
                         <!-- ===== ⚖️ SLEEVE SIZING (Oct 4 — operator) — single source of truth for every sleeve's on/off + Inv/Lev multipliers ===== -->
                         <div class="md:col-span-4 mt-3 pt-3 border-t border-white/10">
@@ -6604,7 +6604,7 @@
                                         <input type="number" step="0.1" min="0" id="config-spike-fade-lag-ndi-min" class="w-16 bg-white/5 border border-rose-500/40 rounded px-2 py-1 text-rose-200 text-center" value="0"></label>
                                     <label class="flex items-center gap-1 text-xs text-rose-300" title="🪤 Sep-29 FADE LAGGARD gate, BTC leg: BTC 4h EMA50 vs EMA200 gap (%) must exceed this for the block to apply (0 = EMA50 above EMA200). Frozen at 0.">BTC 4h gap min
                                         <input type="number" step="0.1" id="config-spike-fade-lag-btc-gap-min" class="w-16 bg-white/5 border border-rose-500/40 rounded px-2 py-1 text-rose-200 text-center" value="0"></label>
-                                    <label class="flex items-center gap-1 text-xs text-amber-300" title="🖐 Sep-29 MANUAL sleeve: hard stop (% of price move) used by the FLOOR exit mode and the widest stop the FIXED mode accepts. A manual position is never stop-less. Negative number. At high leverage the effective floor is tighter: 80% of the liquidation distance (100 / leverage − 0.5% maintenance margin).">Manual floor SL %
+                                    <label class="flex items-center gap-1 text-xs text-amber-300" title="🖐 Sep-29 MANUAL sleeve: hard stop (% of price move) used by the FLOOR exit mode. A typed Custom stop may be wider (up to 80% of the liquidation distance); past this value the pop-ups warn. Negative number. At high leverage the effective floor is tighter: 80% of the liquidation distance (100 / leverage − 0.5% maintenance margin).">Manual floor SL %
                                         <input type="number" step="0.1" max="0" id="config-manual-floor-sl-pct" class="w-16 bg-white/5 border border-amber-500/40 rounded px-2 py-1 text-amber-200 text-center" value="-3"></label>
                                     <label class="flex items-center gap-1 text-xs text-amber-300" title="🚫 (DECISION_LOG 343) the No-stop exit's EMERGENCY stop default — prefilled in the 🖐 manual entry and 📥 import pop-ups (each trade stores its own). A PRICE move % from the entry (LONG: entry × (1 − % / 100)), not the net-of-fees SL %. ONE stop on Binance, the trade's only stop. Each trade can untick it (a true no stop).">No-stop emergency %
                                         <input type="number" step="0.5" min="0.5" max="94" id="config-manual-emergency-stop-pct" class="w-16 bg-white/5 border border-amber-500/40 rounded px-2 py-1 text-amber-200 text-center" value="15"></label>
@@ -12894,7 +12894,7 @@
             lines.push(`  Entry Quality Score Filter: ${th.entry_quality_score_filter_enabled ? 'ON' : 'OFF'}  |  Block when score ≤ ${th.entry_quality_score_block_max ?? 1}  (May 15 PM opt-in. Score ≤ 1 cross-sample = N=95, 34.7% WR, −$684)`);
             lines.push(`  RSI Momentum Filter: ${th.rsi_momentum_filter_enabled}  (block LONG if RSI falling, block SHORT if RSI rising vs 2 candles ago)`);
             lines.push(`  ⛽ BNB reserve ceiling (Sep 29): ${cfg.bnb_max_reserve_pct_of_equity ?? 10}% of equity (top-up target / emergency threshold ×0.5 / any single swap; never below the $${cfg.bnb_min_balance_usd ?? 50} floor; 0 = no cap). Burn forecast = systematic fills only; paper BNB clamped at 0 (excess fees paid from USDT)`);
-            lines.push(`  🖐 Manual sleeve (Sep 29): dashboard-opened positions, label MANUAL (excluded from every systematic read); floor SL ${th.manual_floor_sl_pct ?? -3}% (FLOOR mode stop and the widest FIXED stop accepted); No-stop emergency stop default −${th.manual_emergency_stop_pct ?? 15}% of price (343); own slot lane, cap ${cfg.investment?.manual_max_open_positions ?? 8} (bot slots exclude MANUAL)`);
+            lines.push(`  🖐 Manual sleeve (Sep 29): dashboard-opened positions, label MANUAL (excluded from every systematic read); floor SL ${th.manual_floor_sl_pct ?? -3}% (FLOOR mode stop; a typed Custom stop may go to 80% of the liquidation distance, 824); No-stop emergency stop default −${th.manual_emergency_stop_pct ?? 15}% of price (343); own slot lane, cap ${cfg.investment?.manual_max_open_positions ?? 8} (bot slots exclude MANUAL)`);
             lines.push(`  🪤 Fade laggard gate (Sep 29): SPIKE_FADE blocked when pair daily −DI(14) > ${th.spike_fade_lag_ndi_min ?? 0} AND BTC 4h EMA50/EMA200 gap > ${th.spike_fade_lag_btc_gap_min ?? 0}% (0 = off; counter SPIKE_FADE_LAGGARD; stamps entry_pair_1d_ndi / entry_btc_4h_ema50_200_gap_pct; revert: first 10 blocked re-simmed WR ≥66% or Σ>0 → 0)`);
             lines.push(`  🧭 Low-ADX RSI-momentum gate (Sep 29): LONG blocked when RSI < RSI 2 candles ago AND pair ADX < ${th.long_rsi_momentum_adx_max ?? 0} (0 = off; counter PAIR_RSI_MOMENTUM_LOADX; revert: first 8 blocked re-simmed WR ≥60% or net>0 → 0)`);
             lines.push(`  EMA Gap Expanding Filter: ${th.ema_gap_expanding_filter !== undefined ? th.ema_gap_expanding_filter : true}  |  Mode: ${th.ema_gap_expanding_mode || 'both'}  (both = beat prev1 AND prev2 [strict]; prev2_only = beat prev2 only [relaxed, tags MARGINAL])`);
@@ -21716,11 +21716,12 @@
             const y = slTpUsdFromPct(stop, pos);   // the same helper as the $ field → the line agrees with a typed $ stop exactly
             const acct = Number(window._lastTotalPortfolio);
             const z = acct > 0 ? y / acct * 100 : null;
-            const tooWide = (mode === 'FIXED' || mode === 'BULLRUN_SL' || mode === 'FRENZY') && stop > levFloor + 1e-9;   // the engine refuses it (manual_floor_for_leverage)
+            const limW = mode === 'FIXED' ? manualMaxCustomStop(lev) : levFloor;   // (824) a typed Custom stop: up to the liquidation-safe limit
+            const tooWide = (mode === 'FIXED' || mode === 'BULLRUN_SL' || mode === 'FRENZY') && stop > limW + 1e-9;   // the engine refuses it (manual_exit_levels)
             const _yTxt = (_manualSlTpUnit === 'usd' && (mode === 'FIXED' || mode === 'BULLRUN_SL')) ? slTpFmtUsd(y) : usd(y);   // $ mode: to the cent, as typed
-            const _lf = Math.floor(levFloor * 100 + 1e-9) / 100;
+            const _lf = Math.floor(limW * 100 + 1e-9) / 100;
             el.textContent = `Position ${usd(pos)} · risk at the ${stopTxt} ≈ −${_yTxt.replace(/^−/, '')}${z != null ? ` (${z.toFixed(z >= 10 ? 0 : 1)} % of the account)` : ''}`
-                + (tooWide ? ` · ⚠ wider than the −${_lf.toFixed(2)} % (−${slTpFmtUsd(slTpUsdFromPct(_lf, pos))} on this position) allowed at ${lev}× — the open will be refused` : '');
+                + (tooWide ? ` · ⚠ wider than the −${_lf.toFixed(2)} % (−${slTpFmtUsd(slTpUsdFromPct(_lf, pos))} on this position) allowed at ${lev}× — the open will be refused` : (mode === 'FIXED' && stop > Math.abs(floorCfg) + 1e-9) ? ` · ⚠ wide stop: past your −${Math.abs(floorCfg)} % floor setting` : '');
             setCls(z != null ? z : 0);
         }
         // 📖 MANUAL EXIT EXPLAIN BEGIN — (DECISION_LOG 338, operator 2026-10-21) one plain-language line under the Exit dropdown: what the
@@ -21764,10 +21765,11 @@
             const holdTxt = m => m > 0 ? `max hold ${fmtMin(m)}` : 'no max hold';
             const floorCfg = num(th.manual_floor_sl_pct, -3);
             const levFloor = lev >= 1 ? Math.abs(manualStopForLeverage(lev, floorCfg).stop) : Math.abs(floorCfg);
+            const limW = mode === 'FIXED' && lev >= 1 ? manualCustomStopLimit(lev) : levFloor;   // (824) the widest typed stop: Custom = the liquidation-safe limit, else the leverage floor
             const lf = Math.floor(levFloor * 100 + 1e-9) / 100;   // as the risk line / the stop table show it (never wider than the engine's)
             const levTxt = lev >= 1 ? `${lev}×` : 'this leverage';
             const fix = (mode === 'FIXED' || mode === 'BULLRUN_SL') ? 'lower the leverage or use a tighter stop' : 'lower the leverage or use Custom SL/TP';
-            const refused = w => ` · ⚠ its −${p2(w)} % stop is wider than the −${lf.toFixed(2)} % allowed at ${levTxt} — the open will be refused (${fix})`;
+            const refused = w => ` · ⚠ its −${p2(w)} % stop is wider than the −${(Math.floor(limW * 100 + 1e-9) / 100).toFixed(2)} % allowed at ${levTxt} — the open will be refused (${fix})`;
             const sl = Number(o.sl), tp = Number(o.tp), hasSl = o.sl != null && sl > 0, hasTp = o.tp != null && tp > 0;
             const rtpOn = th.resting_tp_manual_enabled === true;
             const tpTxt = () => hasTp ? `TP ${amt(tp)}${rtpOn ? ' as a resting maker limit (on Binance in live)' : ' (software, every tick)'}` : 'no TP';
@@ -21779,7 +21781,7 @@
             const bkCap = (th.broker_backstop_enabled === true && lev >= 1) ? Math.max(0, 100 / lev - MANUAL_MAINT_MARGIN_PCT_UI) * MANUAL_BACKSTOP_LIQ_SHARE_UI : null;
             const bkBase = num(th.broker_backstop_pct, 2.5) || 2.5;
             const bkPct = () => { let want = ownStored && own != null ? Math.max(bkBase, own + MANUAL_BACKSTOP_MARGIN_PCT_UI) : bkBase; return bkCap > 0 ? Math.min(want, bkCap) : want; };
-            const maxTyped = bkCap != null ? Math.max(0, Math.min(levFloor, bkCap - MANUAL_BACKSTOP_MIN_GAP_PCT_UI)) : levFloor;   // manual_max_stop_pct
+            const maxTyped = bkCap != null ? Math.max(0, Math.min(limW, bkCap - MANUAL_BACKSTOP_MIN_GAP_PCT_UI)) : limW;   // manual_max_stop_pct
             const mt = (Math.floor(maxTyped * 100 + 1e-9) / 100).toFixed(2);
             // Bull-Run profit side (shared by BULLRUN and BULLRUN_SL): break-even lock, ATR trail, ladder rungs "peak:floor"
             const brArm = num(th.bullrun_be_arm_pct, 1) || 1, brLock = num(th.bullrun_be_lock_pct, 0.2) || 0.2, brTrail = num(th.bullrun_trail_atr_mult, 2) || 2;
@@ -21796,7 +21798,7 @@
                 parts.push(hasSl ? `Stop ${amt(-sl, true)}` : `Stop: type your SL (widest −${mt} % at ${levTxt})`);
                 own = hasSl ? sl : null;
                 parts.push(tpTxt(), 'no other exit');
-                if (hasSl && sl > levFloor + 1e-9) warnW = sl;
+                if (hasSl && sl > limW + 1e-9) warnW = sl;
             } else if (mode === 'FLOOR') {
                 parts.push(`Stop ${amt(-lf, true)} = the leverage floor at ${levTxt}`, tpTxt(), 'no other exit');
                 own = Math.round(levFloor * 1e4) / 1e4;
@@ -22231,7 +22233,8 @@
             const lev = Number(c.leverage), mode = document.getElementById('import-exit-mode')?.value || 'FLOOR';
             const th = window._cachedConfig?.thresholds || {};
             const levFloor = c.floor_stop_pct != null ? Math.abs(Number(c.floor_stop_pct)) : Math.abs(manualStopForLeverage(lev, Number(th.manual_floor_sl_pct ?? -3)).stop);
-            const maxStop = c.max_stop_pct != null ? Number(c.max_stop_pct) : levFloor;   // the engine's limit (leverage floor and the safety-stop gap)
+            const maxTyped = c.max_stop_pct != null ? Number(c.max_stop_pct) : levFloor;   // (824) the engine's limit for a typed Custom stop (liquidation-safe + the safety-stop gap)
+            const maxStop = mode === 'FIXED' ? maxTyped : Math.min(maxTyped, levFloor);   // every other exit also stays inside the leverage floor
             try { const _ic = document.getElementById('import-exit-card'), _kp = importKeepTpEffective();
                 if (_ic) _ic.textContent = exitCardText(mode, { opt: slxOpt('import', mode), pos, acct: Number(window._lastTotalPortfolio), entry: c.entry_price, dir: c.side, sl: importFieldPct('import-sl'),
                     tp: _kp ? null : importFieldPct('import-tp'), tpText: _kp ? `the app's own at ${Number(_importPreview.tp_price).toPrecision(6)}${_importPreview.tp_pct != null ? ' (+' + Number(_importPreview.tp_pct).toFixed(2) + ' %)' : ''}` : '',
@@ -22271,7 +22274,7 @@
                 const tooWide = !_so && stop > (mode === 'MOMENTUM' ? levFloor : maxStop) + 1e-9;   // the engine judges the stack's stop against the leverage floor   // every mode with a known stop (Floor included: at high leverage the floor itself is too wide)
                 const _ms = Math.floor(maxStop * 100 + 1e-9) / 100;
                 el.textContent = `Position ${_impUsd(pos)} · risk at the ${stopTxt} ≈ −${slTpFmtUsd(y).replace(/^−/, '')}${z != null ? ` (${z.toFixed(z >= 10 ? 0 : 1)} % of the account)` : ''}`
-                    + (tooWide ? ` · ⚠ wider than the −${_ms.toFixed(2)} % (−${slTpFmtUsd(slTpUsdFromPct(_ms, pos))}) allowed at ${lev}× — the import will be refused` : '');
+                    + (tooWide ? ` · ⚠ wider than the −${_ms.toFixed(2)} % (−${slTpFmtUsd(slTpUsdFromPct(_ms, pos))}) allowed at ${lev}× — the import will be refused` : (mode === 'FIXED' && stop > Math.abs(Number(th.manual_floor_sl_pct ?? -3)) + 1e-9) ? ` · ⚠ wide stop: past your −${Math.abs(Number(th.manual_floor_sl_pct ?? -3))} % floor setting` : '');
                 setCls(z != null ? z : 0);
             }
             if (what) {
@@ -22302,7 +22305,7 @@
             document.getElementById('import-pos-facts').textContent = `Size ${_impQty(c.qty)} · entry ${c.entry_price != null ? Number(c.entry_price).toPrecision(6) : '—'} · position ${_impUsd(c.notional)} ${c.notional_basis === 'entry' ? 'at entry' : 'at mark'} · margin ${_impUsd(c.investment)}`
                 + (c.mark_price != null ? ` · mark ${Number(c.mark_price).toPrecision(6)}` : '')
                 + (Number.isFinite(pnl) && c.unrealized_pnl != null ? ` · unrealized P&L ${pnl >= 0 ? '+' : '−'}$${Math.abs(pnl).toFixed(2)}${c.roi_pct != null && Number.isFinite(roi) ? ` (${roi >= 0 ? '+' : '−'}${Math.abs(roi).toFixed(1)} % ROI)` : ''}` : '')
-                + (c.max_stop_pct != null ? ` · widest stop allowed −${(Math.floor(Number(c.max_stop_pct) * 100 + 1e-9) / 100).toFixed(2)} %` : '')
+                + (c.max_stop_pct != null ? ` · widest Custom stop −${(Math.floor(Number(c.max_stop_pct) * 100 + 1e-9) / 100).toFixed(2)} %` : '')
                 + ' (re-read from Binance at the import)' + importStaleNote(c);   // (343 banner fix) no ticking age unless stale
             // (328 review 4) at a leverage where even the Floor stop sits too close to the safety stop, start on Custom SL/TP and say why
             const sel = document.getElementById('import-exit-mode'); if (sel) sel.value = c.floor_exceeds_max ? 'FIXED' : 'FLOOR';
@@ -22664,6 +22667,9 @@
             const liq = Math.max(0, 100 / lev - MANUAL_MAINT_MARGIN_PCT_UI);
             return { liq, stop: Math.max(cfg, -liq * MANUAL_LIQ_SAFETY_UI) };
         }
+        function manualCustomStopLimit(lev) { return Math.round(Math.max(0, 100 / lev - MANUAL_MAINT_MARGIN_PCT_UI) * MANUAL_LIQ_SAFETY_UI * 1e4) / 1e4; }   // (824) manual_custom_stop_limit, positive %
+        function manualMaxCustomStop(lev) { return Math.max(0, Math.min(manualCustomStopLimit(lev), window._cachedConfig?.thresholds?.broker_backstop_enabled === false ? Infinity
+            : Math.max(0, 100 / lev - MANUAL_MAINT_MARGIN_PCT_UI) * MANUAL_BACKSTOP_LIQ_SHARE_UI - MANUAL_BACKSTOP_MIN_GAP_PCT_UI)); }   // manual_max_stop_pct
         function renderManualStopTable() {
             const tb = document.getElementById('manual-stop-table'); if (!tb) return;
             const raw = parseFloat(document.getElementById('config-manual-floor-sl-pct')?.value);
@@ -22673,6 +22679,7 @@
                 const r = manualStopForLeverage(lev, floorPct), binds = r.stop === floorPct;
                 return `<tr><td class="text-right pr-4 text-white">${lev}×</td><td class="text-right pr-4 text-gray-400">−${r.liq.toFixed(2)}%</td>` +
                        `<td class="text-right pr-4 text-amber-200">−${(Math.floor(Math.abs(r.stop) * 100 + 1e-9) / 100).toFixed(2)}%${binds ? ' <span class="text-gray-500 text-xs">(setting)</span>' : ''}</td>` +
+                       `<td class="text-right pr-4 text-amber-200">−${(Math.floor(manualMaxCustomStop(lev) * 100 + 1e-9) / 100).toFixed(2)}%</td>` +
                        `<td class="text-right text-gray-400">−${Math.abs(r.stop * lev).toFixed(0)}%</td></tr>`;
             }).join('');
         }
@@ -23186,7 +23193,11 @@
                     slI.placeholder = unit === 'usd' ? 'Stop $ (signed)' : 'Stop P&L %'; tpI.placeholder = unit === 'usd' ? 'Target $' : 'Target P&L %';
                     slI.step = tpI.step = unit === 'usd' ? '0.01' : '0.1'; };
                 const conv = () => [[slI, slC], [tpI, tpC]].forEach(([i, c]) => { const p = fieldPct(i);
-                    c.textContent = (p == null || Number.isNaN(p) || n == null) ? '' : unit === 'usd' ? `= ${slTpFmtPct(p, true)}` : `= ${slTpFmtUsd(slTpUsdFromPct(p, n), true)}`; });
+                    c.textContent = (p == null || Number.isNaN(p) || n == null) ? '' : unit === 'usd' ? `= ${slTpFmtPct(p, true)}` : `= ${slTpFmtUsd(slTpUsdFromPct(p, n), true)}`;
+                    const fl = Math.abs(Number(window._cachedConfig?.thresholds?.manual_floor_sl_pct ?? -3)), ac = Number(window._lastTotalPortfolio);   // (824) a manual trade's stop past the floor setting: warned, not refused
+                    if (i === slI && p != null && !Number.isNaN(p) && p < -fl - 1e-9 && row && (row.entry_strategy || '') === 'MANUAL')
+                        c.textContent += Number(row.leverage) >= 1 && -p > manualMaxCustomStop(Number(row.leverage)) + 1e-9 ? ` ⚠ refused: at most −${(Math.floor(manualMaxCustomStop(Number(row.leverage)) * 100 + 1e-9) / 100).toFixed(2)} % at ${Number(row.leverage)}×`
+                            : ` ⚠ wide stop${n > 0 && ac > 0 ? `: ${(Math.abs(p) / 100 * n / ac * 100).toFixed(1)} % of the account` : ''}`; });
                 const setUnit = u => { if (u === unit || (u === 'usd' && !nOk)) return;
                     const cv = [slI, tpI].map(i => slTpConvertTyped(i.value, unit, u, n, u === 'pct' ? slTpExactPct(i, n) : null));
                     if ([slI, tpI].some(i => i.validity && i.validity.badInput) || cv.some(c => !c.ok)) { showToast('Fix the stop / target first — it is not a number (the unit was not changed)', 'error'); return; }
@@ -23219,9 +23230,31 @@
                     slxFetch(row.pair, row.direction, row.leverage, Number(row.entry_price)).then(r => { opts = r; slxFill(sel, r); sel.disabled = !r.some(o => o.ok); const f = r.find(o => o.ok); sel.value = f ? f.mode : ''; show(); place(); })
                         .catch(() => { card.textContent = 'could not be read — try again in a moment'; });
                 }
+                if (row && (row.entry_strategy || '') === 'MANUAL') {   // 🚫 (DECISION_LOG 825) remove the stop of an open manual / imported trade
+                    const w = document.createElement('div'); w.id = 'exit-nostop'; w.style.cssText = 'margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.15);';
+                    const isNo = row.manual_exit_mode === 'NOSTOP', em0 = Number(row.manual_emergency_stop_pct) > 0 ? Number(row.manual_emergency_stop_pct) : Number(window._cachedConfig?.thresholds?.manual_emergency_stop_pct ?? 15);
+                    const lb = document.createElement('label'); lb.style.cssText = 'display:flex;align-items:center;gap:5px;color:#9ca3af;font-size:11px;';
+                    const on = document.createElement('input'); on.type = 'checkbox'; on.id = 'exit-nostop-em-on'; on.checked = !(isNo && !(Number(row.manual_emergency_stop_pct) > 0));
+                    const em = document.createElement('input'); em.type = 'number'; em.id = 'exit-nostop-em'; em.step = '0.5'; em.min = '0.5'; em.max = '94'; em.value = em0; em.style.cssText = tpI.style.cssText.replace('108px', '54px');
+                    const hd = document.createElement('div'); hd.textContent = isNo ? 'No-stop trade — change its emergency stop:' : 'Or remove the stop (🚫 No stop):'; hd.style.cssText = 'color:#9ca3af;font-size:11px;margin-bottom:4px;';
+                    lb.append(on, document.createTextNode('Emergency stop on Binance at −'), em, document.createTextNode('% of price'));
+                    const tx = document.createElement('div'); tx.id = 'exit-nostop-text'; tx.style.cssText = 'white-space:pre-line;font-size:11px;line-height:1.4;margin:6px 0;';
+                    const nb = document.createElement('button'); nb.id = 'exit-nostop-go'; nb.textContent = isNo ? 'Change it' : 'Remove the stop'; nb.className = 'px-3 py-1 bg-red-500/30 hover:bg-red-500/50 text-red-200 rounded text-xs font-semibold';
+                    const val = () => { if (!on.checked) return null; const x = parseFloat(em.value); return Number.isFinite(x) && x > 0 && x < 95 ? x : NaN; };
+                    const tpV = () => { const t = fieldPct(tpI), k = row.pattern_fixed_tp_pct; return t != null && k != null && Math.abs(t - Number(k)) < 0.005 ? null : t; };   // the pre-filled target = the one it has: kept
+                    const pt = () => { em.disabled = !on.checked; const e = val(), t = tpV(), ac = Number(window._lastTotalPortfolio), keep = row.pattern_fixed_tp_pct;
+                        const tpt = Number.isNaN(t) ? 'the target typed above is not a number' : t != null ? `${slTpFmtPct(t, true)} (typed above)` : keep != null ? `stays ${slTpFmtPct(Number(keep), true)}` : 'none — type a target above to set one';
+                        const loss = e == null ? '🛑 no stop at all: the loss is unlimited until liquidation' : Number.isNaN(e) ? '🛑 type an emergency % between 0 and 94'
+                            : `🛑 only the emergency stop${n > 0 ? `: about ${slTpFmtUsd(slTpUsdFromPct(-e, n), true)}${ac > 0 ? ` (${(e / 100 * n / ac * 100).toFixed(1)} % of the account)` : ''} + fees` : ''}`;
+                        tx.textContent = `🎯 TP ${tpt}\n${loss}\n⏱ no time limit · ➕ Add is not available without a stop`; tx.style.color = e == null || Number.isNaN(e) ? '#fca5a5' : '#fcd34d';
+                        nb.disabled = Number.isNaN(e) || Number.isNaN(t); nb.style.opacity = nb.disabled ? '0.4' : ''; };
+                    [on, em, tpI].forEach(i => i.addEventListener('input', pt)); [uPct, uUsd].forEach(b => b.addEventListener('click', pt)); pt();
+                    nb.onclick = () => { pt(); if (!nb.disabled) finish({ action: 'nostop', emergency: val(), tp: tpV(), unit, notional: n }); };
+                    const gr = document.createElement('div'); gr.style.cssText = 'display:flex;justify-content:flex-end;'; gr.append(nb); w.append(hd, lb, tx, gr); box.append(w);
+                }
                 const place = () => { const hh = box.offsetHeight || 170; box.style.maxHeight = 'calc(100vh - 16px)'; box.style.overflowY = 'auto';
                     box.style.top = Math.max(8, r.bottom + 6 + hh > window.innerHeight ? Math.min(r.top - hh - 6, window.innerHeight - hh - 8) : r.bottom + 6) + 'px'; };
-                const h = box.offsetHeight || 170;
+                const h = box.offsetHeight || 170; box.style.maxHeight = 'calc(100vh - 16px)'; box.style.overflowY = 'auto';
                 box.style.left = Math.max(8, Math.min(window.innerWidth - 278, r.right - 270)) + 'px';
                 box.style.top = (r.bottom + 6 + h > window.innerHeight ? Math.max(8, r.top - h - 6) : r.bottom + 6) + 'px';
                 let done = false;
@@ -23249,6 +23282,18 @@
             if (btn && btn.getBoundingClientRect) choice = await closeChoiceNear(btn, label, curSl, curTp, isOverride, pnlNow, _oNotional, _oRow);
             else choice = confirm('Are you sure you want to close this position?') ? { action: 'close' } : null;
             if (!choice) return;
+            if (choice.action === 'nostop') {   // 🚫 (825)
+                const _r = (window._openOrdersById || {})[orderId], _now = _r ? Number(_r.entry_price) * Number(_r.quantity) : NaN;
+                if (choice.unit === 'usd' && choice.tp != null && !(Math.abs(_now - choice.notional) <= 1e-9 * Math.max(1, Math.abs(choice.notional)))) { showToast('The position size changed — type the $ target again; nothing was sent.', 'error'); return; }
+                try {
+                    const res = await fetch(`${API_BASE}/api/orders/exit_mode`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ order_id: orderId, exit_mode: 'NOSTOP', emergency_on: choice.emergency != null, emergency_pct: choice.emergency, tp_pct: choice.tp }) });
+                    const data = await res.json().catch(() => ({}));
+                    if (res.ok) { showToast(`${data.pair} ${data.direction} runs without a stop: ${data.emergency_pct != null ? `emergency stop at −${data.emergency_pct} % of price (moved on Binance within seconds)` : 'NO stop at all'}${data.tp_pct != null ? ` · target +${data.tp_pct}%` : ' · no target'}`); loadOpenOrders(); }
+                    else showToast(typeof data.detail === 'string' ? data.detail : 'Could not remove the stop', 'error');
+                } catch (e) { showToast('Could not remove the stop: ' + e, 'error'); }
+                return;
+            }
             if (choice.action === 'mode') {   // 🎯 (817)
                 try {
                     const res = await fetch(`${API_BASE}/api/orders/exit_mode`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ order_id: orderId, exit_mode: choice.mode }) });
@@ -23278,7 +23323,7 @@
                     if (res.ok) {
                         const _dn = choice.notional;   // the same entry × quantity the $ was converted on
                         const _u = p => (choice.unit === 'usd' && _dn > 0 && p != null) ? ` (${slTpFmtUsd(slTpUsdFromPct(p, _dn), true)})` : '';
-                        showToast(`Exit set on ${data.pair} ${data.direction}: stop ${data.sl_pct > 0 ? '+' : ''}${data.sl_pct}%${_u(data.sl_pct)}${data.tp_pct != null ? ' · target ' + (data.tp_pct > 0 ? '+' : '') + data.tp_pct + '%' + _u(data.tp_pct) : ' · no target'}`);
+                        showToast(`Exit set on ${data.pair} ${data.direction}: stop ${data.sl_pct > 0 ? '+' : ''}${data.sl_pct}%${_u(data.sl_pct)}${data.tp_pct != null ? ' · target ' + (data.tp_pct > 0 ? '+' : '') + data.tp_pct + '%' + _u(data.tp_pct) : ' · no target'}${_oRow && (_oRow.entry_strategy || '') === 'MANUAL' && data.sl_pct < 0 ? " · Binance's safety stop follows within seconds" : ''}`);
                         loadOpenOrders();
                     } else { showToast((data.detail || 'Could not set the exit') + _usdNote, 'error'); }
                 } catch (e) { showToast('Could not set the exit: ' + e, 'error'); }

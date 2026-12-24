@@ -81,7 +81,7 @@ from services.frenzy import frenzy_willy_high_target, frenzy_willy_row_tp   # �
 from services.frenzy import frenzy_willy_ht_tp, frenzy_willy_ht_target   # 🎯 (DECISION_LOG 537) HT's own base take profit
 from services.frenzy import frenzy_willy_plain_on, frenzy_willy_ht_high_target_on, frenzy_willy_late_tp   # 🎲 (DECISION_LOG 587) plain WILLY off → HT only · HT flat TP
 from services.hard_tp_ladder import parse_hard_tp_ladder, hard_tp_ladder_floor, DEFAULT_LADDER_RUNGS
-from services.golive_guards import (backstop_heal_skip_inflight, backstop_trigger_price, backstop_needs_replace, algo_status_resting, find_untracked_positions,  # 🛡 (DECISION_LOG 292)
+from services.golive_guards import (backstop_heal_skip_inflight, backstop_trigger_price, backstop_needs_replace, algo_order_fired, algo_status_resting, find_untracked_positions,  # 🛡 (DECISION_LOG 292)
                                    untracked_action, preflight_failures, BACKSTOP_REPLACE_RETRY_S, BACKSTOP_REPRICE_INTERVAL_S, UNTRACKED_CONFIRM_PASSES,
                                    trigger_already_crossed, BACKSTOP_REPLACE_MAX_PER_PASS, BACKSTOP_HEAL_RETRY_S,
                                    residual_own_qty)   # 🧍 (DECISION_LOG 322)
@@ -994,6 +994,39 @@ def manual_floor_for_leverage(th, leverage) -> float:
     return cfg
 
 
+def manual_custom_stop_limit(th, leverage) -> float:
+    """🖐 (DECISION_LOG 824) widest stop (negative %) the operator may TYPE on a manual trade (Custom, FIXED): MANUAL_LIQ_SAFETY of the
+    liquidation distance (5× → −15.6 · 10× → −7.6 · 20× → −3.6), the rule the sleeves' exits follow (sleeve_exit_leverage_refusal).
+    manual_floor_sl_pct no longer binds it: that is the Floor exit's stop, and the pop-ups warn past it. Pure; unknown leverage → the floor."""
+    try:
+        lev = float(leverage)
+        if math.isfinite(lev) and lev >= 1.0:
+            return round(-manual_liquidation_distance_pct(lev) * MANUAL_LIQ_SAFETY, 4)
+    except (TypeError, ValueError):
+        pass
+    return manual_floor_for_leverage(th, leverage)
+
+
+def _floor2(pct) -> float:
+    """a stop limit as shown in a refusal: 2 decimals toward the safe side (30× → −2.26, never −2.27, which would be refused)."""
+    return -math.floor(abs(float(pct)) * 100 + 1e-9) / 100
+
+
+def custom_stop_liq_refusal(th, pair, direction, entry, sl, leverage, liq_price) -> Optional[str]:
+    """🖐 (DECISION_LOG 824 review) why a typed stop wider than the leverage floor cannot stand against the liquidation price BINANCE reports
+    (cross margin and higher maintenance tiers sit closer than the 100 / leverage estimate), or None. Judged at the trade's exchange safety
+    stop, the last line to fire. A price Binance did not report is refused, never guessed; 0 on a LONG = no liquidation. Pure."""
+    if sl is None or float(sl) >= manual_floor_for_leverage(th, leverage) - 1e-9:
+        return None
+    trig = backstop_trigger_price(entry, direction, order_backstop_pct(th, "MANUAL", "FIXED", sl, leverage))
+    if emergency_liq_refusal(pair, direction, trig, liq_price) is None:
+        return None
+    if liq_price is None or not float(liq_price) > 0:
+        return f"Binance did not report the liquidation price of {pair}, so a stop at {float(sl):.2f}% cannot be checked against it — try again in a moment, or use a tighter stop"
+    return (f"a stop at {float(sl):.2f}% is too close to this position's liquidation price on Binance ({float(liq_price):.6g}): its safety stop "
+            f"({trig:.6g}) would sit past it — use a tighter stop")
+
+
 MANUAL_EXIT_MODES = ("FIXED", "MOMENTUM", "FLOOR", "FRENZY", "BULLRUN", "BULLRUN_SL", "NOSTOP") + _slx.MODES   # 🎯 (817) + the active sleeves' exits · 🖐 the exit modes a MANUAL row may carry (📥 328: the import too · 343: NOSTOP)
 MANUAL_EXIT_MODES_TXT = "FIXED, MOMENTUM, FLOOR, FRENZY, BULLRUN, BULLRUN_SL, NOSTOP, HT, WILLY, ENCORE, EXH or DIST"
 MANUAL_OWN_EXIT_MODES = ("FIXED", "FLOOR", "FRENZY", "BULLRUN", "BULLRUN_SL", MANUAL_NOSTOP_MODE) + _slx.MODES   # the MANUAL intercept of BOTH exit paths owns these (MOMENTUM alone falls through)
@@ -1002,8 +1035,8 @@ MANUAL_TP_MODES = ("FIXED", "FLOOR", "NOSTOP")   # the modes whose exit is a fix
 
 def manual_exit_levels(th, exit_mode, sl_pct, tp_pct, leverage):
     """🖐 / 📥 (DECISION_LOG 328: extracted from open_manual_position so the 📥 import runs the SAME checks) the fixed stop / target a MANUAL
-    row stores for its exit mode → (sl, tp), both P&L % net of fees (sl negative, None when the mode reads its stop live). FIXED /
-    BULLRUN_SL need a stop · FLOOR = the leverage floor (manual_floor_for_leverage) · FRENZY / BULLRUN: only the leverage check of their
+    row stores for its exit mode → (sl, tp), both P&L % net of fees (sl negative, None when the mode reads its stop live). FIXED (up to
+    manual_custom_stop_limit) / BULLRUN_SL (up to the leverage floor, which its exit enforces) need a stop · FLOOR = the leverage floor (manual_floor_for_leverage) · FRENZY / BULLRUN: only the leverage check of their
     widest stop · FIXED / FLOOR / NOSTOP (343: no stop at all — its emergency stop is manual_emergency_pct) take an optional TP. With the broker backstop on, the trade's own stop must sit ≥ MANUAL_BACKSTOP_MIN_GAP_PCT
     inside its exchange safety stop (order_backstop_pct; paper refuses what live refuses, 271). The MOMENTUM stack's checks need the
     pair's EMAs and price → manual_momentum_refusal. Raises ValueError (readable)."""
@@ -1018,10 +1051,10 @@ def manual_exit_levels(th, exit_mode, sl_pct, tp_pct, leverage):
             raise ValueError("stop loss must be a finite number")   # NaN would pass the floor check and leave NO stop
         if not sl < 0:
             raise ValueError("stop loss must be > 0 (% of price)")   # 0 would close at the first tick (FIXED) / be ignored (BULLRUN_SL)
-        if sl < floor:
-            raise ValueError(f"stop loss {sl:.2f}% is wider than the widest stop allowed at {leverage:g}×: {floor:.2f}% "
-                             f"(config floor {-abs(float(getattr(th, 'manual_floor_sl_pct', -3.0) or -3.0)):.2f}%; "
-                             f"liquidation ≈ −{manual_liquidation_distance_pct(leverage):.2f}%, the stop must stay within 80% of it)")
+        _limit = manual_custom_stop_limit(th, leverage) if exit_mode == "FIXED" else floor
+        if sl < _limit:
+            raise ValueError(f"stop loss {sl:.2f}% is wider than the widest stop allowed at {leverage:g}×: {_floor2(_limit):.2f}% "
+                             f"(liquidation ≈ −{manual_liquidation_distance_pct(leverage):.2f}%, the stop must stay within 80% of it)")
     elif exit_mode == "FLOOR":
         sl = floor
     elif exit_mode == "FRENZY":   # 🔥 the stop is read live by frenzy_exit_for; here only the leverage safety check (never stored as a fixed SL)
@@ -1071,11 +1104,11 @@ def manual_momentum_stop_pct() -> float:
 
 
 def manual_max_stop_pct(th, leverage) -> float:
-    """📥 (DECISION_LOG 328) the widest CUSTOM stop (positive %) a MANUAL row at this leverage can carry: the leverage floor
-    (manual_floor_for_leverage) and — broker backstop on — MANUAL_BACKSTOP_MIN_GAP_PCT inside the furthest the safety stop may rest
+    """📥 (DECISION_LOG 328 · 824) the widest CUSTOM stop (positive %) a MANUAL row at this leverage can carry: manual_custom_stop_limit
+    and — broker backstop on — MANUAL_BACKSTOP_MIN_GAP_PCT inside the furthest the safety stop may rest
     (MANUAL_BACKSTOP_LIQ_SHARE of the liquidation distance; order_backstop_pct otherwise follows the stop + margin, so only that cap
     binds). Pure; shown on the import list so the operator types a stop the engine accepts."""
-    s = abs(manual_floor_for_leverage(th, leverage))
+    s = abs(manual_custom_stop_limit(th, leverage))
     try:
         if bool(getattr(th, 'broker_backstop_enabled', False)) and float(leverage) >= 1.0:
             s = min(s, manual_liquidation_distance_pct(leverage) * MANUAL_BACKSTOP_LIQ_SHARE - MANUAL_BACKSTOP_MIN_GAP_PCT)
@@ -4465,6 +4498,7 @@ class TradingEngine:
         nxt = self.__dict__.setdefault('_bk_replace_next', {})
         out = []
         todo = []
+        gone = []
         async with AsyncSessionLocal() as db:
             rows = (await db.execute(select(Order).where(and_(Order.status == "OPEN", Order.is_paper == paper)))).scalars().all()
             for o in rows:
@@ -4473,7 +4507,12 @@ class TradingEngine:
                 if not paper and not o.backstop_algo_id:
                     continue
                 want = row_backstop_pct(th, o)   # 🖐 (343) None = a No-stop row without its emergency stop → nothing to re-price
-                if want is None:
+                if want is None:   # 🚫 (825) … but a stop still resting from the exit it had before is removed
+                    if paper and o.backstop_pct is not None:
+                        o.backstop_pct = o.backstop_trigger_price = None
+                        out.append((o.id, "paper"))
+                    elif not paper:
+                        gone.append((o.id, o.pair, o.backstop_algo_id))
                     continue
                 trig = backstop_trigger_price(o.entry_price, o.direction, want)
                 if not backstop_needs_replace(o.backstop_pct, o.backstop_trigger_price, want, trig):
@@ -4490,6 +4529,24 @@ class TradingEngine:
                 todo.append((o.id, o.pair, o.direction, o.backstop_algo_id, o.backstop_pct, want, trig))
             if out:
                 await locked_commit(db)
+        for oid, pair, old_id in gone:   # 🚫 (825) live: the operator removed the stop and unticked the emergency stop
+            async with AsyncSessionLocal() as db2:   # read again right before the cancel: a stop typed meanwhile wants an exchange stop
+                o = (await db2.execute(select(Order).where(Order.id == oid))).scalar_one_or_none()
+                if (o is None or o.status != "OPEN" or getattr(o, 'closing_in_progress', False) or str(o.backstop_algo_id or '') != str(old_id)
+                        or row_backstop_pct(th, o) is not None or oid in (self.__dict__.get('_add_hold') or ())):
+                    continue
+            if algo_order_fired(await binance_service.query_backstop_stop(old_id)):   # it closed the position: the id stays, so the close is booked as the stop's
+                continue
+            if not await binance_service.cancel_backstop_stop(pair, old_id):
+                logger.error(f"[BACKSTOP_REMOVE] {pair}: the old safety stop algoId={old_id} could not be cancelled — it still rests; retried in {BACKSTOP_REPRICE_INTERVAL_S:.0f}s")
+                out.append((oid, "remove_failed"))
+                continue
+            async with AsyncSessionLocal() as db2:   # the id goes only if it is still this one (an exit that wants a stop again: the heal sweep places it)
+                await db2.execute(update(Order).where(and_(Order.id == oid, Order.backstop_algo_id == old_id))
+                                  .values(backstop_algo_id=None, backstop_pct=None, backstop_trigger_price=None).execution_options(synchronize_session=False))
+                await locked_commit(db2)
+            logger.warning(f"[BACKSTOP_REMOVE] {pair} #{oid}: No-stop trade without an emergency stop — the old safety stop algoId={old_id} was cancelled")
+            out.append((oid, "removed"))
         for oid, pair, direction, old_id, old_pct, want, trig in todo:   # live: the exchange calls run with no DB transaction open
             if oid in (self.__dict__.get('_add_hold') or ()):
                 continue   # ➕ (324 round-2 R7) an add is re-placing this stop itself (its size / entry are changing) — right before the exchange call
@@ -19571,6 +19628,11 @@ class TradingEngine:
                         elif _liq is None:
                             _open_warning = (f"Binance did not report the liquidation price — the {emergency:g} % emergency stop could not be checked "
                                              f"against it (it is placed as asked)")
+                    elif exit_mode == "FIXED" and sl < manual_floor_for_leverage(th, leverage) - 1e-9:   # (824) a wide typed stop, already filled: told, never moved
+                        _cl = custom_stop_liq_refusal(th, pair, direction, actual_price, sl, leverage, await self._manual_liq_price(pair))
+                        if _cl:
+                            _open_warning = f"the position is open, but {_cl} (✎ Set exit), or close it"
+                            logger.critical(f"[MANUAL_OPEN] {pair}: {_open_warning}")
                 except Exception as _bk_err:
                     logger.critical(f"[BACKSTOP_PLACE_FAILED] {pair} {direction} MANUAL: {_bk_err}")
             if _slx_plan:   # 🎯 (817) WILLY's target from the real fill (never raises)
@@ -19783,6 +19845,100 @@ class TradingEngine:
         async with self._pair_open_guard(pair, 30.0):
             return await self._set_manual_exit_mode(db, order_id, exit_mode)
 
+    async def _manual_liq_price(self, pair):
+        """the open position's liquidation price as Binance reports it (≤ 4 s), None = not reported / unreadable. Never raises."""
+        try:
+            p = await asyncio.wait_for(binance_service.get_position_for_symbol(f"{pair[:-4]}/USDT:USDT"), 4.0)
+            return (p or {}).get('liquidation_price')
+        except Exception as e:
+            logger.warning(f"[MANUAL_LIQ] {pair}: liquidation price unreadable ({e!r})")
+            return None
+
+    async def set_manual_nostop(self, db: AsyncSession, order_id: int, emergency_on=True, emergency_pct=None, tp_pct=None):
+        """🚫 (DECISION_LOG 825, operator 2026-12-23) an OPEN manual / imported trade moves to the No-stop exit (343): the bot's stop and the time
+        limit go, the take profit stays (or tp_pct replaces it), and ONE emergency stop rests on Binance at emergency_pct % of price
+        (default manual_emergency_stop_pct) — emergency_on False = nothing on the loss side. On a No-stop trade it changes the emergency
+        stop. The re-price sweep moves / removes the stop resting now. Raises ValueError (readable)."""
+        pair = (await db.execute(select(Order.pair).where(Order.id == int(order_id)))).scalar_one_or_none()
+        if pair is None:
+            raise ValueError("the position is not open")
+        async with self._pair_open_guard(pair, 30.0):   # never beside an ➕ add or another exit switch of this pair
+            return await self._set_manual_nostop(db, order_id, emergency_on, emergency_pct, tp_pct)
+
+    async def _set_manual_nostop(self, db: AsyncSession, order_id: int, emergency_on, emergency_pct, tp_pct):
+        order = (await db.execute(select(Order).where(Order.id == int(order_id)).execution_options(populate_existing=True))).scalar_one_or_none()
+        if order is None or order.status != "OPEN":
+            raise ValueError("the position is not open")
+        if bool(order.is_paper) != bool(self.is_paper_mode):
+            raise ValueError("that position belongs to the other mode (paper / live)")
+        if (order.entry_strategy or "") != "MANUAL":
+            raise ValueError("the stop can be removed only on manual / imported trades — a bot trade always keeps one")
+        busy = lambda: getattr(order, 'closing_in_progress', False) or order.id in _exit_retry_queue or order.id in (self.__dict__.get('_add_hold') or ())
+        if busy():
+            raise ValueError("this position is being closed or added to right now — nothing changed")
+        th, tc = config.trading_config.thresholds, config.trading_config
+        live = not self.is_paper_mode
+        em = manual_emergency_pct(th, MANUAL_NOSTOP_MODE, bool(emergency_on), emergency_pct)
+        if live and (em is not None or order.backstop_algo_id) and not bool(getattr(th, 'broker_backstop_enabled', False)):   # the sweep that places / removes it is off too
+            raise ValueError("the exchange safety stops are off in the settings — the stop on Binance could not be moved or removed; nothing changed")
+        tf = float(getattr(tc, 'taker_fee', tc.trading_fee) or 0.0)
+        price = await self._add_live_price(order.pair, f"{order.pair[:-4]}/USDT:USDT")
+        pnl = pnl_pct_net(order.direction, order.entry_price, order.quantity, order.entry_fee, price, tf) if price else None
+        if pnl is None:
+            raise ValueError("the current price of this position is not available — try again in a moment")
+        tp = order.pattern_fixed_tp_pct
+        if tp_pct not in (None, ""):
+            tp = float(tp_pct)
+            if not (math.isfinite(tp) and tp > 0):
+                raise ValueError("the target must be above 0")
+            tp = round(tp, 4)
+        if tp is not None and float(tp) <= pnl:
+            raise ValueError(f"the trade is at {pnl:+.2f}% now — a target at {float(tp):+.2f}% is already reached. Use Close now, or a higher target")
+        if em is not None:
+            trig = emergency_trigger_price(order.entry_price, order.direction, em)
+            if trigger_already_crossed(order.direction, trig, price):
+                raise ValueError(f"the price is already past the {em:g} % emergency level ({trig:.6g}) — use a wider emergency % or close the trade")
+            if live:   # strictly inside the liquidation price Binance reports, its software mirror too (as the import)
+                why = emergency_liq_refusal(order.pair, order.direction, trig, await self._manual_liq_price(order.pair),
+                                            emergency_trigger_price(order.entry_price, order.direction, em + MANUAL_NOSTOP_SOFT_MARGIN_PCT))
+                if why:
+                    raise ValueError(why)
+        if busy():   # the reads above took a moment
+            raise ValueError("this position is being closed or added to right now — nothing changed")
+        same = [c.is_(None) if v is None else c == v for c, v in ((Order.manual_exit_mode, order.manual_exit_mode), (Order.pattern_fixed_sl_pct, order.pattern_fixed_sl_pct),
+                                                                  (Order.pattern_fixed_tp_pct, order.pattern_fixed_tp_pct))]   # an exit typed elsewhere meanwhile is never overwritten
+        prev = f"MANUAL:{order.manual_exit_mode or 'FIXED'} sl={order.pattern_fixed_sl_pct} tp={order.pattern_fixed_tp_pct}"[:40]
+        if getattr(order, 'protective_tp_order_id', None) or getattr(order, 'resting_tp_price', None) is not None:
+            w = await self._rtp_withdraw(order.id, "stop removed")   # as every exit edit: the old limit goes first, then rests again at the target
+            if w == 'FILLED':
+                raise ValueError("the take profit already filled — the position is closing, nothing changed")
+            if w in ('blocked', 'failed'):
+                raise ValueError("the old take profit could not be cancelled on Binance — nothing changed; try again in a moment")
+        res = await db.execute(update(Order).where(and_(Order.id == order.id, Order.status == "OPEN", Order.closing_in_progress == False, Order.entry_price == order.entry_price, Order.quantity == order.quantity, *same))  # noqa: E712
+                               .values(manual_exit_mode=MANUAL_NOSTOP_MODE, pattern_fixed_sl_pct=None, pattern_fixed_tp_pct=tp, dynamic_tp_target=tp, manual_emergency_stop_pct=em,
+                                       frenzy_willy_tp_target_pct=None, frenzy_willy_runner_k=None, encore_atr1h=None, exit_override_prev=prev, exit_override_at=None,
+                                       **({} if tp_pct in (None, "") else dict(resting_tp_pinned_price=None)))   # a kept target keeps its adopted price pin (572)
+                               .execution_options(synchronize_session=False))
+        await locked_commit(db)
+        if not (res.rowcount or 0):
+            raise ValueError("the position was closed or changed while this was being saved — nothing changed")
+        await db.refresh(order)
+        self.__dict__.setdefault('_encore_mem', {}).pop(int(order.id), None)
+        self.__dict__['_bk_reprice_at'] = -1e18   # the sweep moves the exchange stop to the emergency level (or removes it) on the monitor's next pass
+        self.__dict__.get('_bk_replace_next', {}).pop(order.id, None)
+        try:
+            await self.update_orders_cache(db)
+        except Exception as e:
+            logger.error(f"[MANUAL_NOSTOP] {order.pair}: saved, cache rebuild failed ({e}) — the monitor loop picks it up")
+        try:
+            if rtp_row_target(th, order, _held_minutes(getattr(order, 'opened_at', None))) is not None:
+                await self._rtp_heal(order.id)
+        except Exception as e:
+            logger.error(f"[MANUAL_NOSTOP] {order.pair} #{order.id}: resting TP placement failed ({e!r}) — the software TP runs")
+        logger.warning(f"[MANUAL_NOSTOP] {order.pair} {order.direction} #{order.id}: stop and time limit removed by the operator — emergency stop "
+                       f"{f'{em:g} % of price' if em is not None else 'NONE (loss unlimited until liquidation)'} / target {tp} (was {prev}; P&L now {pnl:+.2f}%)")
+        return order
+
     async def _set_manual_exit_mode(self, db: AsyncSession, order_id: int, exit_mode: str):
         mode = str(exit_mode or "").upper().strip()
         order = (await db.execute(select(Order).where(Order.id == int(order_id)).execution_options(populate_existing=True))).scalar_one_or_none()
@@ -19854,8 +20010,8 @@ class TradingEngine:
         MANUAL trade → its mode becomes FIXED with these numbers (820: a target alone on a HT / EXH / DIST exit keeps the exit). BOT trade → exit_override_at is stamped and from then on ONLY the
         stop / target (and the max hold) close it — every other exit of its sleeve is skipped by the same intercept the manual
         Custom mode uses; it closes as OVERRIDE_SL / OVERRIDE_TP and keeps its strategy label.
-        A position always keeps a stop: when none is given, the current fixed stop stays, else the widest safe stop for its leverage.
-        Refused: a stop wider than that floor · a stop / target the price has already passed (use Close now) · a trade inside a
+        A position always keeps a stop: when none is given, the current fixed stop stays; with none stored it is refused.
+        Refused: a stop wider than the limit (manual: manual_custom_stop_limit · bot: the leverage floor) · a stop / target the price has already passed (use Close now) · a trade inside a
         recovery hold · LIVE: a stop closer than 0.3 % to (or beyond) the resting exchange safety stop. Raises ValueError (readable)."""
         order = (await db.execute(select(Order).where(Order.id == int(order_id)))).scalar_one_or_none()
         if order is None or order.status != "OPEN":
@@ -19878,7 +20034,7 @@ class TradingEngine:
         if sl is None and tp is None:
             raise ValueError("give a stop, a target, or both")
         is_manual = (order.entry_strategy or "") == "MANUAL"
-        floor = manual_floor_for_leverage(th, order.leverage)
+        floor = manual_custom_stop_limit(th, order.leverage) if is_manual else manual_floor_for_leverage(th, order.leverage)   # (824) a bot trade keeps the −3 % limit
         if not order.leverage or float(order.leverage) <= 0:
             raise ValueError("this position has no leverage on record — cannot judge a safe stop")
         if getattr(order, 'closing_in_progress', False) or order.id in _exit_retry_queue:
@@ -19889,7 +20045,7 @@ class TradingEngine:
         if _nostop and sl is None:   # 🖐 (DECISION_LOG 343) a No-stop trade: a target-only edit keeps it stop-less (only the TP changes)
             return await self._target_only_edit(db, order, tp)
         # 🎯 (DECISION_LOG 820) a manual trade on the HT / EXH / DIST exit: a target alone (or with the stop it already has) moves only the take
-        # profit — the exit keeps its name, its own stop (wider than the Custom floor below) and its time limit
+        # profit — the exit keeps its name, its own stop and its time limit
         if (is_manual and (order.manual_exit_mode or "") in _slx.LINE_MODES and tp is not None and order.pattern_fixed_sl_pct is not None
                 and (sl is None or abs(sl - float(order.pattern_fixed_sl_pct)) < 0.005)):
             _seen = (order.manual_exit_mode, order.pattern_fixed_sl_pct)
@@ -19913,7 +20069,7 @@ class TradingEngine:
                                     "Frenzy exit" if is_manual else "bot's own exit") + ")")
             sl = float(order.pattern_fixed_sl_pct)
         if sl < floor:
-            raise ValueError(f"stop {sl:.2f}% is wider than the widest stop allowed at {float(order.leverage):g}×: {floor:.2f}% "
+            raise ValueError(f"stop {sl:.2f}% is wider than the widest stop allowed at {float(order.leverage):g}×: {_floor2(floor):.2f}% "
                              f"(liquidation ≈ −{manual_liquidation_distance_pct(order.leverage):.2f}%)")
         if tp is not None and tp <= sl:
             raise ValueError("the target must be above the stop")
@@ -19940,9 +20096,9 @@ class TradingEngine:
                 raise ValueError(f"the trade is at {pnl_now:+.2f}% now — a stop at {sl:+.2f}% would close it at once. Use Close now, or a lower stop")
             if tp is not None and tp <= pnl_now:
                 raise ValueError(f"the trade is at {pnl_now:+.2f}% now — a target at {tp:+.2f}% is already reached. Use Close now, or a higher target")
-        if bool(getattr(th, 'broker_backstop_enabled', False)) and sl < 0 and _nostop:
-            # 🖐 (343) a No-stop trade given a stop becomes FIXED: its emergency stop (or none) is re-priced / healed to the FIXED safety stop
-            # by the sweeps — the new stop is judged against THAT one (manual_exit_levels' gap rule)
+        if bool(getattr(th, 'broker_backstop_enabled', False)) and sl < 0 and is_manual:
+            # 🖐 (343 · 824) a manual trade given a stop becomes FIXED: its safety / emergency stop is re-priced / healed to the FIXED one on the
+            # monitor's next pass (asked below) — the new stop is judged against THAT one (manual_exit_levels' gap rule), so it can be widened
             _resting = order_backstop_pct(th, "MANUAL", "FIXED", sl, order.leverage)
             if abs(sl) + MANUAL_BACKSTOP_MIN_GAP_PCT > _resting + 1e-9:
                 raise ValueError(f"at {float(order.leverage):g}× the exchange safety stop can sit at most {_resting:.2f}% from the entry — a stop at "
@@ -19959,6 +20115,14 @@ class TradingEngine:
             if abs(sl) + MANUAL_BACKSTOP_MIN_GAP_PCT > _resting + 1e-9:
                 raise ValueError(f"the exchange safety stop of this position rests {_resting:.2f}% from its entry — a stop at {sl:.2f}% is too close to it "
                                  f"(it would fire first). Use a stop of at most −{_resting - MANUAL_BACKSTOP_MIN_GAP_PCT:.2f}%")
+        if is_manual and not self.is_paper_mode and sl < manual_floor_for_leverage(th, order.leverage) - 1e-9:   # (824) a stop WIDENED past the floor: against Binance's own liquidation price
+            _own_now = manual_own_stop_pct(th, order.manual_exit_mode, order.pattern_fixed_sl_pct)
+            if _own_now is None or abs(sl) > _own_now + 1e-9:
+                _cl = custom_stop_liq_refusal(th, order.pair, order.direction, order.entry_price, sl, order.leverage, await self._manual_liq_price(order.pair))
+                if _cl:
+                    raise ValueError(_cl + " (nothing changed)")
+                if order.id in _exit_retry_queue or order.id in (self.__dict__.get('_add_hold') or ()):   # the read took a moment
+                    raise ValueError("this position is being closed or added to right now — nothing changed")
         _prev = (f"MANUAL:{order.manual_exit_mode or 'FIXED'}" if is_manual else ("OVERRIDE" if order.exit_override_at is not None else "BOT"))
         _prev += f" sl={order.pattern_fixed_sl_pct} tp={order.pattern_fixed_tp_pct}"
         # written ONLY if the row is still open and not closing (a close can commit while this request waits): never mark a
@@ -19984,6 +20148,9 @@ class TradingEngine:
         if not (_res.rowcount or 0):
             raise ValueError("the position was closed while this was being saved — nothing changed")
         await db.refresh(order)
+        if is_manual:   # (824) the exchange safety stop follows the new stop now, not up to BACKSTOP_REPRICE_INTERVAL_S later
+            self.__dict__['_bk_reprice_at'] = -1e18
+            self.__dict__.get('_bk_replace_next', {}).pop(order.id, None)
         try:   # the realtime path reads the cache: rebuild it now (the monitor loop does it every second anyway)
             await self.update_orders_cache(db)
         except Exception as _c_err:
@@ -21105,6 +21272,10 @@ class TradingEngine:
                                              emergency_trigger_price(entry, direction, emergency + MANUAL_NOSTOP_SOFT_MARGIN_PCT))
             if _liq_ref:
                 raise ValueError(_liq_ref)
+        if exit_mode == "FIXED":
+            _cl = custom_stop_liq_refusal(th, pair, direction, entry, sl, float(lev), pos.get('liquidation_price'))
+            if _cl:
+                raise ValueError(_cl + " (nothing imported)")
         if exit_mode == "MOMENTUM":
             _pd = (await db.execute(select(PairData.ema5, PairData.ema8, PairData.ema13, PairData.updated_at).where(PairData.pair == pair))).first()
             _mref = manual_momentum_refusal(th, direction, price, _pd, float(lev))

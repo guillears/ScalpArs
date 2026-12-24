@@ -33,6 +33,19 @@ def test_ui_formula_matches_the_engine_at_every_table_row():
     assert TE.manual_floor_for_leverage(TH, 50) == -1.2 and TE.manual_floor_for_leverage(TH, 40) == -1.6 and TE.manual_floor_for_leverage(TH, 20) == -3.0
 
 
+def test_custom_limit_ui_matches_the_engine_824():
+    import re, shutil, subprocess, json
+    assert "manualMaxCustomStop(lev)" in HTML[HTML.index("function renderManualStopTable()"):]
+    if shutil.which("node") is None:
+        return
+    i = HTML.index("        const MANUAL_LIQ_SAFETY_UI"); js = HTML[i:HTML.index("        function renderManualStopTable() {")]
+    out = json.loads(subprocess.run(["node", "-e", "global.window = {};" + js + "const o = {}; for (let l = 1; l <= 125; l++) o[l] = [manualCustomStopLimit(l), manualMaxCustomStop(l)]; console.log(JSON.stringify(o));"],
+                                    capture_output=True, text=True, check=True).stdout)
+    TH = type("T", (), {"manual_floor_sl_pct": -3.0, "broker_backstop_enabled": True, "broker_backstop_pct": 2.5})
+    for l in range(1, 126):
+        assert abs(out[str(l)][0] + TE.manual_custom_stop_limit(TH, l)) < 1.01e-4 and abs(out[str(l)][1] - TE.manual_max_stop_pct(TH, l)) < 1.01e-4, l
+
+
 def test_table_is_wired():
     assert HTML.count('id="manual-stop-table"') == 1 and HTML.count("renderManualStopTable();") >= 2      # config load + the input listener
     assert "e.target.id === 'config-manual-floor-sl-pct'" in HTML

@@ -846,7 +846,7 @@ class SignalThresholds(BaseModel):
     # Young listings (< 42 closed daily bars) have no −DI reading → never gated (fail-open by design; they are a fade staple).
     spike_fade_lag_ndi_min: float = 0.0           # 0 = off; JSON ships 16.1
     spike_fade_lag_btc_gap_min: float = 0.0       # BTC 4h EMA50/EMA200 gap % must exceed this (0 = EMA50 above EMA200)
-    # 🖐 Sep-29 MANUAL sleeve: hard stop (price-move %) for FLOOR mode and the widest SL FIXED mode accepts — a stop-less
+    # 🖐 Sep-29 MANUAL sleeve: hard stop (price-move %) for FLOOR mode; past it a typed Custom stop only shows a warning (824) — a stop-less
     # position is never allowed (at 20× a −5% print is the whole margin). Operator research instrument; no systematic read uses it.
     manual_floor_sl_pct: float = -3.0
     # 🖐 / 📥 (DECISION_LOG 343, operator 2026-10-21): the "No stop" exit's EMERGENCY stop default — the % prefilled in the 🖐 and 📥 pop-ups

@@ -333,9 +333,11 @@ manualSetSlTpUnit('usd'); out.usd0 = _els['manual-sl'].value;                   
 manualApplyFix({ investment: 250, leverage: 10, label: 'x' }, 'BTCUSDT');         // ManualLimitError one-click fix → $2,500
 out.usd1 = _els['manual-sl'].value; out.pct1 = manualFieldPct('manual-sl'); out.risk = _els['manual-risk-line'].textContent;
 out.conv = _els['manual-sl-conv'].textContent;
+_els['manual-sl'].value = '200'; manualRiskLine(); out.risk2 = _els['manual-risk-line'].textContent;
 """))
     assert r["usd0"] == "150" and r["usd1"] == "150" and r["pct1"] == 6
-    assert "$150.00" in r["risk"] and "= −6.00 %" in r["risk"] and "wider than the −3.00 % (−$75.00 on this position)" in r["risk"]
+    assert "$150.00" in r["risk"] and "= −6.00 %" in r["risk"] and r["risk"].endswith("wide stop: past your −3 % floor setting")   # (824) inside the 10× limit (−7.6 %): warned
+    assert "wider than the −7.60 % (−$190.00 on this position)" in r["risk2"]
     assert r["conv"] == "= 6.00 %"
 
 

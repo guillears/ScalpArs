@@ -109,7 +109,7 @@ console.log(JSON.stringify(out));""")
     # FIXED: typed SL / TP, resting maker TP (resting_tp_manual_enabled), global max hold 300 min = 5 h
     assert fx.startswith("Stop −1.50 % (≈ −$150.00 on this $10,000.00 position)") and "TP +3.00 % (≈ +$300.00) as a resting maker limit" in fx
     assert "no other exit" in fx and fx.endswith("max hold 5 h") and r["FIXED"]["why"] == {"sl": None, "tp": None}
-    assert "Stop: type your SL (widest −2.50 % at 20×)" in r["F0"]["text"] and "no TP" in r["F0"]["text"]
+    assert "Stop: type your SL (widest −3.60 % at 20×)" in r["F0"]["text"] and "no TP" in r["F0"]["text"]
     # FLOOR: the config floor −2.5 binds at 20× (liquidation 80 % = −3.6)
     assert r["fl"] == -2.5 and fl.startswith("Stop −2.50 % (≈ −$250.00 on this $10,000.00 position) = the leverage floor at 20×")
     assert "TP +2.00 % (≈ +$200.00)" in fl and r["FLOOR"]["why"] == {"sl": "set by the floor stop", "tp": None}

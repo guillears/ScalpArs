@@ -4036,19 +4036,26 @@ async def manual_exit_options(direction: str, leverage: float, pair: str = "", e
 class ExitModeRequest(BaseModel):   # 🎯 (DECISION_LOG 817)
     order_id: int
     exit_mode: str
+    emergency_on: bool = True                   # 🚫 (DECISION_LOG 825) NOSTOP only: one emergency stop on Binance, % of price (blank = the setting)
+    emergency_pct: Optional[float] = None
+    tp_pct: Optional[float] = None              # NOSTOP only: a new target (P&L % net); blank keeps the one the trade has
 
 
 @app.post("/api/orders/exit_mode")
 async def exit_mode_switch(request: ExitModeRequest, db: AsyncSession = Depends(get_db)):
     """🎯 (DECISION_LOG 817): an open manual / imported trade switches to an active sleeve's exit. 400 = the readable refusal."""
     try:
-        o = await trading_engine.set_manual_exit_mode(db, request.order_id, request.exit_mode)
+        if request.exit_mode.upper().strip() == "NOSTOP":
+            o = await trading_engine.set_manual_nostop(db, request.order_id, request.emergency_on, request.emergency_pct, request.tp_pct)
+        else:
+            o = await trading_engine.set_manual_exit_mode(db, request.order_id, request.exit_mode)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         logger.error(f"[SLEEVE_EXIT] switch failed: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"exit switch failed: {e}")
-    return {"status": "ok", "order_id": o.id, "pair": o.pair, "direction": o.direction, "exit_mode": o.manual_exit_mode}
+    return {"status": "ok", "order_id": o.id, "pair": o.pair, "direction": o.direction, "exit_mode": o.manual_exit_mode,
+            "emergency_pct": o.manual_emergency_stop_pct, "tp_pct": o.pattern_fixed_tp_pct}
 
 
 class LiftBlockRequest(BaseModel):   # ⛔ (DECISION_LOG 343)

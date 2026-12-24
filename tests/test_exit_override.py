@@ -116,21 +116,28 @@ def test_refused_while_closing_and_unknown_price(monkeypatch):
     assert "would close it at once" in asyncio.run(run(lambda eng, db, oid: eng.set_exit_override(db, oid, sl_pct=2.5)))
 
 
-def test_live_edits_cannot_walk_past_the_resting_safety_stop(monkeypatch):
-    """Review: the row no longer tells where the exchange stop was PLACED once it was edited — a second edit is judged against the
-    bot's distance (2.5 % → at most −2.2), so repeated edits can never step beyond the real stop."""
-    run, T = _setup(monkeypatch, paper=False, entry_strategy="MANUAL", manual_exit_mode="FIXED", pattern_fixed_sl_pct=-1.0)
+def test_a_manual_stop_can_be_widened_and_the_safety_stop_follows_824(monkeypatch):
+    """(824) a manual trade's Custom stop goes to 80 % of the liquidation distance: judged against the safety stop it WILL have (the re-price
+    sweep is asked to move it at once), never against the one resting now. Past that limit it is refused. A bot trade keeps the old rules."""
+    run, T = _setup(monkeypatch, paper=False, leverage=5.0, entry_strategy="MANUAL", manual_exit_mode="FIXED", pattern_fixed_sl_pct=-1.0, backstop_pct=2.5,
+                    backstop_trigger_price=0.975, backstop_algo_id="A1")
     th = T.config.trading_config.thresholds
     monkeypatch.setattr(th, "broker_backstop_enabled", True, raising=False); monkeypatch.setattr(th, "broker_backstop_pct", 2.5, raising=False)
-    async def twice(eng, db, oid):
-        a = (await eng.set_exit_override(db, oid, sl_pct=-2.2)).pattern_fixed_sl_pct
-        try:
-            await eng.set_exit_override(db, oid, sl_pct=-2.4); b = "accepted"
-        except ValueError as e:
-            b = str(e)
-        return a, b
-    a, b = asyncio.run(run(twice))
-    assert a == -2.2 and "too close to it" in b
+
+    async def _pos(sym): return {"liquidation_price": 0.8}
+    monkeypatch.setattr(T.binance_service, "get_position_for_symbol", _pos)
+
+    async def widen(eng, db, oid):
+        eng._bk_reprice_at, eng._bk_replace_next = 5e9, {oid: 5e9}
+        o = await eng.set_exit_override(db, oid, sl_pct=-6)
+        want = T.row_backstop_pct(th, o)
+        assert T.backstop_needs_replace(o.backstop_pct, o.backstop_trigger_price, want, T.backstop_trigger_price(1.0, "LONG", want))
+        return o.pattern_fixed_sl_pct, want, eng._bk_reprice_at, eng._bk_replace_next
+    assert asyncio.run(run(widen)) == (-6.0, 6.5, -1e18, {})
+    edit = lambda sl: asyncio.run(run(lambda eng, db, oid: eng.set_exit_override(db, oid, sl_pct=sl)))
+    assert edit(-15.6).pattern_fixed_sl_pct == -15.6 and "wider than the widest stop allowed at 5×: -15.60%" in edit(-15.7)
+    run, _ = _setup(monkeypatch, paper=False, leverage=5.0, backstop_pct=2.5)                         # the bot's own trade
+    assert "allowed at 5×: -3.00%" in edit(-6) and "too close to it" in edit(-2.4)
     assert T.manual_own_stop_pct(th, "FIXED", 4.0) is None and T.order_backstop_pct(th, "MANUAL", "FIXED", 4.0, 20) == 2.5   # a profit lock is not a 4 % loss stop
 
 

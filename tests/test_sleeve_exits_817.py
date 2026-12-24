@@ -147,7 +147,7 @@ def test_a_target_alone_moves_only_the_take_profit_820(monkeypatch):
             assert edit(sl, 8.0, manual_exit_mode=mode, pattern_fixed_sl_pct=sl0) == ((mode, sl0, 8.0, None, None, t0), ["withdraw", "heal"])
     r, _ = edit(-2.0, 8.0)
     assert r[:3] == ("FIXED", -2.0, 8.0) and r[3] is not None                                          # another stop = Custom, as before
-    assert "wider than the widest stop" in edit(-3.5, 8.0)[0]                                          # the Custom floor still stands
+    assert "wider than the widest stop" in edit(-7.7, 8.0)[0]                                          # (824) Custom at 10×: at most −7.6
     assert "already reached" in edit(None, 3.0, price=1.05)[0] and edit(None, -1.0)[0].endswith("type a target above 0")
     assert "already filled" in edit(None, 8.0, withdraw="FILLED")[0]
     for w in ("blocked", "failed"):                                                                    # the old limit still rests: nothing is saved

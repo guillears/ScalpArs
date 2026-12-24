@@ -1357,6 +1357,17 @@ def _bot_open_filter():
     return or_(Order.entry_strategy.is_(None), Order.entry_strategy != "MANUAL")
 
 
+def _last_bot_close_query(pair, is_paper, since):
+    """⏳ the last close that starts the same-pair re-entry wait: the BOT's own trades only. The operator's trades never hold back a bot
+    signal: 🖐 / 📥 MANUAL rows (DECISION_LOG 828, 12-24: a manual ZIL close refused an EXH short) and 📱 app-recorded rows (329)."""
+    return select(Order).where(and_(
+        Order.pair == pair, Order.status == "CLOSED", Order.is_paper == is_paper, Order.closed_at >= since, _bot_open_filter(),
+        or_(Order.import_source.is_(None), Order.import_source != 'BINANCE_APP_HISTORY'))).order_by(desc(Order.closed_at)).limit(1)
+
+
+MANUAL_CLOSE_RECHECK_MIN = 5   # 🖐 (828) minutes after a manual close during which a live bot entry first re-reads the position on Binance
+
+
 def _flatbase_shares_slots() -> bool:
     """🧺 (DECISION_LOG 515) True (default) = FLATBASE_SHORT holds a max_open_positions slot like every bot sleeve; False = the DL 348 lane."""
     return bool(getattr(config.trading_config.thresholds, 'flatbase_shares_bot_slots', True))
@@ -16782,26 +16793,13 @@ class TradingEngine:
                 pass
             return None  # Already have position
         
-        # Check cooldown - don't re-enter same pair too quickly after ANY close (win or loss)
+        # Check cooldown - don't re-enter same pair too quickly after ANY close of a BOT trade (win or loss; manual trades never count, 828)
         # CLAUDE.md May 26: cross-batch evidence on 919-trade pool — 84 same-pair re-entries
         # within 5min after a WINNING trade had 61.9% WR but -$731 net (2.71:1 R:R loss asymmetry).
         cooldown_minutes = config.trading_config.investment.cooldown_after_loss_minutes
         if cooldown_minutes > 0:
             cooldown_threshold = datetime.utcnow() - timedelta(minutes=cooldown_minutes)
-            result = await db.execute(
-                select(Order).where(
-                    and_(
-                        Order.pair == pair,
-                        Order.status == "CLOSED",
-                        Order.is_paper == self.is_paper_mode,
-                        Order.closed_at >= cooldown_threshold,
-                        # 🧾 (DECISION_LOG 329 review) operator rule: a trade made in the Binance app never changes bot behaviour — an
-                        # auto-recorded 📱 row never starts the re-entry cooldown (🖐 pop-up rows unchanged)
-                        or_(Order.import_source.is_(None), Order.import_source != 'BINANCE_APP_HISTORY'),
-                    )
-                ).order_by(desc(Order.closed_at)).limit(1)
-            )
-            recent_close = result.scalar_one_or_none()
+            recent_close = (await db.execute(_last_bot_close_query(pair, self.is_paper_mode, cooldown_threshold))).scalar_one_or_none()
             if recent_close:
                 time_since_close = (datetime.utcnow() - recent_close.closed_at).total_seconds() / 60
                 outcome = "loss" if recent_close.pnl < 0 else "win"
@@ -18372,6 +18370,14 @@ class TradingEngine:
         if not self.is_paper_mode:
             symbol = pair.replace('USDT', '/USDT:USDT')
             side = 'buy' if direction == 'LONG' else 'sell'
+
+            _left = await self._manual_leftover(pair, symbol)   # 🖐 (828) last look before the order: never open on top of the operator's coins
+            if _left:
+                self._record_filter_block("UNTRACKED_POSITION_BLOCK", direction)
+                if _frenzy or _fbs or _exh or _dsh or _enc:
+                    self._frenzy_open_refusal = _left
+                logger.warning(f"[MANUAL_LEFTOVER] {pair} {direction}: entry refused — {_left}")
+                return None
 
             if maker_enabled:
                 # --- Maker entry flow ---
@@ -20624,6 +20630,24 @@ class TradingEngine:
         if row is None:
             raise ValueError("the position is not open")
         return await self._add_to_position_locked(db, row[0], oid, add_investment)
+
+    async def _manual_leftover(self, pair, symbol) -> Optional[str]:
+        """🖐 (DECISION_LOG 828 review) LIVE: the operator closed a manual trade on this coin in the last MANUAL_CLOSE_RECHECK_MIN minutes → what
+        Binance still holds on it (an app add not adopted before the close, an app re-entry) as a refusal text, or None = flat / no such close.
+        The untracked check needs two passes; this read covers the gap. Unreadable → refused. Own session, never raises."""
+        try:
+            async with AsyncSessionLocal() as s:
+                hit = (await s.execute(select(Order.id).where(and_(
+                    Order.pair == pair, Order.status == "CLOSED", Order.is_paper == False, Order.entry_strategy == "MANUAL",  # noqa: E712
+                    Order.closed_at >= datetime.utcnow() - timedelta(minutes=MANUAL_CLOSE_RECHECK_MIN))).limit(1))).first()
+            if hit is None:
+                return None
+            held = await asyncio.wait_for(self._add_pos_read(symbol), 5.0)
+        except Exception as e:
+            return f"the position on Binance could not be checked right after a manual close ({e!r})"
+        if held is None:
+            return "the position on Binance could not be read right after a manual close"
+        return None if not held[0] else f"Binance still holds {held[0]} {held[1]:g} {pair} right after a manual close"
 
     async def _add_pos_read(self, symbol):
         """➕ one Binance position read for the add path → (side, contracts, entry_price) of the symbol, (None, 0.0, None) when flat, or None

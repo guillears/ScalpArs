@@ -13487,3 +13487,11 @@ DCR +0.356 → +0.399 %/day. Blocked per half-year (N · WR · avg): 2023-H2 50 
 - Not for bot trades (they close in one piece, no half-selling) and not in paper. Column list unchanged; a PART_CLOSE_{side} transaction row is written.
 - **Known limits:** the part's exit fee is an estimate at the synced taker rate · while open, the row's P&L is the part still open (the closed part is in the ✂ badge).
 - Tests: tests/test_close_part_827.py.
+
+## 828 · 2026-12-24 · ⏳ A manual trade no longer starts the bot's 5-minute same-coin wait (operator: "yes build it, reviews, commit and push")
+- **Case:** 12-24 13:30:40 UTC EXHAUSTION_SHORT signalled ZIL and was refused by the re-entry wait (`cooldown_after_loss_minutes` 5): the operator's own ZIL short had closed 4.6 min before.
+- **Now:** only a close of a BOT trade starts the wait. MANUAL rows (opened on the page or imported) are left out, as the 📱 app-recorded rows already were (DL 329). Paper and live alike.
+- **Unchanged:** the wait after a bot trade (win or loss) · a coin the operator holds is not opened by the bot (PAIR_HELD, UNTRACKED_POSITION_BLOCK) · ⛔ block-the-bot flags · a take profit the bot could not confirm cancelled is cleared before any open (`rtp_preopen_clear`).
+- **New check (review):** for 5 minutes after a manual close, a live bot entry reads the position on Binance right before its order and is refused when anything is still held or the read fails ([MANUAL_LEFTOVER]) — an app add not yet adopted, or an app re-entry, is unknown to the bot for ~15–30 s.
+- **Consequence:** the bot can open a coin, in either direction, seconds after the operator closed it.
+- Tests: tests/test_manual_cooldown_828.py.

@@ -715,10 +715,12 @@ def test_exact_check_per_row_and_in_reconcile(caplog):
 
 
 def test_app_rows_never_change_bot_behaviour_source_pins():
-    """MINOR: 📱 rows never start the bot's same-pair re-entry cooldown nor the post-exit restart pick-up (🖐 rows unchanged)."""
+    """MINOR: 📱 rows never start the bot's same-pair re-entry cooldown nor the post-exit restart pick-up (🖐 rows: test_manual_cooldown_828)."""
     eng = open(os.path.join(ROOT, "services", "trading_engine.py"), encoding="utf-8").read()
-    i = eng.index("cooldown_threshold = datetime.utcnow() - timedelta(minutes=cooldown_minutes)")
-    assert "Order.import_source != 'BINANCE_APP_HISTORY'" in eng[i:i + 1200]
+    i = eng.index("def _last_bot_close_query(")
+    assert "Order.import_source != 'BINANCE_APP_HISTORY'" in eng[i:i + 900]
+    k = eng.index("cooldown_threshold = datetime.utcnow() - timedelta(minutes=cooldown_minutes)")
+    assert "_last_bot_close_query(pair, self.is_paper_mode, cooldown_threshold)" in eng[k:k + 300]
     j = eng.index("Order.post_exit_peak_pnl.is_(None),")
     assert "Order.import_source != 'BINANCE_APP_HISTORY'" in eng[j:j + 300]
 

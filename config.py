@@ -3452,7 +3452,7 @@ class InvestmentConfig(BaseModel):
     # within 5min after a WINNING trade had 61.9% WR but -$731 net (2.71:1 R:R loss asymmetry).
     # Fast-exit/trailing/BE wins lock tiny profit on fading momentum → re-entry catches the fade.
     # Applies to ANY close (was previously loss-only).
-    cooldown_after_loss_minutes: int = 5  # Minutes to wait before re-entering same pair (any close)
+    cooldown_after_loss_minutes: int = 5  # Minutes to wait before re-entering same pair (any close of a BOT trade; manual trades never start it, DECISION_LOG 828)
     
     # Position limits
     max_open_positions: int = 100  # Max simultaneous open positions

@@ -22397,7 +22397,7 @@
             return `<span class="inline-block ml-1" title="${_addEsc(tip)}"><button type="button" onclick="openAddModal(${Number(o.id)}, this)" ${why ? 'disabled' : ''} aria-label="Add to position" class="px-2 py-1 rounded text-xs font-medium transition ${why ? 'bg-white/5 text-gray-500 cursor-not-allowed' : 'bg-emerald-500/20 hover:bg-emerald-500/40 text-emerald-300'}">➕</button></span>`;
         }
         function sizeAdoptBadgeHtml(o) {   // 📐 (DECISION_LOG 572) the size was changed in the Binance app and adopted by the bot
-            if (!o || !o.size_adopted_at) return '';
+            if (!o || !o.size_adopted_at) return partialCloseBadgeHtml(o);   // ✂ (827) a part closed from this page has no size adoption
             const t = `Size from Binance: changed in the app (was ${o.size_adopted_from_qty ?? '?'}) and adopted ${formatTime(o.size_adopted_at)} — quantity, average entry and margin follow Binance; the take profit keeps its price for the full size`;
             return `<div class="text-[10px] text-sky-300 mt-0.5 whitespace-nowrap cursor-help" title="${_addEsc(t)}">📐 size from Binance</div>` + partialCloseBadgeHtml(o);
         }
@@ -22407,7 +22407,7 @@
             if (!(pq > 0) && !(uq > 0)) return '';
             const net = Number(o.partial_realized_pnl_usd || 0) - Number(o.partial_fee_usd || 0);
             const sgn = net >= 0 ? '+' : '-';
-            const t = `Closed outside the bot so far: ${pq} (${lq} by Binance liquidation / ADL) · realised ${sgn}$${Math.abs(net).toFixed(2)} incl. fees — booked into this trade's P&L at its final close`
+            const t = `Part closed so far: ${pq} (${lq} by Binance liquidation / ADL) · realised ${sgn}$${Math.abs(net).toFixed(2)} incl. fees — booked into this trade's P&L at its final close`
                       + (uq > 0 ? ` · ${uq} not priced yet (retrying)` : '') + (o.partial_close_note ? ` · ${o.partial_close_note}` : '');
             const lbl = (lq > 0 ? '💥 liquidated · ' : '✂ partial · ') + `realised ${sgn}$${Math.abs(net).toFixed(0)}` + (uq > 0 ? ' · pricing…' : '');
             return `<div class="text-[10px] ${lq > 0 ? 'text-red-400' : 'text-amber-300'} mt-0.5 whitespace-nowrap cursor-help" title="${_addEsc(t)}">${lbl}</div>`;
@@ -23216,6 +23216,22 @@
                 const top = document.createElement('div'); top.style.cssText = 'display:flex;justify-content:flex-end;gap:6px;'; top.append(no, yes);
                 const bottom = document.createElement('div'); bottom.style.cssText = 'display:flex;justify-content:flex-end;'; bottom.append(set);
                 box.replaceChildren(t, top, hint, uRow, inputs, bottom); document.body.appendChild(box);
+                if (row && (row.entry_strategy || '') === 'MANUAL' && !(typeof isPaperMode !== 'undefined' && isPaperMode) && Number(row.quantity) > 0) {   // ✂ (DECISION_LOG 827) close a part
+                    const w = document.createElement('div'); w.id = 'exit-part'; w.style.cssText = 'margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.15);';
+                    const hd = document.createElement('div'); hd.textContent = 'Or close only a part:'; hd.style.cssText = 'color:#9ca3af;font-size:11px;margin-bottom:4px;';
+                    const rw = document.createElement('div'); rw.style.cssText = 'display:flex;align-items:center;gap:5px;';
+                    const pc = document.createElement('input'); pc.type = 'number'; pc.id = 'exit-part-pct'; pc.min = '1'; pc.max = '95'; pc.step = '1'; pc.value = '50'; pc.style.cssText = tpI.style.cssText.replace('108px', '52px');
+                    const tx = document.createElement('div'); tx.id = 'exit-part-text'; tx.style.cssText = 'font-size:11px;line-height:1.4;margin:6px 0;color:#bae6fd;';
+                    const pb = document.createElement('button'); pb.id = 'exit-part-go'; pb.className = 'px-3 py-1 bg-red-500/30 hover:bg-red-500/50 text-red-200 rounded text-xs font-semibold';
+                    const pv = () => { const x = Number(pc.value); return pc.value !== '' && Number.isFinite(x) && x >= 1 && x <= 95 ? x : null; };
+                    const pp = () => { const x = pv(); pb.disabled = x == null; pb.style.opacity = x == null ? '0.4' : ''; pb.textContent = x == null ? 'Close part' : `Close ${x} %`;
+                        tx.textContent = x == null ? 'Type a number from 1 to 95 (Close now closes all of it).' : `${n > 0 ? `Closes about ${slTpFmtUsd(n * x / 100)} at market${pnlNow != null ? ` (about ${slTpFmtUsd(slTpUsdFromPct(Number(pnlNow), n * x / 100), true)} now)` : ''}; about ${slTpFmtUsd(n * (100 - x) / 100)} stays open` : 'Closes that part at market; the rest stays open'} with the same stop and target.`; };
+                    [25, 50, 75].forEach(v => { const b = document.createElement('button'); b.type = 'button'; b.textContent = v + '%'; b.className = 'px-2 py-1 bg-white/10 hover:bg-white/20 text-gray-200 rounded text-xs'; b.onclick = () => { pc.value = String(v); pp(); }; rw.append(b); });
+                    pc.addEventListener('input', pp); pp();
+                    pb.onclick = () => { const x = pv(); if (x != null) finish({ action: 'part', pct: x, quantity: Number(row.quantity) }); };
+                    const gr = document.createElement('div'); gr.style.cssText = 'display:flex;justify-content:flex-end;'; gr.append(pb);
+                    rw.append(pc, document.createTextNode('%')); w.append(hd, rw, tx, gr); box.append(w);
+                }
                 if (row && (row.entry_strategy || '') === 'MANUAL' && typeof slxFetch === 'function') {   // 🎯 (817) a manual / imported trade can switch to an active sleeve's exit
                     const wrap = document.createElement('div'); wrap.id = 'exit-slx'; wrap.style.cssText = 'margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.15);';
                     const lb = document.createElement('div'); lb.textContent = "Or switch to an active sleeve's exit:"; lb.style.cssText = 'color:#9ca3af;font-size:11px;margin-bottom:4px;';
@@ -23282,6 +23298,17 @@
             if (btn && btn.getBoundingClientRect) choice = await closeChoiceNear(btn, label, curSl, curTp, isOverride, pnlNow, _oNotional, _oRow);
             else choice = confirm('Are you sure you want to close this position?') ? { action: 'close' } : null;
             if (!choice) return;
+            if (choice.action === 'part') {   // ✂ (827)
+                showToast(`Closing ${choice.pct} %…`);
+                try {
+                    const res = await fetch(`${API_BASE}/api/orders/close_part`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ order_id: orderId, pct: choice.pct, quantity: choice.quantity }) });
+                    const d = await res.json().catch(() => ({}));
+                    if (res.ok) showToast(`${d.pair} ${d.direction}: ${d.closed_pct} % closed at ${d.price} (${slTpFmtUsd(d.realised, true)} after fees) · ${slTpFmtUsd(d.notional_value)} stays open with the same stop and target`);
+                    else showToast(typeof d.detail === 'string' ? d.detail : 'Could not close the part', 'error');
+                } catch (e) { showToast('No answer from the bot — check the position before pressing again: ' + e, 'error'); }
+                loadOpenOrders(); loadBalance();
+                return;
+            }
             if (choice.action === 'nostop') {   // 🚫 (825)
                 const _r = (window._openOrdersById || {})[orderId], _now = _r ? Number(_r.entry_price) * Number(_r.quantity) : NaN;
                 if (choice.unit === 'usd' && choice.tp != null && !(Math.abs(_now - choice.notional) <= 1e-9 * Math.max(1, Math.abs(choice.notional)))) { showToast('The position size changed — type the $ target again; nothing was sent.', 'error'); return; }

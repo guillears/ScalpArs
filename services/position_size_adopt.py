@@ -93,6 +93,34 @@ def adopt_values(row_qty, row_entry, row_leverage, binance_qty, binance_entry) -
                 delta_qty=b - q, from_qty=q, from_entry=e)
 
 
+def part_close_qty(row_qty, pct, step, price, min_cost) -> float:
+    """✂ (DECISION_LOG 827) the size to sell for "close pct % of this trade", floored to the exchange's amount step. ValueError (readable) when the
+    % is not 1–95 or either side would be under the exchange's minimum order (the rest could then not be closed on its own)."""
+    q, p, s, px, mc = _f(row_qty), _f(pct), _f(step) or 0.0, _f(price), _f(min_cost) or 5.0
+    if p is None or not 1 <= p <= 95:
+        raise ValueError("type how much to close, between 1 and 95 % — use Close now to close all of it")
+    if not (q and q > 0 and px and px > 0):
+        raise ValueError("the size or the price of this position is not available — try again in a moment")
+    part = q * p / 100.0
+    if s > 0:
+        part = round(math.floor(part / s + 1e-9) * s, 10)
+    if part <= 0 or part * px < mc:
+        raise ValueError(f"{p:g} % of this position is under the exchange's minimum order (${mc:g}) — nothing closed; use a bigger part")
+    if (q - part) * px < 2 * mc:
+        raise ValueError("what would stay open is too small to manage — nothing closed; use Close now, or a smaller part")
+    return part
+
+
+def part_close_values(direction, qty, entry, investment, entry_fee, fill_qty, fill_price, taker_fee) -> dict:
+    """✂ (827) the row after fill_qty of it was sold at fill_price: what stays (size, notional, margin and entry fee pro rata — the average, and so
+    every % level, is unchanged) and what the sold part realised (gross) and cost (its share of the entry fee + its exit fee at the taker rate)."""
+    q, e, fq, fp = float(qty), float(entry), float(fill_qty), float(fill_price)
+    f, ef = fq / q, float(entry_fee or 0)
+    left = round(q - fq, 10)
+    return dict(quantity=left, notional_value=left * e, investment=float(investment or 0) * (1 - f), entry_fee=ef * (1 - f),
+                realised=(fp - e) * fq * (1 if str(direction).upper() == "LONG" else -1), fee=ef * f + fq * fp * float(taker_fee or 0))
+
+
 def added_entry_fee(v, taker_fee) -> float:
     """💵 (DECISION_LOG 826) the estimated entry fee of a size ADDED in the app: the added part's notional (what moved the average: new size ×
     new average − old size × old entry; not a sane fill price → added size × the new average) × the taker fee. 0.0 on a reduction / bad input."""

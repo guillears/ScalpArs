@@ -3876,10 +3876,28 @@ async def close_order(request: ManualCloseRequest, db: AsyncSession = Depends(ge
     
     if not closed_order:
         if getattr(order, '_close_aborted_size_changed', False):   # ➕ (DECISION_LOG 324 C1) an add committed between the read above and the close
-            raise HTTPException(status_code=409, detail="the position just changed size (an add) — nothing was closed; press Close again")
+            raise HTTPException(status_code=409, detail="the position just changed size (an add or a partial close) — nothing was closed; press Close again")
         raise HTTPException(status_code=500, detail="Failed to close order")
     
     return {"status": "closed", "pnl": closed_order.pnl}
+
+
+class ClosePartRequest(BaseModel):   # ✂ (DECISION_LOG 827)
+    order_id: int
+    pct: float                          # % of the open size to close, 1–95
+    quantity: float                     # the size the page showed: a changed size is refused (a double click never closes twice)
+
+
+@app.post("/api/orders/close_part")
+async def close_part(request: ClosePartRequest, db: AsyncSession = Depends(get_db)):
+    """✂ Close a part of an open manual / imported live trade at market. 400 = refused, nothing sent; 500 = sent, booked from Binance shortly."""
+    try:
+        return {"status": "ok", **(await trading_engine.close_part(db, request.order_id, request.pct, request.quantity))}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        logger.error(f"[PART_CLOSE] failed: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 class ExitOverrideRequest(BaseModel):

@@ -20460,6 +20460,153 @@ class TradingEngine:
             "refusal": refusal,
         }
 
+    async def close_part(self, db: AsyncSession, order_id, pct, expect_qty=None) -> dict:
+        """✂ (DECISION_LOG 827, operator 2026-12-24) close pct % of an OPEN manual / imported LIVE trade at market (reduce-only); the rest keeps its
+        average, stop, target and time limit. Order: the resting TP comes off → under _close_lock (every close waits; one decided on the old size
+        aborts on the size check, 324 C1): row and Binance position re-checked → the order → one guarded UPDATE (size, margin and entry fee pro
+        rata; the part's result in the partial_* columns, folded into the final close as 574) → the TP rests again for the new size. The safety
+        stop is a close-all order: nothing to resize. A sent order whose fill is not reported (or not saved) is left to the size adoption
+        (572 / 574), which books it from Binance's own fills. expect_qty = the size the page showed (a double click never closes twice).
+        Raises ValueError (nothing sent) / RuntimeError (sent, booked by the adoption)."""
+        pair = (await db.execute(select(Order.pair).where(Order.id == int(order_id)))).scalar_one_or_none()
+        if pair is None:
+            raise ValueError("the position is not open")
+        async with self._pair_open_guard(pair, 30.0):   # never beside an ➕ add or an exit switch of this pair
+            return await self._close_part_locked(db, int(order_id), pct, expect_qty)
+
+    async def _close_part_locked(self, db: AsyncSession, oid: int, pct, expect_qty) -> dict:
+        from services.position_size_adopt import part_close_qty, part_close_values
+        q_row = select(Order).where(Order.id == oid).execution_options(populate_existing=True)
+
+        def _check(o):
+            if o is None or o.status != "OPEN":
+                raise ValueError("the position is not open")
+            if bool(o.is_paper) or self.is_paper_mode:
+                raise ValueError("closing a part works on live trades only")
+            if (o.entry_strategy or "") != "MANUAL":
+                raise ValueError("a part can be closed only on manual / imported trades — a bot trade closes in one piece")
+            if o.closing_in_progress or o.id in _exit_retry_queue:
+                raise ValueError("this position is being closed right now — nothing more was closed")
+            if float(o.resting_tp_filled_qty or 0) > 0:
+                raise ValueError("the take profit already filled in part — nothing more was closed; the rest keeps its stop and target (use Close now to close it)")
+            if float(o.partial_unpriced_qty or 0) > 0:
+                raise ValueError("an earlier partial close is still being priced — try again in a minute")
+            if expect_qty is not None and abs(float(o.quantity) - float(expect_qty)) > 1e-6 * float(o.quantity):
+                raise ValueError("the size of this position just changed — nothing closed; check it and press again")
+        hold = self.__dict__.setdefault('_add_hold', set())
+        if oid in hold:
+            raise ValueError("this position is being changed right now — nothing closed")
+        o = (await db.execute(q_row)).scalar_one_or_none()
+        _check(o)
+        pair, direction = o.pair, o.direction
+        symbol = f"{pair[:-4]}/USDT:USDT"
+        step, min_cost = self._add_market_limits(symbol)
+        price = await self._add_live_price(pair, symbol)
+        part_close_qty(o.quantity, pct, step, price, min_cost)   # an early refusal, before the take profit is touched
+        tf = float(getattr(config.trading_config, 'taker_fee', config.trading_config.trading_fee) or 0.0)
+        hold.add(oid)
+        tp_off = pending = False
+        try:
+            if o.protective_tp_order_id or o.resting_tp_price is not None:
+                w = await self._rtp_withdraw(oid, "closing a part")
+                if w == 'FILLED':
+                    raise ValueError("the take profit already filled — the position is closing, nothing more was closed")
+                if w in ('blocked', 'failed'):
+                    raise ValueError("the resting take profit could not be cancelled on Binance — nothing closed; try again in a moment")
+                tp_off = True
+            fund, accr = None, o.funding_accrued_ms
+            try:   # the funding owed so far belongs to the OLD size (as 572); read before the lock, every other close waits on it
+                fund = await asyncio.wait_for(self._funding_at_close(o, price), 5.0)
+            except Exception as e:
+                logger.warning(f"[PART_CLOSE] {pair} #{oid}: funding not settled at the old size ({e!r}) — accrual continues from its last mark")
+            await asyncio.wait_for(_close_lock.acquire(), 10.0)
+            try:
+                o = (await db.execute(q_row)).scalar_one_or_none()
+                _check(o)
+                qty, entry = float(o.quantity), float(o.entry_price)
+                inv, efee, lev = float(o.investment or 0), float(o.entry_fee or 0), float(o.leverage or 1)   # the rollback below expires the row
+                held = await self._add_pos_read(symbol)
+                if held is None:
+                    raise ValueError("could not read the position from Binance — nothing closed; try again in a moment")
+                if held[0] != direction or not qty_matches(held[1], qty, step):
+                    raise ValueError(f"Binance holds {held[0] or 'no position'} {held[1]:g} {pair} but this trade is {direction} {qty:g} — nothing closed; "
+                                     f"the bot takes the size from Binance within a minute, then try again")
+                part = part_close_qty(qty, pct, step, price, min_cost)
+                await db.rollback()   # no open transaction while the order is out
+                pending = True   # from here until the save (or a confirmed "not taken"): an interruption leaves the booking to the size adoption
+                res = await binance_service.close_position(symbol, direction, part)
+                fp, fq = float((res or {}).get('price') or 0), float((res or {}).get('filled') or 0)
+                if res and fp > 0 and 0 < fq < part - max(step, 1e-9 * part) / 2:   # reported while it was still filling → what Binance holds now decides
+                    await asyncio.sleep(MANUAL_FILL_POLL_S)
+                    left = await self._add_pos_read(symbol)
+                    fq = held[1] - left[1] if left is not None and left[0] == direction else 0.0   # Binance before − after (the row may differ by a step)
+                if not (res and fp > 0 and 0 < fq <= part * 1.0001):
+                    await asyncio.sleep(MANUAL_FILL_POLL_S)
+                    left = await self._add_pos_read(symbol)
+                    if not res and left is not None and left[0] == direction and qty_matches(left[1], qty, step):
+                        pending = False
+                        raise ValueError("Binance did not take the order and the position still has its full size — nothing closed; try again")
+                    raise RuntimeError("the order was sent but Binance did not report the fill yet — do NOT press again: the bot reads the new size "
+                                       "and its result from Binance within about a minute")
+                m = part_close_values(direction, qty, entry, inv, efee, fq, fp, tf)
+                net, mark = m['realised'] - m['fee'], int(time.time() * 1000) + 1500   # a later change in the app is priced from the mark: this fill is never counted again
+                note = f"closed {fq / qty * 100:.0f} % from the bot's page: {fq:g} @ {fp:g} · {datetime.utcnow():%m-%d %H:%M} UTC · realised {net:+.2f}"[:200]
+
+                async def _save(s):   # lock-first (492): nothing here holds the DB file while it waits for the write queue
+                    cur = (await s.execute(select(Order.partial_realized_pnl_usd, Order.partial_fee_usd, Order.partial_closed_qty, Order.funding_accrued_ms,
+                                                  Order.quantity, Order.partial_priced_until_ms).where(Order.id == oid))).first()
+                    if cur is not None and cur[5] == mark:
+                        return   # an earlier try did commit
+                    vals = dict(quantity=m['quantity'], notional_value=m['notional_value'], investment=m['investment'], entry_fee=round(m['entry_fee'], 6),
+                                partial_realized_pnl_usd=round(float(cur[0] or 0) + m['realised'], 6), partial_fee_usd=round(float(cur[1] or 0) + m['fee'], 6),
+                                partial_closed_qty=float(cur[2] or 0) + fq, partial_priced_until_ms=mark, partial_close_note=note)
+                    if fund is not None and fund[0] is not None and cur[3] == accr:   # not when the accrual loop booked a settlement meanwhile
+                        vals['funding_fee_usd'] = round(float(fund[0]), 6)
+                        if fund[1] is not None:
+                            vals['funding_accrued_ms'] = int(fund[1])
+                    r = await s.execute(update(Order).where(and_(Order.id == oid, Order.status == "OPEN", Order.quantity == qty))
+                                        .values(**vals).execution_options(synchronize_session=False))
+                    if not (r.rowcount or 0):
+                        raise LookupError("the row was closed or changed meanwhile")
+                    s.add(Transaction(order_id=oid, binance_order_id=str(res.get('id') or '') or None, pair=pair, action=f"PART_CLOSE_{direction}", price=fp,
+                                      quantity=fq, investment=inv * fq / qty, leverage=lev, notional_value=fq * fp, fee=fq * fp * tf, order_type="TAKER", is_paper=False))
+                for k in range(5):   # Binance already sold: the lock stays held (no stop acts on the old size) while a busy DB is retried
+                    try:
+                        await locked_write_commit(db, _save)
+                        break
+                    except Exception as e:
+                        if k < 4 and not isinstance(e, LookupError):
+                            await asyncio.sleep(0.2 * (k + 1))
+                            continue
+                        logger.critical(f"[PART_CLOSE] {pair} #{oid}: {fq:g} @ {fp:g} was closed on Binance but NOT saved ({e!r}) — the size adoption books it")
+                        raise RuntimeError("the part was closed on Binance but could not be saved — do NOT press again: the bot reads the new size and its "
+                                           "result from Binance within about a minute")
+                pending = False
+                _FA_OPEN_FUNDING.pop(oid, None)
+                async with _cache_lock:
+                    for ci in _open_orders_cache.get(pair, []):
+                        if ci.get('id') == oid:
+                            ci.update(quantity=m['quantity'], entry_fee=m['entry_fee'])
+            finally:
+                _close_lock.release()
+        except asyncio.TimeoutError:
+            raise ValueError("another close is being booked right now — nothing closed; try again in a moment")
+        finally:
+            hold.discard(oid)
+            if tp_off and not pending:   # sold or refused: the take profit rests again for the size the row has now (pending: the sweep does it)
+                try:
+                    await self._rtp_heal(oid)
+                except Exception as e:
+                    logger.error(f"[PART_CLOSE] {pair} #{oid}: the take profit could not be re-placed now ({e!r}) — the sweep retries, the software TP runs")
+        try:
+            await self.update_orders_cache(db)
+        except Exception as e:
+            logger.error(f"[PART_CLOSE] {pair}: saved, cache rebuild failed ({e}) — the monitor loop picks it up")
+        logger.warning(f"[PART_CLOSE] {pair} {direction} #{oid}: {fq:g} of {qty:g} ({fq / qty * 100:.1f} %) closed at {fp:g} by the operator → "
+                       f"realised {m['realised']:+.2f} − fees {m['fee']:.2f} = {net:+.2f} USDT · {m['quantity']:g} stays open (margin ${m['investment']:,.2f})")
+        return dict(order_id=oid, pair=pair, direction=direction, closed_qty=fq, price=fp, closed_pct=round(fq / qty * 100, 2), realised=round(net, 2),
+                    quantity=m['quantity'], notional_value=round(m['notional_value'], 2), investment=round(m['investment'], 2))
+
     async def add_to_position(self, db: AsyncSession, order_id, add_investment):
         """➕ (DECISION_LOG 324) add `add_investment` USD margin to an OPEN position at its own leverage, keeping ONE tracked row.
         The pair's open lock (serialized_per_pair: no open / add of the same pair can interleave) and the account book lock are held as in

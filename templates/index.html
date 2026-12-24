@@ -23240,7 +23240,8 @@
                     const wrap = document.createElement('div'); wrap.id = 'exit-slx'; wrap.style.cssText = 'margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.15);';
                     const lb = document.createElement('div'); lb.textContent = "Or switch to an active sleeve's exit:"; lb.style.cssText = 'color:#9ca3af;font-size:11px;margin-bottom:4px;';
                     const sel = document.createElement('select'); sel.id = 'exit-slx-mode'; sel.disabled = true; sel.style.cssText = 'background:#1f2333;border:1px solid rgba(255,255,255,0.2);border-radius:6px;padding:4px 6px;color:#e5e7eb;font-size:12px;';
-                    const card = document.createElement('div'); card.id = 'exit-slx-card'; card.style.cssText = 'white-space:pre-line;font-size:11px;line-height:1.4;margin:6px 0;color:#bae6fd;'; card.textContent = 'reading their levels…';
+                    const card = document.createElement('div'); card.id = 'exit-slx-card'; card.style.cssText = 'white-space:pre-line;font-size:11px;line-height:1.4;margin:6px 0;color:#bae6fd;min-height:108px;';   // the room its text needs, kept from the start: the box must not grow (and move) when the levels arrive
+                    card.textContent = 'reading their levels…';
                     const go = document.createElement('button'); go.textContent = 'Use this exit'; go.disabled = true; go.className = set.className;
                     const gr = document.createElement('div'); gr.style.cssText = 'display:flex;justify-content:flex-end;'; gr.append(go); wrap.append(lb, sel, card, gr); box.append(wrap);
                     let opts = [];
@@ -23272,11 +23273,13 @@
                     nb.onclick = () => { pt(); if (!nb.disabled) finish({ action: 'nostop', emergency: val(), tp: tpV(), unit, notional: n }); };
                     const gr = document.createElement('div'); gr.style.cssText = 'display:flex;justify-content:flex-end;'; gr.append(nb); w.append(hd, lb, tx, gr); box.append(w);
                 }
-                const place = () => { const hh = box.offsetHeight || 170; box.style.maxHeight = 'calc(100vh - 16px)'; box.style.overflowY = 'auto';
-                    box.style.top = Math.max(8, r.bottom + 6 + hh > window.innerHeight ? Math.min(r.top - hh - 6, window.innerHeight - hh - 8) : r.bottom + 6) + 'px'; };
-                const h = box.offsetHeight || 170; box.style.maxHeight = 'calc(100vh - 16px)'; box.style.overflowY = 'auto';
+                // the side (above / below the button) is chosen ONCE, at opening: a box that grows later never jumps to the other side
+                box.style.maxHeight = 'calc(100vh - 16px)'; box.style.overflowY = 'auto';
+                const above = r.bottom + 6 + (box.offsetHeight || 170) > window.innerHeight;
+                const place = () => { const hh = box.offsetHeight || 170;
+                    box.style.top = Math.max(8, Math.min(above ? r.top - hh - 6 : r.bottom + 6, window.innerHeight - hh - 8)) + 'px'; };
                 box.style.left = Math.max(8, Math.min(window.innerWidth - 278, r.right - 270)) + 'px';
-                box.style.top = (r.bottom + 6 + h > window.innerHeight ? Math.max(8, r.top - h - 6) : r.bottom + 6) + 'px';
+                place();
                 let done = false;
                 const finish = v => { if (done) return; done = true; if (_nearConfirmCancel === cancel) _nearConfirmCancel = null; box.remove();
                     document.removeEventListener('keydown', onKey, true); document.removeEventListener('mousedown', onDown, true); resolve(v); };

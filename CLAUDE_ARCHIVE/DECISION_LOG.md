@@ -13506,3 +13506,8 @@ DCR +0.356 → +0.399 %/day. Blocked per half-year (N · WR · avg): 2023-H2 50 
 - The DIST lines 586 · 605 · 647 · 651 · 721 · 724 · 728 read the stored target of the row / journal, so they go on; pins moved to the rule. Fills before today keep Exit B's target and are not re-checked for the 2 % room.
 - **Known limits (review):** signals blocked by the RSI1h filter are journaled before this rule, with Exit B's target (that gate is already frozen) · Route B's pricer (paused) still walks DIST at Exit B's target and does not know the room filter: update it before Route B is resumed · a size added in the Binance app moves the average and the target with it, so the target can end under the line · idle while the DIST trail is on (it is off).
 - Tests: tests/test_dist_floor_829.py.
+
+## 830 · 2026-12-24 · 🪟 The Close box no longer jumps after it opens (operator: "Check that when i click Close, the box first opens down, then it jumps up! see why" · "push the box fix"; UI only)
+- **Why:** the box of a manual / imported trade opened below the button before the sleeves' exit levels had arrived; their text made it ~80 px taller, it no longer fitted below, and the re-placement moved it above.
+- **Fix (templates/index.html, closeChoiceNear):** the levels' text has its room reserved from the start (min-height 108 px) and the side (above / below) is chosen once, at opening; a later growth only nudges it to stay inside the window. No change to what any button does.
+- **Check:** real browser, 6 button heights in a 1,100 px window: the old box moved in 4, the new one in 0.

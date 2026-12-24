@@ -4137,7 +4137,7 @@ class TradingEngine:
         limit PRICE pinned and that net % re-derived at it (resting limit and software TP on the same price). The cache is re-based, then the
         TP is re-placed at once. True when the row was updated."""
         from services.exec_shadow import net_pct_at
-        from services.position_size_adopt import pin_target_column
+        from services.position_size_adopt import pin_target_column, added_entry_fee
         async with AsyncSessionLocal() as s:
             o = (await s.execute(select(Order).where(Order.id == order_id))).scalar_one_or_none()
             if o is None or o.status != "OPEN" or o.closing_in_progress or not size_differs(o.quantity, bq, step):
@@ -4170,8 +4170,10 @@ class TradingEngine:
                 return False
             pair, direction, es, lev = o.pair, o.direction, o.entry_strategy, float(o.leverage or 1)
             _px_now = mark or float(o.current_price or v['entry_price'])
-            _pnl_now = pnl_pct_net(direction, v['entry_price'], v['quantity'], float(o.entry_fee or 0), _px_now, _tf)
-            _pk, _tr = rederive_peak_trough(direction, v['entry_price'], v['quantity'], float(o.entry_fee or 0),
+            _add_fee = added_entry_fee(v, _tf)   # 💵 (826) the added part's entry fee (estimate at the taker rate, as the import)
+            _fee_in = float(o.entry_fee or 0) + _add_fee
+            _pnl_now = pnl_pct_net(direction, v['entry_price'], v['quantity'], _fee_in, _px_now, _tf)
+            _pk, _tr = rederive_peak_trough(direction, v['entry_price'], v['quantity'], _fee_in,
                                             o.high_price_since_entry, o.low_price_since_entry, _pnl_now, _tf)   # (572 review 2)
             vals = dict(quantity=v['quantity'], entry_price=v['entry_price'], notional_value=v['notional_value'], investment=v['investment'],
                         peak_pnl=round(_pk, 4), trough_pnl=round(_tr, 4),
@@ -4183,12 +4185,12 @@ class TradingEngine:
             if v['delta_qty'] < 0:   # 💥 (574) a reduction: its realised part is priced from Binance's fills right after (unpriced until then)
                 vals.update(partial_unpriced_qty=float(o.partial_unpriced_qty or 0) + abs(v['delta_qty']))
             if v['delta_qty'] > 0:   # an app add counts as the operator's add (badge ➕, origin "touched by you")
-                vals.update(manual_add_count=int(o.manual_add_count or 0) + 1,
+                vals.update(entry_fee=round(_fee_in, 6), manual_add_count=int(o.manual_add_count or 0) + 1,
                             manual_add_investment=round(float(o.manual_add_investment or 0) + v['delta_qty'] * v['entry_price'] / lev, 6),
                             manual_added_at=datetime.utcnow())
             if pin and col:
                 try:   # (572 review 4) the net % the software TP reads, re-derived at the SAME price from the new average
-                    _ef = float(o.entry_fee or 0) / (v['entry_price'] * v['quantity']) * 100.0
+                    _ef = _fee_in / (v['entry_price'] * v['quantity']) * 100.0
                     _n = net_pct_at(direction, v['entry_price'], pin, _ef, self._rtp_maker())
                     if _n is not None and _n > 0:
                         vals[col] = round(_n, 4)
@@ -4216,7 +4218,7 @@ class TradingEngine:
             async with _cache_lock:
                 for _ci in _open_orders_cache.get(pair, []):
                     if _ci.get('id') == order_id:
-                        _ci.update(entry_price=v['entry_price'], quantity=v['quantity'], peak_pnl=float(vals['peak_pnl']),
+                        _ci.update(entry_price=v['entry_price'], quantity=v['quantity'], entry_fee=_fee_in, peak_pnl=float(vals['peak_pnl']),
                                    trough_pnl=float(vals['trough_pnl']))
                         if col and col in vals:
                             _ci[col] = vals[col]
@@ -4229,9 +4231,10 @@ class TradingEngine:
             except Exception as _he:
                 _tp = f"failed ({_he!r}) — the sweep re-places it"
         self._record_filter_block("POSITION_SIZE_ADOPTED", direction)
+        _fee_note = f" · entry fee +${_add_fee:.4f} (est.)" if _add_fee else ""
         logger.critical(f"[POSITION_SIZE_ADOPTED] {pair} {direction} #{order_id} ({es}): size {old_qty:g} → {v['quantity']:g} "
                         f"({'added' if v['delta_qty'] > 0 else 'reduced'} {abs(v['delta_qty']):g} outside the bot) · entry {v['from_entry']} → "
-                        f"{v['entry_price']} (Binance average) · margin ${v['investment']:,.2f} at {lev:g}× · resting TP "
+                        f"{v['entry_price']} (Binance average) · margin ${v['investment']:,.2f} at {lev:g}×{_fee_note} · resting TP "
                         f"{('kept at ' + format(pin, 'g') + ' for the full size') if pin else 'its own rule'}: {_tp}"
                         + ("" if v['delta_qty'] > 0 else " · the reduced part is priced from Binance's fills (liquidation or partial close)"))
         if v['delta_qty'] < 0:   # 💥 (574) price + classify the reduction now, in the background (failure → UNPRICED, the next passes retry)

@@ -9,7 +9,8 @@ and a bot close would have left the added part open.
 Rule: a LIVE OPEN row whose pair AND side match a Binance position whose size differs from the row's quantity by more than
 max(one amount step, SIZE_TOL_FRAC of the row's quantity), seen with the SAME Binance size on SIZE_CONFIRM_PASSES consecutive passes
 (never a fill still being written / an add in flight) → the row adopts Binance's size and average entry (the exchange's own numbers —
-nothing invented). Margin follows at the row's leverage. The entry fee is kept: the added leg's fee is unknown (not invented); a reduction
+nothing invented). Margin follows at the row's leverage. The entry fee grows by the added part's taker fee, an estimate
+like the import's (added_entry_fee, DECISION_LOG 826; it was left out before, so the booked P&L was too high by it); a reduction
 is recorded as a size change — its realised part is not booked by the bot (Binance's balance carries it; the final close books the rest).
 Every helper is total (never raises on bad input)."""
 import math
@@ -90,6 +91,19 @@ def adopt_values(row_qty, row_entry, row_leverage, binance_qty, binance_entry) -
     notional = b * entry
     return dict(quantity=b, entry_price=entry, notional_value=notional, investment=notional / lev,
                 delta_qty=b - q, from_qty=q, from_entry=e)
+
+
+def added_entry_fee(v, taker_fee) -> float:
+    """💵 (DECISION_LOG 826) the estimated entry fee of a size ADDED in the app: the added part's notional (what moved the average: new size ×
+    new average − old size × old entry; not a sane fill price → added size × the new average) × the taker fee. 0.0 on a reduction / bad input."""
+    v = v or {}
+    d, q, e, q0, e0, t = (_f(x) for x in (v.get('delta_qty'), v.get('quantity'), v.get('entry_price'), v.get('from_qty'), v.get('from_entry'), taker_fee))
+    if not (d and d > 0 and q and e and e > 0 and t and t > 0):
+        return 0.0
+    n = q * e - q0 * e0 if (q0 and e0) else 0.0
+    if not 0.5 * d * e <= n <= 2.0 * d * e:
+        n = d * e
+    return n * t
 
 
 # ─────────────────────────── 💥 (DECISION_LOG 574) a REDUCTION's realised part ───────────────────────────

@@ -111,6 +111,35 @@ def test_added_in_the_app_same_price_new_qty(monkeypatch):
     assert "POSITION_SIZE_ADOPTED" in blocks
 
 
+def test_the_added_parts_entry_fee_is_counted_826(monkeypatch):
+    import config as C
+    from services.exec_shadow import net_pct_at
+    from services.position_size_adopt import added_entry_fee
+    monkeypatch.setattr(C.trading_config, "taker_fee", 0.00045, raising=False)
+    q = added_entry_fee(adopt_values(94305, 0.0264386189492, 5, 146897, 0.0264749045249), 0.00045) + added_entry_fee(adopt_values(146897, 0.0264749045249, 5, 184196, 0.0265297003735), 0.00045)
+    assert abs(q - 1.0770) < 1e-3                                                                      # the live case: Q short #13
+    assert added_entry_fee(adopt_values(1000, 10, 5, 400, 10), 0.00045) == 0.0 == added_entry_fee(None, 0.00045) == added_entry_fee(adopt_values(1000, 10, 5, 1500, 9.8), None)
+    assert added_entry_fee(adopt_values(1000, 10, 5, 1001, 5.0), 0.001) == 1 * 5.0 * 0.001             # an average no add can explain → added size × the average
+    out, o, log, _ = _run(monkeypatch, _manual_row(), [_pos(1500.0), _pos(1500.0)])                    # +500 @ 9.4
+    fee = 4.5 + 500 * 9.4 * 0.00045
+    assert abs(o.entry_fee - fee) < 1e-6 and o.resting_tp_price == MAN_PX
+    import services.trading_engine as TE_
+    eng = TE_.TradingEngine.__new__(TE_.TradingEngine)
+    assert abs(o.pattern_fixed_tp_pct - net_pct_at("SHORT", 9.8, MAN_PX, fee / (9.8 * 1500) * 100, eng._rtp_maker())) < 1e-3
+    out, o, _, _ = _run(monkeypatch, _manual_row(), [_pos(1500.0), _pos(1500.0), _pos(1800.0), _pos(1800.0)])   # two adds: both counted once
+    assert abs(o.entry_fee - (fee + 300 * 9.8 * 0.00045)) < 1e-6
+    ci = {"id": 1, "entry_fee": 4.5}                                                                   # the monitor's cached row follows, the peak uses it
+
+    def fetch(oid):
+        TE_._open_orders_cache["HUMAUSDT"] = [ci]
+        return {"status": "canceled", "filled": 0.0, "amount": 1000.0, "average": 0.0}
+    _, o, _, _ = _run(monkeypatch, _manual_row(high_price_since_entry=10.2, low_price_since_entry=8.5), [_pos(1500.0), _pos(1500.0)], fetch=fetch)
+    assert ci["quantity"] == 1500.0 and abs(ci["entry_fee"] - fee) < 1e-6
+    assert abs(o.peak_pnl - TE_.pnl_pct_net("SHORT", 9.8, 1500.0, fee, 8.5, 0.00045)) < 2e-4
+    out, o, _, _ = _run(monkeypatch, _manual_row(), [_pos(700.0, 10.0), _pos(700.0, 10.0)])
+    assert o.quantity == 700.0 and o.entry_fee == 4.5                                                  # a reduction: as before
+
+
 def test_reduced_in_the_app(monkeypatch):
     out, o, log, blocks = _run(monkeypatch, _manual_row(), [_pos(600.0, entry=10.0), _pos(600.0, entry=10.0)])
     assert out == [[], [1]] and o.quantity == 600.0 and o.manual_add_count in (None, 0)   # a reduction is not an "add"

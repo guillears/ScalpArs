@@ -2667,6 +2667,10 @@ async def get_open_orders(db: AsyncSession = Depends(get_db)):
 
 
 _FLOW_RECON_SEEN: set = set()
+# 🔇 (DECISION_LOG 823) _FLOW_RECON_SEEN is empty after a restart: an unmatched transfer older than the start by more than this was
+# normally already warned about by the run before (hourly NAV read, dashboard polls) → logged once as INFO, not as a warning again
+_FLOW_RECON_START_MS = int(time.time() * 1000)
+FLOW_RECON_KNOWN_AFTER_MS = 2 * 3_600_000
 
 
 def live_card_numbers(total, baseline, net_flows):
@@ -2894,7 +2898,11 @@ async def _external_flow_rows(db: AsyncSession, start_ms: int, max_age_s=None):
                 _key = (ts, round(amt, 2))
                 if _key not in _FLOW_RECON_SEEN:  # review: warn ONCE per row, not per dashboard poll
                     _FLOW_RECON_SEEN.add(_key)
-                    logger.warning(f"[FLOW_UNRECONCILED] TRANSFER {amt:+.2f} USDT at {datetime.utcfromtimestamp(ts/1000).isoformat()}Z matches neither a capital deposit/withdrawal nor a logged swap — verify manually (manual swap? internal/P2P funding — those never appear in the capital record — or an unlogged action)")
+                    _known = ts < _FLOW_RECON_START_MS - FLOW_RECON_KNOWN_AFTER_MS
+                    logger.log(logging.INFO if _known else logging.WARNING,
+                               f"[{'FLOW_KNOWN_TRANSFER' if _known else 'FLOW_UNRECONCILED'}] TRANSFER {amt:+.2f} USDT at {datetime.utcfromtimestamp(ts/1000).isoformat()}Z matches neither a capital deposit/withdrawal nor a logged swap — "
+                               + ("older than this start, counted as before (nothing to do)" if _known else
+                                  "verify manually (manual swap? internal/P2P funding — those never appear in the capital record — or an unlogged action)"))
     except Exception as _rc_err:
         if '_recon_fail_warned' not in _FLOW_RECON_SEEN:  # review: a permanently-dead alarm must announce itself once
             _FLOW_RECON_SEEN.add('_recon_fail_warned')

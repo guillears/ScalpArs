@@ -13451,3 +13451,9 @@ DCR +0.356 → +0.399 %/day. Blocked per half-year (N · WR · avg): 2023-H2 50 
 - **Theory:** a spot-led gap closes by spot falling (bad long); a flush snaps back (good long).
 - **Result:** SPOT-LED 45 · 44 % · +0.39 (master 2 · +0.95, batch 6 · +4.32, BT 2025 13 · −2.55, BT 2026 24 · +0.95); blocking it: %/day master +5.42 → +5.23, batch +2.83 → +1.74, 2025 +0.05 → +0.21, 2026 −0.25 → −0.32. P(avg < 0) 0.316, worse-than-flush shuffle p 0.94. With spot already turned down: 42 · +0.23, FAIL. FLUSH 7 fills = noise.
 - **Not testable:** gaps deeper than −10 %: 3 of 381 fills (2 won, 1 lost), none real. 🔁 Re-open at ≥ 8 HT fills with `entry_ht_premium_pct` ≤ −10.
+
+## 823 · 2026-12-23 · 🔇 An old wallet transfer is no longer warned about again after every restart (log only; operator: "i dont want fake warnings")
+- The +3,030 USDT moved into the futures wallet on 12-22 15:55 UTC (before the live start) matches no external deposit, because it came from inside Binance. The alarm warned once per run, so it came back after each of the 10 restarts since. (Chat called it a BNB transfer: wrong, it is USDT.)
+- Now: a transfer more than 2 h older than the bot's start logs one INFO line (`FLOW_KNOWN_TRANSFER`); a new unmatched transfer still warns (`FLOW_UNRECONCILED`). Which transfers count as deposits / withdrawals, the balance and the P&L are unchanged.
+- **Known limits:** a restart within 2 h of a new transfer warns once more · only logged as INFO, never warned: a transfer made while the bot is down for more than 2 h, or one that no read saw before a later restart (dashboard closed and the hourly NAV read not running or failing, or the transfer older than the NAV start).
+- Tests: tests/test_flow_classification.py.

@@ -77,3 +77,17 @@ async def test_similar_but_distant_transfer_not_eaten(db, monkeypatch):
     _feed(monkeypatch, [(T0 + 3_600_000, -209.0)])       # 1h later
     rows = await main._external_flow_rows(db, T0)
     assert [a for _, a in rows] == [-209.0]
+
+
+async def test_823_an_unmatched_transfer_from_before_the_start_is_not_a_warning(db, monkeypatch, caplog):
+    import logging
+    S, H = T0, 3_600_000
+    monkeypatch.setattr(main, "_FLOW_RECON_START_MS", S)
+    _feed(monkeypatch, [(S - 32 * H, +3030.0), (S - 1 * H, +40.0), (S + 1000, -500.0), (S + 2000, +700.0)],
+          capital=[(S, +700.0, "USDT")])
+    with caplog.at_level(logging.INFO, logger=main.logger.name):
+        for _ in range(3):                                            # every dashboard poll: once per transfer, not once per read
+            rows = await main._external_flow_rows(db, S - 48 * H)
+    assert sorted(a for _, a in rows) == [-500.0, 40.0, 700.0, 3030.0]                                    # what counts as a flow: unchanged
+    got = [(r.levelname, r.getMessage().split("]")[0][1:], r.getMessage().split()[2]) for r in caplog.records if "TRANSFER" in r.getMessage()]
+    assert got == [("INFO", "FLOW_KNOWN_TRANSFER", "+3030.00"), ("WARNING", "FLOW_UNRECONCILED", "+40.00"), ("WARNING", "FLOW_UNRECONCILED", "-500.00")]

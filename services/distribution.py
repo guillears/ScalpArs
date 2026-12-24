@@ -49,12 +49,14 @@ ENTRY_MAX_LATE_S = 300
 DEFAULTS = dict(pos_chg_max=-0.01097, vsw_mult=5.0, min_vol=20e6, max_h=72.0, tp_atr=20.0, tp_cap=10.0, sl_atr=1.5, sl_cap=6.0,
                 max_hold_h=24.0, invest=0.5, lev=0.25, rsi1h_min=74.07,
                 crash_dd=-20.0, crash_fund_min=0.00005,
+                floor_margin=5.0, floor_min_room=2.0,   # 🧱 (DECISION_LOG 829) the 24 h floor target
                 trail_arm=0.40, trail_k=1.0, trail_floor=0.10)   # 🪢 (DECISION_LOG 792) the DIST trail (momentum-long runner, mirrored)   # 📉🌡 (DECISION_LOG 651) DIST_CRASH_FUNDING cuts   # 🔒 (586 review I1) a missing / bad value → the armed cut, never off
 FIELDS = dict(pos_chg_max='distribution_pos_chg_4h_max', vsw_mult='distribution_vsw_vol_mult', min_vol='distribution_min_vol_usd',
               max_h='distribution_max_hours_after_spike', tp_atr='distribution_tp_atr_mult', tp_cap='distribution_tp_cap_pct',
               sl_atr='distribution_sl_atr_mult', sl_cap='distribution_sl_cap_pct', max_hold_h='distribution_max_hold_hours',
               invest='distribution_invest_mult', lev='distribution_lev_mult', rsi1h_min='distribution_rsi1h_min',
               crash_dd='distribution_crash_btc_dd_pct', crash_fund_min='distribution_crash_funding_min',
+              floor_margin='distribution_tp_floor_margin_pct', floor_min_room='distribution_tp_floor_min_room_pct',
               trail_arm='distribution_trail_arm_pct', trail_k='distribution_trail_atr_mult', trail_floor='distribution_trail_floor_pct')
 _RANGES = dict(pos_chg_max=("a number ≥ −1 and < 0 (a fall of the top-trader position ratio)", lambda x: -1.0 <= x < 0),
                vsw_mult=("a number ≥ 1 and ≤ 50 (× the 20-candle mean)", lambda x: 1.0 <= x <= 50.0),
@@ -67,6 +69,8 @@ _RANGES = dict(pos_chg_max=("a number ≥ −1 and < 0 (a fall of the top-trader
                rsi1h_min=("a number ≥ 0 and < 100 (0 = off)", lambda x: 0 <= x < 100),
                crash_dd=("a number ≥ −90 and ≤ −1 (BTC % below its 30-day high)", lambda x: -90.0 <= x <= -1.0),
                crash_fund_min=("a number ≥ −0.01 and ≤ 0.01 (funding rate per settlement, a fraction: 0.00005 = 0.005 %)", lambda x: -0.01 <= x <= 0.01),
+               floor_margin=("a number ≥ 0 and ≤ 30 (% above the 24 h low)", lambda x: 0 <= x <= 30.0),
+               floor_min_room=("a number ≥ 0.5 and ≤ 9 (price %)", lambda x: 0.5 <= x <= 9.0),
                trail_arm=("a number > 0 and ≤ 10 (net %)", lambda x: 0 < x <= 10.0),
                trail_k=("a number > 0 and ≤ 10 (× the fill's ATR %)", lambda x: 0 < x <= 10.0),
                trail_floor=("a number ≥ 0 and ≤ 10 (net %, below the arm)", lambda x: 0 <= x <= 10.0))
@@ -76,6 +80,7 @@ B_NO_DATA, B_NOT_VSW, B_VOL24, B_POS_CHG, B_POS_UNREAD = "DIST_NO_DATA", "DIST_N
 B_PAIR_HELD, B_OPEN_REFUSED, B_FAILED, B_LATE, B_BOOK_FULL = "DIST_PAIR_HELD", "DIST_OPEN_REFUSED", "DIST_FAILED", "DIST_LATE", "DIST_BOOK_FULL"
 B_RSI1H, B_RSI1H_UNREAD = "DIST_RSI1H", "DIST_RSI1H_UNREAD"   # 🔒 (DECISION_LOG 586, declared override) the RSI1h ≥ 74.07 keep filter · its FAIL-CLOSED counter
 B_CRASH_FUND, B_CRASH_FUND_UNREAD = "DIST_CRASH_FUNDING", "DIST_CRASH_FUNDING_UNREAD"   # 📉🌡 (DECISION_LOG 651) the block · its unread counter (drawdown unread → fail-open · DL 770: funding unread in a crash → fail-closed)
+B_FLOOR_ROOM = "DIST_FLOOR_ROOM"         # 🧱 (DECISION_LOG 829) less than the minimum room between the entry and the 24 h floor line
 TP_REASON = "FRENZY_TP"
 
 
@@ -104,7 +109,8 @@ def distribution_config_errors(th, base_leverage=20.0) -> list:
     """📉 PUT /api/config refusals for the DISTRIBUTION_SHORT fields (DECISION_LOG 586) — the stop cap's backstop at the sleeve's leverage
     must sit ≥ MANUAL_BACKSTOP_MIN_GAP_PCT beyond the widest stop."""
     errs = []
-    for k in ('distribution_short_enabled', 'resting_tp_distribution_enabled', 'distribution_crash_funding_block_enabled', 'distribution_trail_enabled'):
+    for k in ('distribution_short_enabled', 'resting_tp_distribution_enabled', 'distribution_crash_funding_block_enabled', 'distribution_trail_enabled',
+              'distribution_tp_floor_enabled'):
         if not isinstance(getattr(th, k, True), bool):
             errs.append(f"{k} must be true or false")
     vals = {}
@@ -113,6 +119,8 @@ def distribution_config_errors(th, base_leverage=20.0) -> list:
         if v is None or not ok(v):
             errs.append(f"{FIELDS[k]} must be {txt}")
         vals[k] = v
+    if not errs and tp_floor_enabled(th) and vals['floor_min_room'] >= vals['tp_cap']:   # 🧱 (829) else every signal is refused or widened past its cap
+        errs.append(f"distribution_tp_floor_min_room_pct {vals['floor_min_room']:g} must be below distribution_tp_cap_pct {vals['tp_cap']:g}")
     if not errs and vals['trail_floor'] >= vals['trail_arm']:   # 🪢 (792) the floor must sit below the arm (else the line fires at the arm)
         errs.append(f"distribution_trail_floor_pct {vals['trail_floor']:g} must be below distribution_trail_arm_pct {vals['trail_arm']:g}")
     if not errs:
@@ -297,6 +305,7 @@ def features(rows15, T, th) -> Dict:
             out['why'] = "fewer than 96 continuous 15m candles (24 h volume)"
             return out
         out['vol24'] = sum(q[j - VOL24_BARS + 1: j + 1])
+        out['floor24'] = min(l[j - VOL24_BARS + 1: j + 1])   # 🧱 (829) the lowest price of the 24 h ending with the signal candle
         out['q5'] = sorted(q[j - 3: j + 1])[1:3]
         out['q5'] = (out['q5'][0] + out['q5'][1]) / 2.0 / 3.0       # ≈ the median 5m quote volume of the last hour (the slip model's Q5)
         out.update(ok=True, why="")
@@ -439,6 +448,42 @@ def exit_levels(atr_pct, th) -> Tuple[Optional[float], Optional[float]]:
         return None, None
     p = distribution_params(th)
     return round(min(p['tp_atr'] * a, p['tp_cap']), 6), round(min(p['sl_atr'] * a, p['sl_cap']), 6)
+
+
+# ── 🧱 THE 24 h FLOOR TARGET (DECISION_LOG 829) ────────────────────────────────────────────────────────────────────────────────────
+# line = the lowest price of the 24 h before the entry × (1 + margin %). The target is Exit B's, or the line when that is nearer; a signal with
+# less than the minimum room down to the line is not traded.
+
+def tp_floor_enabled(th) -> bool:
+    """the switch; idle while the 🪢 DIST trail runs (a trail fill has no take profit, so no target to keep above the floor)."""
+    return getattr(th, 'distribution_tp_floor_enabled', False) is True and getattr(th, 'distribution_trail_enabled', False) is not True
+
+
+def floor_room_pct(price, floor, th) -> Optional[float]:
+    """% the price must fall to reach the floor line (≤ 0 = already at / below it); None = switch off or an unreadable input. Pure."""
+    px, fl = _fin(price), _fin(floor)
+    if not tp_floor_enabled(th) or px is None or px <= 0 or fl is None or fl <= 0:
+        return None
+    return (1.0 - fl * (1.0 + distribution_params(th)['floor_margin'] / 100.0) / px) * 100.0
+
+
+def floor_block(price, floor, th) -> Tuple[bool, str]:
+    """(blocked, reason) at the DECISION price: room below the minimum. Unreadable floor / switch off → never blocks (Exit B's target)."""
+    r = floor_room_pct(price, floor, th)
+    p = distribution_params(th)
+    if r is None or r >= p['floor_min_room'] - 1e-9:
+        return False, ""
+    return True, (f"only {r:.2f} % of room down to {p['floor_margin']:g} % above the 24 h low {_fin(floor):.8g} "
+                  f"(need ≥ {p['floor_min_room']:g} %) — DL 829")
+
+
+def floor_tp_pct(tp, price, floor, th) -> Optional[float]:
+    """the TP % from `price`: min(tp, the room), never below the minimum room (a fill worse than the signal: the trade is already open) and
+    never above tp. Switch off / unreadable → tp unchanged. Pure."""
+    t, r = _fin(tp), floor_room_pct(price, floor, th)
+    if t is None or r is None:
+        return tp
+    return round(min(t, max(r, distribution_params(th)['floor_min_room'])), 6)
 
 
 def row_levels(row, th) -> Tuple[float, float]:

@@ -979,7 +979,10 @@ def test_reconciler_slow_reads_happen_before_the_lock_and_switch_off_never_locks
         await T._close_lock.acquire()
         async with S() as s:
             task = asyncio.create_task(main._close_orphan_orders(s, set()))
-            await _real_sleep(0.05)
+            for _ in range(200):                         # up to 10 s: a loaded machine needs more than one 0.05 s wait (the lock stays held)
+                await _real_sleep(0.05)
+                if ("WILUSDT", True) in seen or task.done():
+                    break
             pre = list(seen)
             T._close_lock.release()
             out = await task

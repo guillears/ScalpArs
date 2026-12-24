@@ -366,7 +366,7 @@ async def init_db():
                 for _ds_col in ('entry_dist_bar_ret_pct', 'entry_dist_vsw_mult', 'entry_dist_pos_ratio', 'entry_dist_pos_chg_4h', 'entry_dist_atr_pct',
                                 'entry_dist_tp_pct', 'entry_dist_sl_pct', 'entry_dist_decision_price', 'entry_dist_q5_usd',
                                 'entry_dist_model_slip_pct', 'entry_dist_rsi1h', 'entry_dist_di_diff1h',
-                                'entry_dist_gap15', 'entry_dist_pos_lag_min', 'entry_dist_pos_span_min'):   # 📉 (DECISION_LOG 586) DISTRIBUTION_SHORT stamps (its exit reads tp / sl; rsi1h / di_diff1h / gap15 observe-only)
+                                'entry_dist_gap15', 'entry_dist_floor24', 'entry_dist_pos_lag_min', 'entry_dist_pos_span_min'):   # 📉 (DECISION_LOG 586) DISTRIBUTION_SHORT stamps (its exit reads tp / sl; rsi1h / di_diff1h / gap15 observe-only)
                     if _ds_col not in columns:
                         connection.execute(text(f"ALTER TABLE orders ADD COLUMN {_ds_col} FLOAT"))
                 for _lr_col in ('entry_frenzy_retry_wait_min', 'entry_frenzy_retry_green_ret', 'entry_frenzy_stop_pct'):   # 🔁 (DECISION_LOG 316) FRENZY_LITE_RETRY stamps · 🛑 (317) stop at entry

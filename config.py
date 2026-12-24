@@ -1948,6 +1948,15 @@ class SignalThresholds(BaseModel):
     distribution_max_hours_after_spike: float = 72.0   # the signal candle closes ≤ this long after the spike candle (the study's window; ≤ 100)
     distribution_tp_atr_mult: float = 20.0          # Exit B = EXHAUSTION's live exit (DL 579): TP min(this × ATR15 %, cap) below the fill
     distribution_tp_cap_pct: float = 10.0
+    # 🧱 THE 24 h FLOOR TARGET (DECISION_LOG 829, operator 12-24, DECLARED OVERRIDE — "i want at least 5% above the floor"): the TP never sits
+    # closer than distribution_tp_floor_margin_pct above the lowest price of the 24 h before the entry (96 closed 15m candles, the signal candle
+    # included); a signal with < distribution_tp_floor_min_room_pct of room down to that line is not traded (DIST_FLOOR_ROOM). Evidence: NOT a
+    # proven gain — backtest 1,483 → 1,461 fills, +0.658 → +0.645 %/day, max DD −59 → −61 %; B28 real ticks +0.262 → +0.408 %/day, all from
+    # one trade. It buys reachable targets (a target under the line was hit 19 % of the time vs 39 % for the rest). Reconsider after 10 live
+    # trades with a lowered target (read by hand vs the Exit B target; alert only). Code default OFF; JSON ON.
+    distribution_tp_floor_enabled: bool = False
+    distribution_tp_floor_margin_pct: float = 5.0
+    distribution_tp_floor_min_room_pct: float = 2.0
     distribution_sl_atr_mult: float = 1.5           # SL min(this × ATR15 %, cap) above the fill
     distribution_sl_cap_pct: float = 6.0
     distribution_max_hold_hours: float = 24.0

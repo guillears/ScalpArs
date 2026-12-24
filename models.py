@@ -435,7 +435,7 @@ class Order(Base):
     entry_dist_pos_ratio = Column(Float, nullable=True)            # top-trader POSITION long/short ratio at the decision (row ≤ T − 5 min)
     entry_dist_pos_chg_4h = Column(Float, nullable=True)           # … minus the ratio 4 h earlier (≤ distribution_pos_chg_4h_max)
     entry_dist_atr_pct = Column(Float, nullable=True)              # Wilder ATR(14) on 15m at the signal candle, % of the decision price
-    entry_dist_tp_pct = Column(Float, nullable=True)               # the TP price distance this row runs = min(20 × ATR %, 10 %) — the exit reads it
+    entry_dist_tp_pct = Column(Float, nullable=True)               # the TP price distance this row runs = min(20 × ATR %, 10 %, the room down to the 24 h floor line (829)) — the exit reads it
     entry_dist_sl_pct = Column(Float, nullable=True)               # the SL price distance this row runs = min(1.5 × ATR %, 6 %) — the exit reads it
     entry_dist_decision_price = Column(Float, nullable=True)       # the signal 15m close
     entry_dist_q5_usd = Column(Float, nullable=True)               # median 5m-equivalent quote volume (15m candle ÷ 3, last 4 candles) — the slip model's Q5
@@ -445,6 +445,7 @@ class Order(Base):
     entry_dist_pos_lag_min = Column(Float, nullable=True)          # (586 review M2) minutes from the position row km (create_time) to T (≥ 5, ≤ 30)
     entry_dist_pos_span_min = Column(Float, nullable=True)         # (M2) minutes between rows km and k4 (≥ 240, ≤ 255)
     entry_dist_gap15 = Column(Float, nullable=True)                # OBSERVE-ONLY: (EMA13 − EMA50) ÷ close × 100 on the 15m closes at the signal candle
+    entry_dist_floor24 = Column(Float, nullable=True)              # 🧱 (DECISION_LOG 829) the lowest price of the 24 h ending with the signal candle (the target stops 5 % above it)
     # 📖 Oct-3 (DECISION_LOG 192): the ORDER BOOK at a MANUAL click (services/orderbook_stats.orderbook_metrics) — OBSERVE-ONLY research stamps
     manual_ob_spread_pct = Column(Float, nullable=True)
     manual_ob_top_bid_usd = Column(Float, nullable=True)

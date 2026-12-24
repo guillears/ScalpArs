@@ -2581,7 +2581,7 @@ async def get_open_orders(db: AsyncSession = Depends(get_db)):
             # today's caps (ENSO 11-21: badge −6 while the engine's stop and the "stop at" line were −5.21)
             "entry_exh_tp_pct": getattr(o, 'entry_exh_tp_pct', None), "entry_exh_sl_pct": getattr(o, 'entry_exh_sl_pct', None),
             "encore_atr1h": getattr(o, 'encore_atr1h', None), "entry_enc_kind": getattr(o, 'entry_enc_kind', None),   # 🔁💰 (677) the badge
-            "entry_dist_tp_pct": getattr(o, 'entry_dist_tp_pct', None), "entry_dist_sl_pct": getattr(o, 'entry_dist_sl_pct', None),
+            "entry_dist_tp_pct": getattr(o, 'entry_dist_tp_pct', None), "entry_dist_sl_pct": getattr(o, 'entry_dist_sl_pct', None), "entry_dist_floor24": getattr(o, 'entry_dist_floor24', None),
             **{_k: getattr(o, _k, None) for _k in DEPTH_CAP_ORDER_FIELDS},   # 📖📊 (584) capacity at entry (the 📖 badge)
             "size_adopted_at": (o.size_adopted_at.isoformat() if getattr(o, 'size_adopted_at', None) else None),   # 📐 (572) size from Binance
             "size_adopted_from_qty": getattr(o, 'size_adopted_from_qty', None),
@@ -5496,7 +5496,8 @@ def _frenzy_monitor_payload():
                 "encore": __import__('services.encore', fromlist=['encore_params']).encore_params(_th),
                 "distribution_enabled": getattr(_th, 'distribution_short_enabled', False) is True,
                 "distribution_crash_funding_enabled": getattr(_th, 'distribution_crash_funding_block_enabled', False) is True,   # 📉🌡 (651)
-                "distribution": __import__('services.distribution', fromlist=['distribution_params']).distribution_params(_th),
+                "distribution": dict(__import__('services.distribution', fromlist=['distribution_params']).distribution_params(_th),
+                                     floor_on=__import__('services.distribution', fromlist=['tp_floor_enabled']).tp_floor_enabled(_th)),   # 🧱 (829)
                 "exhaustion_tracking": [dict(pair=k[0], spike_ms=k[1], first_seen_ms=v.get('first_seen_ms'), universe=v.get('universe') or 'FRENZY')
                                         for k, v in sorted((getattr(trading_engine, '_exh_eps', None) or {}).items()) if v.get('status') == 'TRACKING'],
                 "momentum_long_entries_enabled": getattr(_th, 'momentum_long_entries_enabled', True) is not False,   # ⛔ (578)
@@ -10461,7 +10462,7 @@ async def _compute_performance(db: AsyncSession, regime: str = None, window_hour
             return (f" · SL −{_g('encore_stop_pct', 10.0):g} net / trail {_g('encore_atr_trail_mult', 5.0):g} × ATR(1h) / "
                     f"{('OI −%g %% after +%g %% / ' % (_g('encore_oi_exit_drop_pct', 0.0), _g('encore_oi_exit_min_gain_pct', 100.0))) if _g('encore_oi_exit_drop_pct', 0.0) > 0 else ''}{('fade from +%g %% / ' % _g('encore_fade_exit_min_gain_pct', 30.0)) if _g('encore_fade_exit_min_gain_pct', 30.0) > 0 else ''}{_g('encore_max_hold_hours', 120.0):g} h")
         if es == "DISTRIBUTION_SHORT":
-            return (f" · TP min({_g('distribution_tp_atr_mult', 20.0):g}×ATR, {_g('distribution_tp_cap_pct', 10.0):g} %) / SL min({_g('distribution_sl_atr_mult', 1.5):g}×ATR, "
+            return (f" · TP min({_g('distribution_tp_atr_mult', 20.0):g}×ATR, {_g('distribution_tp_cap_pct', 10.0):g} %{(', 24 h low + %g %%' % _g('distribution_tp_floor_margin_pct', 5.0)) if _g('distribution_tp_floor_enabled', False) is True else ''}) / SL min({_g('distribution_sl_atr_mult', 1.5):g}×ATR, "
                     f"{_g('distribution_sl_cap_pct', 6.0):g} %) / {_g('distribution_max_hold_hours', 24.0):g} h")
         return ""
     lite_c_rows = []   # 🎯 (DECISION_LOG 301) LITE C tally (zone vs outside vs pre-301) — filled below, never raises

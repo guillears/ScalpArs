@@ -57,7 +57,7 @@ EXIT = {
     "scout_fb_net_tp_653.py": dict(dl="653 · 685", sleeves="FLATBASE_SHORT", walks={"flatbase_tp_pct": 5.0, "flatbase_stop_pct": 10.0, "flatbase_tp_counts_funding": True, "flatbase_stop_counts_funding": False,
                                    "flatbase_max_hold_hours": 72.0}),
     # 📉🌡 (651) DIST_CRASH_FUNDING revert gate prices blocked DIST signals with Exit B → STALE on a DIST exit change
-    "scout_dist_crash_funding_651.py": dict(dl="651 · 807", sleeves="DISTRIBUTION_SHORT (blocked DIST_CRASH_FUNDING signals)", walks={"distribution_tp_atr_mult": 20.0,
+    "scout_dist_crash_funding_651.py": dict(dl="651 · 807 · 829", sleeves="DISTRIBUTION_SHORT (blocked DIST_CRASH_FUNDING signals)", walks={"distribution_tp_floor_enabled": True, "distribution_tp_floor_margin_pct": 5.0, "distribution_tp_floor_min_room_pct": 2.0, "distribution_tp_atr_mult": 20.0,
                                             "distribution_tp_cap_pct": 10.0, "distribution_sl_atr_mult": 1.5, "distribution_sl_cap_pct": 6.0,
                                             "distribution_max_hold_hours": 24.0, "distribution_trail_enabled": False}),   # ↩ (807) priced with Exit B again
     # 🌡⏱ (650) EXH_BEAR80 + EXH_EARLY_SPIKE shadow revert gates price every blocked signal with the live EXHAUSTION exit → STALE on a change
@@ -158,7 +158,9 @@ EXIT = {
 # deploy (their forward cohorts are Exit B fills; re-base on trail fills or retire — operator decides)
 # ↩ (807) 2026-12-22: the trail is rolled back → the DIST lines run on Exit B again (pre-794 files, states and counts; the DL 792 trail rows are
 # left out by scout_gatekit.exit_b_rows); the DL 792 revert gate is decided by the operator and retired → NONE
-EXIT["scout_dist_tp_shadow.py"] = dict(dl="605 · 647 · 728 · 807", sleeves="DISTRIBUTION_SHORT", walks={"distribution_tp_atr_mult": 20.0, "distribution_tp_cap_pct": 10.0,
+# 🧱 (829) 2026-12-24: the target may stop 5 % above the 24 h low. Every DIST line reads the ROW's / the journal's own stored target, so new fills
+# run on the live exit and older ones on theirs — counts go on, pins moved to the floor rule
+EXIT["scout_dist_tp_shadow.py"] = dict(dl="605 · 647 · 728 · 807 · 829", sleeves="DISTRIBUTION_SHORT", walks={"distribution_tp_floor_enabled": True, "distribution_tp_floor_margin_pct": 5.0, "distribution_tp_floor_min_room_pct": 2.0, "distribution_tp_atr_mult": 20.0, "distribution_tp_cap_pct": 10.0,
                                        "distribution_sl_atr_mult": 1.5, "distribution_sl_cap_pct": 6.0, "distribution_max_hold_hours": 24.0,
                                        "distribution_trail_enabled": False})
 # ⚡👁 (721) quick take-profit lines: a fired fill books +X − 0.07, every other fill keeps its BOOKED % under today's exit → Δ is measured
@@ -166,11 +168,11 @@ EXIT["scout_dist_tp_shadow.py"] = dict(dl="605 · 647 · 728 · 807", sleeves="D
 EXIT["scout_fb_quick_tp_721.py"] = dict(dl="721", sleeves="FLATBASE_SHORT (+1.5 % within 2 min)", walks={
     "flatbase_tp_pct": 5.0, "flatbase_stop_pct": 10.0, "flatbase_max_hold_hours": 72.0, "flatbase_tp_counts_funding": True,
     "flatbase_stop_counts_funding": False})
-EXIT["scout_dist_quick_tp_721.py"] = dict(dl="721 · 807", sleeves="DISTRIBUTION_SHORT (+4 % within 5 min)",
+EXIT["scout_dist_quick_tp_721.py"] = dict(dl="721 · 807 · 829", sleeves="DISTRIBUTION_SHORT (+4 % within 5 min)",
                                           walks=dict(EXIT["scout_dist_tp_shadow.py"]["walks"]))
 # 👁🌊 (724) DIST_THIN_CRASH reads BOOKED (re-priced) DIST fills on today's stack under Exit B, tagged thin coin ∧ BTC bear crash → pinned to
 # Exit B AND the filters that define its today's-stack cohort (RSI1h DL 586 · DIST_CRASH_FUNDING DL 651) — a change to either → ⚠ STALE
-EXIT["scout_dist_thin_crash_724.py"] = dict(dl="724 · 807", sleeves="DISTRIBUTION_SHORT (thin coin ∧ BTC bear crash)", walks={
+EXIT["scout_dist_thin_crash_724.py"] = dict(dl="724 · 807 · 829", sleeves="DISTRIBUTION_SHORT (thin coin ∧ BTC bear crash)", walks={
     **EXIT["scout_dist_tp_shadow.py"]["walks"], "distribution_rsi1h_min": 74.07, "distribution_crash_funding_block_enabled": True,
     "distribution_crash_btc_dd_pct": -20.0, "distribution_crash_funding_min": 0.00005})
 # 👁🌋 (724) FB_BEAR_CRASH reads REAL Flatbase fills on today's stack (re-walked on today's exit / booked) tagged by the BTC bear-crash
@@ -265,7 +267,7 @@ BOOKED = {   # booked P&L — `era` = drops fills by WILLY exit era (registered 
                               "exhaustion_sl_cap_pct": 6.0, "exhaustion_max_hold_hours": 24.0},
     # 📉 (586) the DISTRIBUTION_SHORT revert gate (booked, re-priced) + the 🔒 RSI1h filter's two gates (kept fills booked · blocked signals
     # priced with Exit B on 1m klines) → pinned to Exit B AND the filter cut (a change to either → ⚠ STALE)
-    "scout_distribution_586.py": {"distribution_tp_atr_mult": 20.0, "distribution_tp_cap_pct": 10.0, "distribution_sl_atr_mult": 1.5,
+    "scout_distribution_586.py": {"distribution_tp_floor_enabled": True, "distribution_tp_floor_margin_pct": 5.0, "distribution_tp_floor_min_room_pct": 2.0, "distribution_tp_atr_mult": 20.0, "distribution_tp_cap_pct": 10.0, "distribution_sl_atr_mult": 1.5,
                                   "distribution_sl_cap_pct": 6.0, "distribution_max_hold_hours": 24.0, "distribution_rsi1h_min": 74.07,
                                   "distribution_trail_enabled": False},
     "scout_b1h_negflank.py": None, "scout_fade_watch.py": None,

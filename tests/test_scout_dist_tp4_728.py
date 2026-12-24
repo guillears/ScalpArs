@@ -33,7 +33,7 @@ def _give_back(pair, te, now):      # −4.1 % our way, then through the own sto
 
 def test_constants_and_registry():
     assert (S.T4_DL, S.T4_KEY, S.T4_TP) == (728, "DIST_TP4_SHADOW", 4.0)
-    assert R.EXIT["scout_dist_tp_shadow.py"]["dl"] == "605 · 647 · 728 · 807"
+    assert R.EXIT["scout_dist_tp_shadow.py"]["dl"] == "605 · 647 · 728 · 807 · 829"
 
 
 def test_tp4_walk_books_the_maker_line_and_needs_trade_through():

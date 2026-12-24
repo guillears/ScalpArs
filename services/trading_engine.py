@@ -12340,6 +12340,17 @@ class TradingEngine:
             return
         if _rw:
             why = f"{why} · {_rw}"
+        # 🧱 (DECISION_LOG 829, operator 12-24) the 24 h floor target: too little room down to the line → no trade; else the TP stops at the line.
+        # The journal rows from here on carry the target the trade would run; the fill re-computes it from its own price (open_position).
+        _fb, _fw = _dist_rules.floor_block(f.get('close'), f.get('floor24'), th)
+        if _fb:
+            self._dist_count(_dist_rules.B_FLOOR_ROOM, pair)
+            await self._dist_journal(pair, T, _dist_rules.ST_BLOCKED, _dist_rules.B_FLOOR_ROOM, _fw, sp, f=f, chg=chg, ratio=ratio, lags=(_plag, _pspan), tp=tp, sl=sl)
+            return
+        _tp_b = tp
+        tp = _dist_rules.floor_tp_pct(tp, f.get('close'), f.get('floor24'), th)
+        if tp < _tp_b - 1e-9:
+            why = f"{why} · target {_tp_b:.2f} → {tp:.2f} % (24 h low {f['floor24']:.8g} + {distribution_params(th)['floor_margin']:g} %)"
         _sym = (info or {}).get('symbol') or pair.replace('USDT', '/USDT:USDT')
         # 🛡 (DECISION_LOG 770) the BTC drawdown first: only when the crash state is known does the funding DECIDE (read → premiumIndex retry
         # → cached rate ≤ 1 h old, then fail-closed); outside a crash funding only feeds the stamp → one read as before (deep review: the
@@ -12401,7 +12412,7 @@ class TradingEngine:
             entry_dist_pos_ratio=ratio, entry_dist_pos_chg_4h=round(chg, 6), entry_dist_atr_pct=round(f['atr_pct'], 6),
             entry_dist_tp_pct=tp, entry_dist_sl_pct=sl, entry_dist_decision_price=float(f['close']), entry_dist_q5_usd=f.get('q5'),
             entry_dist_rsi1h=(round(f['rsi1h'], 6) if f.get('rsi1h') is not None else None), entry_dist_di_diff1h=(round(f['di_diff1h'], 6) if f.get('di_diff1h') is not None else None),   # observe-only
-            entry_dist_gap15=(round(f['gap15'], 6) if f.get('gap15') is not None else None),
+            entry_dist_gap15=(round(f['gap15'], 6) if f.get('gap15') is not None else None), entry_dist_floor24=f.get('floor24'),
             entry_dist_pos_lag_min=_plag, entry_dist_pos_span_min=_pspan)
         if order:
             await self._dist_journal(pair, T, _dist_rules.ST_OPENED, None, f"opened #{order.id} — {why}", sp, f=f, chg=chg, ratio=ratio, lags=(_plag, _pspan), tp=tp, sl=sl,
@@ -16279,6 +16290,7 @@ class TradingEngine:
         entry_dist_rsi1h: Optional[float] = None,       # 📉 (586) OBSERVE-ONLY stamps (the DIST_WL RSI1h ≥ 74.07 line — no filter reads them)
         entry_dist_di_diff1h: Optional[float] = None,
         entry_dist_gap15: Optional[float] = None,
+        entry_dist_floor24: Optional[float] = None,       # 🧱 (829) the lowest price of the 24 h before the entry
         entry_dist_pos_lag_min: Optional[float] = None,   # (586 review M2) T − ts(km) / ts(km) − ts(k4), minutes
         entry_dist_pos_span_min: Optional[float] = None,
         # 🔁💰 2026-12-01 ENCORE_LONG (DECISION_LOG 677): a LONG from _encore_judge (an HT setup that kept running to +10 %). Own tag, size, exit (services/encore.py).
@@ -18739,6 +18751,12 @@ class TradingEngine:
                 _ff_tp = round(_ff_v, 4) if (math.isfinite(_ff_v) and 0 < _ff_v <= 5.0) else None
         except Exception:
             _ff_tp = None
+        if _dsh and entry_dist_floor24 is not None and _dist_rules.tp_floor_enabled(config.trading_config.thresholds):   # 🧱 (DECISION_LOG 829) the target from the REAL fill price: Exit B's own TP, or the floor line when nearer
+            try:
+                _dtp0 = _dist_rules.exit_levels(entry_dist_atr_pct, config.trading_config.thresholds)[0] or entry_dist_tp_pct
+                entry_dist_tp_pct = _dist_rules.floor_tp_pct(_dtp0, actual_price, entry_dist_floor24, config.trading_config.thresholds)
+            except Exception as _dfe:   # the signal-price target stays
+                logger.error(f"[DISTRIBUTION_SHORT] {pair}: floor target not re-computed from the fill ({_dfe}) — keeps {entry_dist_tp_pct}")
         _dtrail_k = None
         if _dsh:   # 🪢 (DECISION_LOG 792) DIST trail — decided ONCE here, stored on the row (NULL = Exit B with its resting TP)
             _dtrail_k = distribution_trail_k_for(config.trading_config.thresholds, entry_atr_pct)
@@ -18951,6 +18969,7 @@ class TradingEngine:
                 entry_dist_sl_pct=entry_dist_sl_pct, entry_dist_decision_price=entry_dist_decision_price, entry_dist_q5_usd=entry_dist_q5_usd,
                 entry_dist_model_slip_pct=_exh_rules.model_slip_pct(notional_value, entry_dist_q5_usd),
                 entry_dist_rsi1h=entry_dist_rsi1h, entry_dist_di_diff1h=entry_dist_di_diff1h, entry_dist_gap15=entry_dist_gap15,
+                entry_dist_floor24=entry_dist_floor24,
                 entry_dist_pos_lag_min=entry_dist_pos_lag_min, entry_dist_pos_span_min=entry_dist_pos_span_min)),
             # 🔁💰 (677) ENCORE_LONG: the setup, the rule's readings and the ATR the trail starts with (encore_atr1h = the live one, refreshed hourly)
             **({} if not _enc else dict(

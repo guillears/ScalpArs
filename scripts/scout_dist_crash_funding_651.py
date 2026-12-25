@@ -32,24 +32,25 @@ STATE = os.path.join(_R, "reports", "SCOUT_DIST_CRASH_FUNDING_651.json")
 CACHE = os.path.join(_R, "reports", ".dist_crash_funding_cache.json")
 
 
-def one_per_coin(journal, hold_ms=24 * 3_600_000):
-    """(deep review M2) drop a blocked DIST_CRASH_FUNDING row when the same pair already has a KEPT blocked row whose 24 h hold is still
+def one_per_coin(journal, hold_ms=24 * 3_600_000, block=BLOCK):
+    """(deep review M2) drop a row blocked with `block` when the same pair already has a KEPT blocked row whose 24 h hold is still
     open (the backtest's one-position-per-coin). Other rows untouched. Pure."""
     import pandas as pd
     if journal is None or not len(journal):
         return journal
     j = journal.copy()
     t = pd.to_datetime(j.dist_signal_at.astype(str).str[:19], errors="coerce")
+    order = t.argsort(kind="stable")           # (835 review) time order FIRST: exports can overlap out of order
+    j, t = j.iloc[order], t.iloc[order]
     keep, last = [], {}
     for i, (b, p, ts) in enumerate(zip(j.dist_block.astype(str), j.pair.astype(str), t)):
-        if b != BLOCK or pd.isna(ts):
+        if b != block or pd.isna(ts):
             keep.append(True); continue
         lt = last.get(p)
         if lt is not None and (ts - lt).total_seconds() * 1000 < hold_ms:
             keep.append(False); continue
         last[p] = ts; keep.append(True)
-    order = t.argsort(kind="stable")
-    return j.iloc[order][pd.Series(keep).iloc[order].values]
+    return j[keep]
 
 
 def gate(rows):

@@ -2016,6 +2016,15 @@ class SignalThresholds(BaseModel):
     distribution_crash_funding_block_enabled: bool = False
     distribution_crash_btc_dd_pct: float = -20.0       # BTC % below its 30-day high at or under which the crash state holds
     distribution_crash_funding_min: float = 0.00005    # block when the coin's funding (fraction per settlement) is AT or ABOVE this
+    # 🔥 DIST_HOT_SMALL (DECISION_LOG 835, operator 12-25 "yes, build it", DECLARED OVERRIDE): no DIST short when the 1h RSI ≥
+    # distribution_hot_small_rsi1h_min AND the red signal candle fell less than |distribution_hot_small_red_pct| (exactly −3 % trades): the coin
+    # is still going straight up. Evidence: backtest 19 of 1,456 fills · 26 % · −1.96 (before 2026 7 · +0.58, 2026 12 · −3.44), +0.543 →
+    # +0.564 %/day; B28 one fill (MEME −6.2), +0.315 → +0.429; the same RSI with a bigger candle 17 · +2.30. P(blocked mean < 0) 0.90, worse
+    # than the kept side 0.97. Two watch-list cuts combined AFTER seeing the data → not a proven filter. 🔒 ALERT (scripts/
+    # scout_dist_hot_small_835.py, frozen once): the first 5 priced blocked signals, Σ net > 0 → tell the operator. Code default OFF; JSON ON.
+    distribution_hot_small_block_enabled: bool = False
+    distribution_hot_small_rsi1h_min: float = 95.0
+    distribution_hot_small_red_pct: float = -3.0
     # 🎯 2026-10-15 RESTING TAKE-PROFIT (DECISION_LOG 296, operator-armed DECLARED EXCEPTION — below the usual evidence bar): a reduce-only,
     # post-only (GTX) LIMIT rests on Binance at the price that books the SAME net TP with the MAKER exit fee (services/resting_tp.py +
     # exec_shadow.resting_tp_price). Evidence: live TP give-back 4/4 (WILLY ZK +1.12 / BLUR +1.09 / RLC +1.08 vs +1.25, LITE DEEP +2.80 vs

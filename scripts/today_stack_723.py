@@ -267,7 +267,8 @@ def dd30_at(btc_daily, t_ms):
 
 def dist_today_stack(a, btc_daily, cfg_path=None):
     """→ (kept frame, blocked [(pair, o, code)], unread n). a = the DIST scout cohort (o, pair, entry_funding_rate, entry_dist_rsi1h, net).
-    Each fill judged with the LIVE config: RSI1h (fail-closed, as the engine) then DIST_CRASH_FUNDING (fail-open, counted). PURE given rows."""
+    Each fill judged with the LIVE config: RSI1h (fail-closed, as the engine) then DIST_CRASH_FUNDING (fail-open, counted), then
+    DIST_HOT_SMALL (DL 835). PURE given rows."""
     from services import distribution as DI
     th = thresholds(cfg_path)
     keep, blocked, unread = [], [], 0
@@ -280,6 +281,9 @@ def dist_today_stack(a, btc_daily, cfg_path=None):
         b2, un, _ = DI.crash_funding_block(dd30_at(btc_daily, t_ms), getattr(r, "entry_funding_rate", None), th)
         if b2 and not un:   # 🛡 (DL 770) the live rule now fails CLOSED on unreadable funding in a crash; a historical fill with no
             blocked.append((r.pair, r.o, DI.B_CRASH_FUND))   # funding STAMP is a missing record, not a failed live read → kept + counted unread
+            continue
+        if DI.hot_small_block(getattr(r, "entry_dist_rsi1h", None), getattr(r, "entry_dist_bar_ret_pct", None), th)[0]:   # 🔥 (835)
+            blocked.append((r.pair, r.o, DI.B_HOT_SMALL))
             continue
         unread += 1 if un else 0
         keep.append(i)

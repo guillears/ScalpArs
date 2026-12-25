@@ -13542,3 +13542,27 @@ DCR +0.356 → +0.399 %/day. Blocked per half-year (N · WR · avg): 2023-H2 50 
 - **4USDT (12-24, +6 reached):** BTC_UP would have let it through, BURST_REJECTION would then have refused it.
 - **🔒 Read (alert only, frozen once per line; scripts/scout_ht_fs_lines_833.py):** the first 15 NEW counted refusals on ≥ 5 days: avg > 0 AND avg without the best > 0 → CANDIDATE, else REFUTED. Cuts never re-fitted. BURST is recomputed on final candles: the engine's 2 live BURST refusals so far both recompute as free (0.498 / 0.486 vs 0.521 / 0.520, limit 0.50), so borderline cases can differ. If one is switched on: warn when its first 5 trades lose overall.
 - Tests: tests/test_ht_fs_lines_833.py.
+
+## 834 · 2026-12-24 · 💸 Close before a large funding charge and reopen after it, DIST / EXH shorts — REFUTED, NO CHANGE (operator, BABYUSDT funding e-mail: "something we should do different ?" → "yes, test the close and reopen idea, theory first"; research only)
+- **Pre-registered** (reports/SETTLE_SKIP_2026-12-24_PREREG.md; report reports/SETTLE_SKIP_2026-12-24.md; scripts/SETTLE_SKIP_2026-12-24.py). New part vs DL 616 / 758: stepping out for 1 / 5 / 15 minutes, same levels.
+- **Mechanism:** the price falls by the charge across the stamp: 313 backtest settlements paying ≥ 0.25 %: charge 0.70, fall 0.68; 45 real ones: 0.71 and 0.70. Holding through is free on average.
+- **Result:** all 9 cells lose, on both sleeves and both periods; primary (≥ 0.5 %, back after 1 min, cost 0.30 %) 163 · 44 % · −0.24 per event, real 29 · 31 % · −0.41; free of cost only +0.06. DIST +0.566 → +0.554, EXH +0.587 → +0.580 %/day.
+- Re-open only if both extra orders cost ~0 AND the fall across the stamp disappears on ≥ 30 new real settlements.
+
+## 835 · 2026-12-25 · 🔥 DIST_HOT_SMALL: no DISTRIBUTION short on a coin that is still too hot when the red candle is small — DECLARED OVERRIDE, LIVE (operator: "why watchlist and not filter ?" · "lose or breakeven is same as bad, we dont want a breakeven bot" · "yes, build it, reviews, commit and push")
+- **Why (theory):** the sleeve shorts a pump that big traders are leaving. 1h RSI ≥ 95 means almost every recent hour closed up; a red candle under 3 % is then a pause, not a turn. With a bigger candle the same RSI trades well.
+- **Rule:** a DIST signal that passed every other rule is skipped when 1h RSI ≥ `distribution_hot_small_rsi1h_min` 95 AND the signal candle's close vs open > `distribution_hot_small_red_pct` −3 (exactly −3 % trades). Judged last; an unreadable value never blocks. The journal row keeps the exit levels.
+- **Evidence (today's DIST rules, funding included, one size; B28 on real ticks, live on the bot's rule):** backtest 2023-07 → 2026-11-17, 1,456 fills (fills before B28 with a readable candle; DL 834's own build has 1,468 / +0.566): blocked 19 · 26 % · −1.96 on 18 coins / 16 days (before 2026 7 · 43 % · +0.58; 2026 12 · 17 % · −3.44); RSI ≥ 95 with a bigger candle 17 · 53 % · +2.30.
+
+| before → after | %/day | max DD | worst day |
+|---|---|---|---|
+| backtest | +0.543 → +0.564 | −59.1 → −57.7 | −21.8 → −21.8 |
+| B28 (29 fills, blocks MEME −6.16) | +0.315 → +0.429 | −17.0 → −15.6 | −7.5 → −6.5 |
+| live since 12-22 (5 fills, blocks 0) | no change | no change | no change |
+
+- **Caveats:** BELOW the locked filter bar. Two watch-list cuts combined after seeing the data (~200 splits read, best-of-search luck p 0.72; a random 19 this bad 3.2 %); P(blocked mean < 0) 0.90, < the kept side 0.97; the loss is almost all 2026. Expected gain small: ≈ +0.01 %/day after the haircut, 6–12 skipped trades a year.
+- **Not shipped from the same read:** small candle alone (731 · +0.60: +0.543 → +0.378), RSI ≥ 95 alone (36 · +0.06: → +0.546), thin coin in a crash (15 · −1.63, but 12 · 67 % · +2.88 forward), VERY BIG candle at 1.5× (+0.543 → +0.630, DD −62) — the first two rejected, the last two stay on watch.
+- **DIST_BIG_RED (DL 639) first frozen read at 30 forward fills (reached 12-24, 22 days; the first 30 of 32; basis = today's DIST filters and exit: B28 re-priced on real ticks, live on the bot's rule):** SMALL 9 · 56 % · +1.88 → NOT a filter candidate; BIG 14 · 57 % · +2.00; VERY BIG 7 · 43 % · +0.71 (without its best trade negative). As booked under the exits of the time: SMALL 10 · +0.42, BIG 13 · 38 % · −1.05, VERY BIG 7 · +0.69 — same verdict (SMALL N < 15), but the size idea has no support in booked money. Next, last read at 60, on the same basis.
+- **🔒 Alert (frozen once; scripts/scout_dist_hot_small_835.py):** the first 5 priced blocked signals, Σ net > 0 → tell the operator, who decides; else KEEP. The running total goes on.
+- **Side effects:** the today's-stack DIST cohort (`dist_today_stack`) applies it; the DIST_RSI95 line (DL 687) now collects only candles ≤ −3 %. `scripts/route_b_signals` prices DIST without DL 829 / 835: teach it both before resuming Route B.
+- Tests: tests/test_dist_hot_small_835.py.

@@ -12402,6 +12402,14 @@ class TradingEngine:
                 await self._dist_journal(pair, T, _dist_rules.ST_BLOCKED, _ccode, _cw, sp, f=f, chg=chg, ratio=ratio,
                                          lags=(_plag, _pspan), tp=tp, sl=sl, funding=_fr)
                 return
+        # 🔥 (DECISION_LOG 835, operator 12-25, DECLARED OVERRIDE) DIST_HOT_SMALL — last rule: 1h RSI ≥ 95 with a red candle under 3 % → no
+        # trade; the journal row carries the exit levels the alert scout prices it with (scripts/scout_dist_hot_small_835.py).
+        _hb, _hw = _dist_rules.hot_small_block(f.get('rsi1h'), f.get('bar_ret_pct'), th)
+        if _hb:
+            self._dist_count(_dist_rules.B_HOT_SMALL, pair)
+            await self._dist_journal(pair, T, _dist_rules.ST_BLOCKED, _dist_rules.B_HOT_SMALL, _hw, sp, f=f, chg=chg, ratio=ratio,
+                                     lags=(_plag, _pspan), tp=tp, sl=sl, funding=_fr)
+            return
         try:
             if not closed:   # ⚡ (599 review M1) the fast path runs before this bar's FRENZY read: a FRESH closed 5m window (one weight-2 read,
                 # only for a signal that passed every rule) — the FRENZY cache ends on a still-forming bar and would shrink the stamp's ATR

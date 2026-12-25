@@ -50,6 +50,7 @@ DEFAULTS = dict(pos_chg_max=-0.01097, vsw_mult=5.0, min_vol=20e6, max_h=72.0, tp
                 max_hold_h=24.0, invest=0.5, lev=0.25, rsi1h_min=74.07,
                 crash_dd=-20.0, crash_fund_min=0.00005,
                 floor_margin=5.0, floor_min_room=2.0,   # 🧱 (DECISION_LOG 829) the 24 h floor target
+                hot_rsi=95.0, hot_red=-3.0,   # 🔥 (DECISION_LOG 835) DIST_HOT_SMALL cuts
                 trail_arm=0.40, trail_k=1.0, trail_floor=0.10)   # 🪢 (DECISION_LOG 792) the DIST trail (momentum-long runner, mirrored)   # 📉🌡 (DECISION_LOG 651) DIST_CRASH_FUNDING cuts   # 🔒 (586 review I1) a missing / bad value → the armed cut, never off
 FIELDS = dict(pos_chg_max='distribution_pos_chg_4h_max', vsw_mult='distribution_vsw_vol_mult', min_vol='distribution_min_vol_usd',
               max_h='distribution_max_hours_after_spike', tp_atr='distribution_tp_atr_mult', tp_cap='distribution_tp_cap_pct',
@@ -57,6 +58,7 @@ FIELDS = dict(pos_chg_max='distribution_pos_chg_4h_max', vsw_mult='distribution_
               invest='distribution_invest_mult', lev='distribution_lev_mult', rsi1h_min='distribution_rsi1h_min',
               crash_dd='distribution_crash_btc_dd_pct', crash_fund_min='distribution_crash_funding_min',
               floor_margin='distribution_tp_floor_margin_pct', floor_min_room='distribution_tp_floor_min_room_pct',
+              hot_rsi='distribution_hot_small_rsi1h_min', hot_red='distribution_hot_small_red_pct',
               trail_arm='distribution_trail_arm_pct', trail_k='distribution_trail_atr_mult', trail_floor='distribution_trail_floor_pct')
 _RANGES = dict(pos_chg_max=("a number ≥ −1 and < 0 (a fall of the top-trader position ratio)", lambda x: -1.0 <= x < 0),
                vsw_mult=("a number ≥ 1 and ≤ 50 (× the 20-candle mean)", lambda x: 1.0 <= x <= 50.0),
@@ -71,6 +73,8 @@ _RANGES = dict(pos_chg_max=("a number ≥ −1 and < 0 (a fall of the top-trader
                crash_fund_min=("a number ≥ −0.01 and ≤ 0.01 (funding rate per settlement, a fraction: 0.00005 = 0.005 %)", lambda x: -0.01 <= x <= 0.01),
                floor_margin=("a number ≥ 0 and ≤ 30 (% above the 24 h low)", lambda x: 0 <= x <= 30.0),
                floor_min_room=("a number ≥ 0.5 and ≤ 9 (price %)", lambda x: 0.5 <= x <= 9.0),
+               hot_rsi=("a number ≥ 75 and < 100 (1h RSI)", lambda x: 75.0 <= x < 100.0),
+               hot_red=("a number ≥ −20 and < 0 (the red candle's close vs open, %)", lambda x: -20.0 <= x < 0),
                trail_arm=("a number > 0 and ≤ 10 (net %)", lambda x: 0 < x <= 10.0),
                trail_k=("a number > 0 and ≤ 10 (× the fill's ATR %)", lambda x: 0 < x <= 10.0),
                trail_floor=("a number ≥ 0 and ≤ 10 (net %, below the arm)", lambda x: 0 <= x <= 10.0))
@@ -81,6 +85,7 @@ B_PAIR_HELD, B_OPEN_REFUSED, B_FAILED, B_LATE, B_BOOK_FULL = "DIST_PAIR_HELD", "
 B_RSI1H, B_RSI1H_UNREAD = "DIST_RSI1H", "DIST_RSI1H_UNREAD"   # 🔒 (DECISION_LOG 586, declared override) the RSI1h ≥ 74.07 keep filter · its FAIL-CLOSED counter
 B_CRASH_FUND, B_CRASH_FUND_UNREAD = "DIST_CRASH_FUNDING", "DIST_CRASH_FUNDING_UNREAD"   # 📉🌡 (DECISION_LOG 651) the block · its unread counter (drawdown unread → fail-open · DL 770: funding unread in a crash → fail-closed)
 B_FLOOR_ROOM = "DIST_FLOOR_ROOM"         # 🧱 (DECISION_LOG 829) less than the minimum room between the entry and the 24 h floor line
+B_HOT_SMALL = "DIST_HOT_SMALL"           # 🔥 (DECISION_LOG 835) 1h RSI at / above the hot cut AND a red candle smaller than the red cut
 TP_REASON = "FRENZY_TP"
 
 
@@ -110,7 +115,7 @@ def distribution_config_errors(th, base_leverage=20.0) -> list:
     must sit ≥ MANUAL_BACKSTOP_MIN_GAP_PCT beyond the widest stop."""
     errs = []
     for k in ('distribution_short_enabled', 'resting_tp_distribution_enabled', 'distribution_crash_funding_block_enabled', 'distribution_trail_enabled',
-              'distribution_tp_floor_enabled'):
+              'distribution_tp_floor_enabled', 'distribution_hot_small_block_enabled'):
         if not isinstance(getattr(th, k, True), bool):
             errs.append(f"{k} must be true or false")
     vals = {}
@@ -433,6 +438,24 @@ def crash_funding_block(dd_pct, funding, th) -> Tuple[bool, bool, str]:
         return False, False, f"crash market but funding {fr * 100:+.4f} % < {p['crash_fund_min'] * 100:+.4f} % (a squeeze — kept)"
     except Exception:   # (651 review) an internal error trades but is COUNTED (unread), never invisible
         return False, True, "crash-funding judge error (fail-open)"
+
+
+# ── 🔥 DIST_HOT_SMALL (DECISION_LOG 835) ───────────────────────────────────────────────────────────────────────────────────────────
+# Judged LAST, on a signal every other rule passed (so the journal's DIST_HOT_SMALL rows are exactly the trades it removes): BLOCK when the 1h
+# RSI is ≥ hot_rsi (95) AND the signal candle fell less than |hot_red| (3 %): a coin still going straight up with only a small pause.
+
+def hot_small_block(rsi1h, bar_ret_pct, th) -> Tuple[bool, str]:
+    """(blocked, reason). Switch off / an unreadable input → never blocks. A candle of exactly hot_red trades. Pure, never raises."""
+    if getattr(th, 'distribution_hot_small_block_enabled', False) is not True:
+        return False, ""
+    r, b = _fin(rsi1h), _fin(bar_ret_pct)
+    if r is None or b is None:
+        return False, ""
+    p = distribution_params(th)
+    if r >= p['hot_rsi'] and b > p['hot_red'] + 1e-9:   # float noise: a computed −3 % candle reads −2.9999999999999916
+        return True, (f"1h RSI {r:.2f} ≥ {p['hot_rsi']:g} and the red candle fell only {-b:.2f} % (< {-p['hot_red']:g} %) — still going "
+                      f"straight up, DL 835")
+    return False, ""
 
 
 def _r(v, d=1) -> str:

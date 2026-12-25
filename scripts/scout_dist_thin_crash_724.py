@@ -57,7 +57,7 @@ STATE = os.path.join(_R, "reports", ".dist_thin_crash_gate.json")
 CACHE_DIR = os.path.join(_R, "reports", "backtest_cache", "dist_thin_crash_724")
 COLS = ("opened_at", "closed_at", "pair", "direction", "status", "entry_strategy", "pnl", "pnl_percentage", "close_reason",
         "notional_value", "entry_dist_model_slip_pct", "entry_dist_q5_usd", "entry_depth_mode", "entry_depth_walk_pct",
-        "entry_funding_rate", "entry_dist_rsi1h", VOL_COL, "entry_btc_off30d_high_pct", "distribution_trail_k")
+        "entry_funding_rate", "entry_dist_rsi1h", "entry_dist_bar_ret_pct", VOL_COL, "entry_btc_off30d_high_pct", "distribution_trail_k")
 NEVER_FILLED = {"CANCELLED", "CANCELED", "FAILED", "REJECTED", "EXPIRED"}
 EVIDENCE = ("backtest crash cell thin 32 · 28 % · −1.54 vs 21 · 57 % · +2.76 · volume terciles −0.88 / −0.04 / +2.23 · pre-batch crash "
             "zone 21 · −1.47 (negative in 5 of 6 episodes) · this batch 12 · −0.52 vs 5 · +1.20 (1h-kline cut) · fails the 95 % leg "

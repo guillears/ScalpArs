@@ -42,7 +42,8 @@ from services.distribution import upper_bound_gate, DISTRIBUTION_SHORT   # noqa:
 DL = 586
 COLS = ("opened_at", "pair", "direction", "status", "entry_strategy", "pnl", "pnl_percentage", "close_reason", "notional_value",
         "entry_dist_model_slip_pct", "entry_dist_q5_usd", "entry_depth_mode", "entry_depth_walk_pct",
-        "closed_at", "entry_funding_rate", "entry_dist_rsi1h")   # 🔧 (723) today's-stack read: RSI1h + DIST_CRASH_FUNDING on the live config
+        "closed_at", "entry_funding_rate", "entry_dist_rsi1h",   # 🔧 (723) today's-stack read: RSI1h + DIST_CRASH_FUNDING on the live config
+        "entry_dist_bar_ret_pct")   # 🔥 (835) + DIST_HOT_SMALL
 DEC_PATTERNS = (os.path.expanduser("~/Downloads/scalpars_decisions_*.csv"),)
 STATE = os.path.join(_R, "reports", "SCOUT_DISTRIBUTION_586.json")
 STATE_KEPT = os.path.join(_R, "reports", "SCOUT_DIST_RSI1H_KEPT_586.json")

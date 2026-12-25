@@ -1809,6 +1809,14 @@ def run():
     except Exception as _dcf_e:
         log(f"DL 651 DIST_CRASH_FUNDING gate failed: {_dcf_e}")
         _rg_sec += ["## 📉🌡 DIST_CRASH_FUNDING (DL 651)", "", f"Unavailable this run ({str(_dcf_e)[:120]}).", ""]
+    try:                                               # 🔥 Dec-25 DIST_HOT_SMALL alert (DECISION_LOG 835; first 5 priced blocked signals, frozen once)
+        if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import scout_dist_hot_small_835 as _dhs
+        _rg_sec += [_dhs.report(now_ms=now_ms), ""]
+    except Exception as _dhs_e:
+        log(f"DL 835 DIST_HOT_SMALL alert failed: {_dhs_e}")
+        _rg_sec += ["## 🔥 DIST_HOT_SMALL (DL 835)", "", f"Unavailable this run ({str(_dhs_e)[:120]}).", ""]
     try:                                               # 💸 Nov-27 FLATBASE net take profit revert gate (DECISION_LOG 653; net vs price TP on each fill)
         if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

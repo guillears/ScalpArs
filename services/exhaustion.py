@@ -64,6 +64,7 @@ DEFAULTS = dict(rsi_period=14, rsi_level=70.0, vol_decay_min=0.6366, ssc_max=-0.
                 crowded_max=0.0,                          # 🫂 (DECISION_LOG 694) EXH_CROWDED_SHORTS: block while BTC's last SETTLED funding < this (decimal)
                 e2_runup_max=5.0, e2_age_min=1.0,         # 🕯 (DECISION_LOG 747) EXH_E2: block run-up 3 h ≤ this % ∧ 24 h high older than this many hours
                 old_top_max_age=0.75, fresh_mult=1.25,    # 🏔 (DECISION_LOG 832) EXH_OLD_TOP: block a 24 h high older than this many hours · the fresh-top size factor (off)
+                squeeze_fund_max=-1.5, squeeze_oivol_max=0.075,   # 🧨 (DECISION_LOG 838) EXH_SQUEEZE: block the coin's last settled funding ≤ this % ∧ OI ÷ vol24 ≤ this ∧ the coin up over the last hour
                 ddrsi_dd_max=-20.0, ddrsi_rsi_min=60.0)   # 📉 (DECISION_LOG 760) EXH_DD_BTCRSI: block BTC ≤ this % under its 30-day high ∧ BTC 5m RSI ≥ this
 FIELDS = dict(rsi_period='exhaustion_rsi_period', rsi_level='exhaustion_rsi_level', vol_decay_min='exhaustion_vol_decay_min',
               ssc_max='exhaustion_spot_share_chg_max', tp_atr='exhaustion_tp_atr_mult', tp_cap='exhaustion_tp_cap_pct',
@@ -75,6 +76,7 @@ FIELDS = dict(rsi_period='exhaustion_rsi_period', rsi_level='exhaustion_rsi_leve
               crowded_max='exhaustion_crowded_shorts_btc_funding_max',
               e2_runup_max='exhaustion_e2_runup_max_pct', e2_age_min='exhaustion_e2_high_age_min_h',
               old_top_max_age='exhaustion_old_top_max_age_h', fresh_mult='exhaustion_fresh_top_size_mult',
+              squeeze_fund_max='exhaustion_squeeze_funding_max_pct', squeeze_oivol_max='exhaustion_squeeze_oivol_max',
               ddrsi_dd_max='exhaustion_ddrsi_btc_dd_max_pct', ddrsi_rsi_min='exhaustion_ddrsi_btc_rsi_min')
 MAX_H_CAP = 100.0                          # the 1,500-bar window must hold the spike bar, 25 h of volume and the RSI warm-up
 _RANGES = dict(rsi_period=("a whole number ≥ 2 and ≤ 50", lambda x: 2 <= x <= 50 and x == int(x)),
@@ -98,6 +100,8 @@ _RANGES = dict(rsi_period=("a whole number ≥ 2 and ≤ 50", lambda x: 2 <= x <
                e2_age_min=("a number ≥ 0 and ≤ 23 (hours since the 24 h high)", lambda x: 0 <= x <= 23.0),
                old_top_max_age=("a number ≥ 0.25 and ≤ 24 (hours since the 24 h high)", lambda x: 0.25 <= x <= 24.0),
                fresh_mult=("a number ≥ 1 and ≤ 1.5 (× the EXHAUSTION invest mult)", lambda x: 1.0 <= x <= 1.5),
+               squeeze_fund_max=("a number ≥ −3 and ≤ −0.05 (the coin's last settled funding, % per settlement)", lambda x: -3.0 <= x <= -0.05),
+               squeeze_oivol_max=("a number > 0 and ≤ 1 (open interest ÷ 24 h volume)", lambda x: 0 < x <= 1.0),
                ddrsi_dd_max=("a number ≥ −90 and ≤ 0 (BTC % under its 30-day high)", lambda x: -90.0 <= x <= 0.0),
                ddrsi_rsi_min=("a number ≥ 50 and ≤ 100 (BTC 5m RSI)", lambda x: 50.0 <= x <= 100.0))
 
@@ -113,6 +117,7 @@ B_CROWDED, B_CROWDED_UNREAD = "EXH_CROWDED_SHORTS", "EXH_CROWDED_SHORTS_UNREAD" 
 B_E2, B_E2_UNREAD = "EXH_E2", "EXH_E2_UNREAD"   # 🕯 (DECISION_LOG 747) the block · the fail-open counter
 B_DDRSI, B_DDRSI_UNREAD = "EXH_DD_BTCRSI", "EXH_DD_BTCRSI_UNREAD"   # 📉 (DECISION_LOG 760) the block · the fail-open counter
 B_OLD_TOP, B_OLD_TOP_UNREAD = "EXH_OLD_TOP", "EXH_OLD_TOP_UNREAD"   # 🏔 (DECISION_LOG 832) the block · the fail-open counter
+B_SQUEEZE, B_SQUEEZE_UNREAD = "EXH_SQUEEZE", "EXH_SQUEEZE_UNREAD"   # 🧨 (DECISION_LOG 838) the block · the fail-open counter
 C_SPOT_MAPPED = "EXH_SPOT_MAPPED"   # 🔤 (DECISION_LOG 589) engine counter (NOT a filter block): a perp read against its prefix-stripped spot symbol
 B_SPOT_MISMATCH = "EXH_SPOT_MISMATCH"   # 🔤 (589 re-review 5) a mapped spot coin that does not price like the perp (or an unreadable close) → blocked
 B_SPOT_MISMATCH_TXT = "mapped spot price mismatch"
@@ -150,7 +155,8 @@ def exhaustion_config_errors(th, base_leverage=20.0) -> list:
     for k in ('exhaustion_short_enabled', 'resting_tp_exhaustion_enabled', 'momentum_long_entries_enabled', 'momentum_short_entries_enabled',
               'exhaustion_ssc_oivol_block_enabled', 'exhaustion_wide_enabled', 'exhaustion_bear80_block_enabled',
               'exhaustion_early_spike_block_enabled', 'exhaustion_crowded_shorts_block_enabled', 'exhaustion_e2_block_enabled',
-              'exhaustion_ddrsi_block_enabled', 'exhaustion_old_top_block_enabled', 'exhaustion_fresh_top_size_enabled'):
+              'exhaustion_ddrsi_block_enabled', 'exhaustion_old_top_block_enabled', 'exhaustion_fresh_top_size_enabled',
+              'exhaustion_squeeze_block_enabled'):
         if not isinstance(getattr(th, k, True), bool):
             errs.append(f"{k} must be true or false")
     vals = {}
@@ -726,6 +732,44 @@ def old_top_block(age, universe, th) -> Tuple[Optional[str], bool, str]:
         return None, False, ""
     except Exception:
         return None, True, "EXH_OLD_TOP judge error (fail-open)"
+
+
+def squeeze_enabled(th) -> bool:
+    """the EXH_SQUEEZE switch (exhaustion_squeeze_block_enabled); anything but True = off."""
+    return getattr(th, 'exhaustion_squeeze_block_enabled', False) is True
+
+
+def squeeze_needs_funding(oi_vol, ret_1h, universe, th) -> bool:
+    """🧨 (838) True when the coin's settled funding still decides: switch on, FRENZY, and neither other leg already says no (an unreadable leg
+    does not). The engine reads the funding only then — most signals cost no extra request. Never raises."""
+    try:
+        if not squeeze_enabled(th) or str(universe or UNIV_FRENZY).upper() != UNIV_FRENZY:
+            return False
+        o, r = _fin(oi_vol), _fin(ret_1h)
+        return not ((o is not None and o > exhaustion_params(th)['squeeze_oivol_max'] + 1e-12) or (r is not None and r <= 0))
+    except Exception:
+        return False
+
+
+def squeeze_block(funding, oi_vol, ret_1h, universe, th) -> Tuple[Optional[str], bool, str]:
+    """🧨 (DECISION_LOG 838, declared override) (block code or None, unread, reason). funding = the coin's last SETTLED funding rate (a decimal per
+    settlement, Binance's public history — not the running estimate) · oi_vol = open interest ÷ 24 h volume (EXH_SSC_OIVOL's stamp) · ret_1h =
+    the coin's last hour, %. BLOCK iff funding ≤ exhaustion_squeeze_funding_max_pct AND oi_vol ≤ exhaustion_squeeze_oivol_max AND ret_1h > 0:
+    the shorts are crowded and pay heavily while the price still rises = a squeeze still running, not a push that ran out. Switch off or a WIDE
+    episode → (None, False, ""). Any leg that says no → no block, whatever the others are; else an unreadable leg → (None, True, why), FAIL-OPEN.
+    Never raises."""
+    try:
+        if not squeeze_needs_funding(oi_vol, ret_1h, universe, th):
+            return None, False, ""
+        p, f, o, r = exhaustion_params(th), _fin(funding), _fin(oi_vol), _fin(ret_1h)
+        if f is not None and f * 100.0 > p['squeeze_fund_max'] + 1e-9:
+            return None, False, ""
+        if f is None or o is None or r is None:
+            return None, True, "coin funding / open interest / last hour unreadable — EXH_SQUEEZE skipped (fail-open)"
+        return B_SQUEEZE, False, (f"funding {f * 100:+.2f} % ≤ {p['squeeze_fund_max']:g} %, OI/vol24 {o:.3f} ≤ {p['squeeze_oivol_max']:g} and the coin "
+                                  f"{r:+.1f} % in the last hour — a squeeze still running (DL 838 declared override, shadow-priced)")
+    except Exception:
+        return None, True, "EXH_SQUEEZE judge error (fail-open)"
 
 
 def fresh_top_mult(age, universe, th) -> float:

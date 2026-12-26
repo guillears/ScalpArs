@@ -11790,7 +11790,7 @@ class TradingEngine:
             await self._exh_journal(pair, T, _exh_rules.ST_BLOCKED, _dr_code, _dr_why, sp, f=f, sig=sig, tp=tp, sl=sl, oi_usd=_oi_usd,
                                     oi_vol=_oi_vol, model_slip=_exh_rules.model_slip_pct(_sh_not, f.get('q5')), shadow_notional=_sh_not)
             return
-        # 🏔 (DECISION_LOG 832, DECLARED OVERRIDE) EXH_OLD_TOP — FRENZY universe, the LAST rule gate: the 24 h high is > 45 min old at the signal →
+        # 🏔 (DECISION_LOG 832, DECLARED OVERRIDE) EXH_OLD_TOP — FRENZY universe, after EXH_DD_BTCRSI: the 24 h high is > 45 min old at the signal →
         # BLOCKED, journaled with the shadow fields the revert scout prices (scripts/scout_exh_old_top_832.py). Unreadable → FAIL-OPEN (counted
         # EXH_OLD_TOP_UNREAD). WIDE / NOSPOT never blocked.
         _ot_code, _ot_unread, _ot_why = _exh_rules.old_top_block(f.get('high_age_h'), universe, th)
@@ -11800,6 +11800,21 @@ class TradingEngine:
             self._exh_count(_ot_code, pair)
             _sh_not = await self._exh_shadow_notional(db)
             await self._exh_journal(pair, T, _exh_rules.ST_BLOCKED, _ot_code, _ot_why, sp, f=f, sig=sig, tp=tp, sl=sl, oi_usd=_oi_usd,
+                                    oi_vol=_oi_vol, model_slip=_exh_rules.model_slip_pct(_sh_not, f.get('q5')), shadow_notional=_sh_not)
+            return
+        # 🧨 (DECISION_LOG 838, DECLARED OVERRIDE) EXH_SQUEEZE — FRENZY universe, the LAST rule gate: the coin's last SETTLED funding ≤ −1.5 % AND OI ÷
+        # vol24 ≤ 0.075 AND the coin up over the last hour → BLOCKED, journaled with the shadow fields the alert scout prices
+        # (scripts/scout_exh_squeeze_838.py). The funding history is read only when the other two legs do not already say no. Unreadable →
+        # FAIL-OPEN (counted EXH_SQUEEZE_UNREAD). WIDE / NOSPOT never blocked.
+        _sq_f = await self._coin_settled_funding(pair) if _exh_rules.squeeze_needs_funding(_oi_vol, f.get('ret_1h'), universe, th) else None
+        _sq_code, _sq_unread, _sq_why = _exh_rules.squeeze_block(_sq_f, _oi_vol, f.get('ret_1h'), universe, th)
+        if _sq_unread:
+            self._exh_count(_exh_rules.B_SQUEEZE_UNREAD, pair)
+            logger.warning(f"[EXHAUSTION_SHORT] {pair}: {_sq_why}")
+        if _sq_code:
+            self._exh_count(_sq_code, pair)
+            _sh_not = await self._exh_shadow_notional(db)
+            await self._exh_journal(pair, T, _exh_rules.ST_BLOCKED, _sq_code, _sq_why, sp, f=f, sig=sig, tp=tp, sl=sl, funding=_sq_f, oi_usd=_oi_usd,
                                     oi_vol=_oi_vol, model_slip=_exh_rules.model_slip_pct(_sh_not, f.get('q5')), shadow_notional=_sh_not)
             return
         _sym = (info or {}).get('symbol') or pair.replace('USDT', '/USDT:USDT')
@@ -12791,6 +12806,25 @@ class TradingEngine:
     async def _btc_settled_funding(self) -> Optional[float]:
         """🫂 (DECISION_LOG 694) the EXH_CROWDED_SHORTS input — the cached reader below (the test suite stubs this one; the reader keeps its own tests)."""
         return await self._btc_settled_funding_read()
+
+    async def _coin_settled_funding(self, pair) -> Optional[float]:
+        """🧨 (DECISION_LOG 838) the EXH_SQUEEZE input — a coin's last SETTLED funding rate (decimal per settlement) from the public history. Not
+        cached (a rare read, and some coins settle every hour); two tries of ≤ 3 s, so one slow request does not switch the filter off (DL 770).
+        Older than 9 h, unreadable or a Binance ban → None (the caller fails OPEN). Never raises."""
+        for _ in range(2):
+            try:
+                now_ms = int(_leash_time.time() * 1000)
+                rows = await asyncio.wait_for(binance_service.fetch_funding_history(pair, now_ms - 86_400_000, now_ms), 3.0)
+                rows = [r for r in (rows or []) if int(r[0]) <= now_ms]
+                if rows:
+                    v, age = float(rows[-1][1]), now_ms - int(rows[-1][0])
+                    logger.info(f"[EXHAUSTION_SHORT] {pair}: last settled funding {v * 100:+.4f} % ({age / 60_000:.1f} min ago) — EXH_SQUEEZE's input")
+                    return v if math.isfinite(v) and age <= 9 * 3_600_000 else None
+            except Exception:
+                pass
+            if _bs_ban_active():
+                break
+        return None
 
     async def _btc_settled_funding_read(self) -> Optional[float]:
         """🫂 (DECISION_LOG 694) BTCUSDT's last SETTLED funding rate (decimal per settlement) from the public funding history — cached 10 min (settlements

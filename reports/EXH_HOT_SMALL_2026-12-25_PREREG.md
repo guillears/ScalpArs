@@ -1,0 +1,10 @@
+# EXH: does the DIST "too hot + small red candle" rule carry over? — pre-registration (2026-12-25, research only)
+**Ask (operator):** "Something similar might apply for EXH shorts ? … deep dive … B28 before and after, current, backtest."
+**Prior studies:** EXH × coin structure 12-24 (1,029 cells, nothing), old tops DL 832 (armed), FLOOR / TOP / STOP8 12-24 (failed), X3d 1h-RSI cross as a NEW trigger 11-18 (not a filter). NEVER tested: the coin's own 1h RSI and the signal candle on EXH's fills (listed as a blind spot on 12-24).
+**Theory:** EXH shorts when the 15m RSI falls back under 70. If the 1h RSI is still extreme and the signal candle is small, the cross may be a pause in a push, not its end (as DIST). Counter-theory: EXH already needs momentum to have faded (15m cross, vol_decay, spot share), and a fresh top WITH a high 1h RSI is exactly the exhaustion it wants, so heat could be GOOD here.
+**Cohort:** today's EXH stack incl. DL 832, today's exit, real funding, X = 0.609 for every fill: backtest 2024-06 → 2026-11 (discovery) · unseen 2020-09 → 2024-05 (confirmation) · B28 · live (booked).
+**Features:** closed candles only, 72 h of 15m bars before the entry: Wilder RSI14 of the last closed 1h bar; signal candle = the last closed 15m bar's close vs open, in % and in ATR units.
+**Primary cells (expected WORSE):** P1 1h RSI ≥ 95 ∧ candle > −3 % (DIST's rule, unchanged) · P2 1h RSI ≥ 95 · P3 candle > −3 % · P4 1h RSI ≥ 90 ∧ candle smaller than 1 ATR.
+**Shape grid (disclosed, counted in the luck test):** 1h RSI ≥ 75 / 80 / 85 / 90 / 95 / any × candle > −1 / −2 / −3 / −5 % / any, and > −0.5 / −1 / −1.5 ATR.
+**Exhaustive screen:** every 1D tercile + 2D median quadrant of the new variables with each other and with every stored entry variable, max-|t| day-clustered sign-flip null.
+**Pass:** ① blocked group ≤ 0 or clearly worse than the rest in the discovery AND the unseen years, ② N ≥ 15 on ≥ 8 days, ③ %/day not lower after the block in both, ④ family luck p < 0.05. B28 and live are shown, never decide. A cut is never moved after reading.

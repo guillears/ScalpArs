@@ -377,7 +377,9 @@ def run(now_ms=None, paths=None, state_path=STATE, cache_path=CACHE, since_ms=No
     now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
     th = th if th is not None else SimpleNamespace(**DT._thresholds())
     cfg = cfg_snapshot(th)
-    L = [f"## 🧨 EXH_SQUEEZE watch lines (registered 2026-11-30, DECISION_LOG {DL}, OBSERVE only) — deep settled funding ∧ low OI ÷ volume, whole batch, today's filters, today's exit (TP cap 6, DL 793)", ""]
+    L = [f"## 🧨 EXH_SQUEEZE watch lines (registered 2026-11-30, DECISION_LOG {DL}, OBSERVE only) — deep settled funding ∧ low OI ÷ volume, whole batch, today's filters, today's exit (TP cap 6, DL 793)", "",
+         "✅ EXH_SQUEEZE_RISING is ARMED as the filter EXH_SQUEEZE since 2026-12-26 (DECISION_LOG 838): the bot skips these signals, so this line gets no new "
+         "zone fills — read scripts/scout_exh_squeeze_838.py instead. 4of5 keeps only what the filter lets through.", ""]
     cache, cok = _load_cache(cache_path) if cache_path else ({}, True)
     n0 = json.dumps(cache, sort_keys=True)
     a, notes, pend = load(paths, th=th, cache=cache, fetch=fetch, now_ms=now_ms, **kw)

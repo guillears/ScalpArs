@@ -36,6 +36,7 @@ EXH_REASON = {"EXH_DD_BTCRSI": "BTC drawdown × RSI", "EXH_DD_BTCRSI_UNREAD": "B
               "EXH_OPEN_REFUSED": "open refused", "EXH_SPOT_MISMATCH": "spot mismatch",
               "EXH_BEAR80": "market too bearish", "EXH_BEAR80_UNREAD": "breadth unread", "EXH_EARLY_SPIKE": "too soon after spike",
               "EXH_OLD_TOP": "24 h high too old", "EXH_OLD_TOP_UNREAD": "24 h high age unread",   # 🏔 (832)
+              "EXH_SQUEEZE": "squeeze still running", "EXH_SQUEEZE_UNREAD": "squeeze inputs unread",   # 🧨 (838)
               "EXH_E2": "no fresh push, old top", "EXH_E2_UNREAD": "run-up unread",
               "EXH_CROWDED_SHORTS": "shorts crowded (BTC funding < 0)", "EXH_CROWDED_SHORTS_UNREAD": "BTC funding unread"}   # 🔤 (589 re-review 5) · 🌡⏱ (650)
 # 🚫🔭 (DECISION_LOG 727) NOSPOT_SHORT — its journal (nospot_signals) blocks → the short label

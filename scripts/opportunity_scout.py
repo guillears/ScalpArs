@@ -1736,6 +1736,14 @@ def run():
     except Exception as _sot_e:
         log(f"EXH_OLD_TOP revert alert failed: {_sot_e}")
         _rg_sec += ["## 🏔 EXH_OLD_TOP (DL 832)", "", f"Unavailable this run ({str(_sot_e)[:120]}).", ""]
+    try:                                               # 🧨 Dec-26 EXH_SQUEEZE alert (DECISION_LOG 838; first 5 priced blocked signals with funding, frozen once)
+        if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import scout_exh_squeeze_838 as _sq8
+        _rg_sec += _sq8.run(now_ms)
+    except Exception as _sq8_e:
+        log(f"EXH_SQUEEZE alert failed: {_sq8_e}")
+        _rg_sec += ["## 🧨 EXH_SQUEEZE (DL 838)", "", f"Unavailable this run ({str(_sq8_e)[:120]}).", ""]
     try:                                               # 📉 Dec-14 NOSPOT_DD_BTCRSI revert alert (DECISION_LOG 761; the first 10 priced blocked signals, frozen once)
         if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

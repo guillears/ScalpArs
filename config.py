@@ -1873,6 +1873,17 @@ class SignalThresholds(BaseModel):
     # positive overall. Skip + 1.25× in the same study: unseen +0.108 → +0.159 %/day · 2024–26 +0.917 → +1.069 (max DD −44.2).
     exhaustion_fresh_top_size_enabled: bool = False
     exhaustion_fresh_top_size_mult: float = 1.25
+    # 🧨 (DECISION_LOG 838, operator 2026-12-26 "yes, build it", DECLARED OVERRIDE, LIVE) EXH_SQUEEZE — no FRENZY-universe EXHAUSTION_SHORT entry when
+    # the coin's last SETTLED funding ≤ the first cut AND its open interest ÷ 24 h volume ≤ the second AND it rose over the last hour: the shorts are
+    # crowded, pay heavily and the price still rises = the squeeze is running, not exhausted. = the DL 674 line EXH_SQUEEZE_RISING, cuts unchanged.
+    # Evidence (reports/EXH_WATCH_COMBO_2026-12-26.md; today's rules + exit + funding): 2024-06 → 2026-11 18 · 28 % · −3.14 vs +1.21 (0.875 → 0.914
+    # %/day) · 2020-09 → 2024-05 9 · 22 % · −2.69 vs +0.51 (0.134 → 0.144) · B28 2 · both won at today's exit (1.136 → 0.962). About 7 a year. The cell
+    # was found on most of this data (2 trades never used before, both lost) and the older years hold 9 < 15 → declared override. Unreadable →
+    # fail-open (EXH_SQUEEZE_UNREAD); WIDE and NOSPOT never blocked.
+    # 🔒 Alert (scripts/scout_exh_squeeze_838.py): the first 5 priced skips, Σ > 0 (funding included) → tell the operator, who decides.
+    exhaustion_squeeze_block_enabled: bool = False
+    exhaustion_squeeze_funding_max_pct: float = -1.5   # % per settlement; at or below = crowded shorts
+    exhaustion_squeeze_oivol_max: float = 0.075        # open interest ÷ 24 h volume; at or below
     # 🪫🌐 2026-11-18 EXHAUSTION WIDE universe (DECISION_LOG 585 — operator-approved PAPER run, DECLARED OVERRIDE: reports/LEADS_DEEP_2026-11-18.md
     # L4 stamped OBSERVE — it fails B1, 3 of 7 half-years < 0 after DL 582; the frozen cell is the plateau PEAK → 30–50 % haircut). An EXTENSION of
     # EXHAUSTION_SHORT, not a new sleeve: its own detector also tracks spikes by the SAME bar rule at a volume multiple ≥ this (15×, not 20×) on

@@ -117,6 +117,9 @@ ENTRY_SNAPSHOT = {
     'exhaustion_ddrsi_btc_rsi_min': 60.0,
     'exhaustion_old_top_block_enabled': True,   # 🏔 (DL 832, 12-24) ARMED (declared override) — no RECHECK, as DL 694 / 747 / 760: EXH rows before the deploy were judged without it
     'exhaustion_old_top_max_age_h': 0.75,
+    'exhaustion_squeeze_block_enabled': True,   # 🧨 (DL 838, 12-26) ARMED (declared override) — no RECHECK, as DL 832: EXH rows before the deploy were judged without it
+    'exhaustion_squeeze_funding_max_pct': -1.5,
+    'exhaustion_squeeze_oivol_max': 0.075,
     'exhaustion_bear_pct_max': 80.0,
     'exhaustion_early_spike_block_enabled': True,
     'exhaustion_min_hours_after_spike': 0.5,

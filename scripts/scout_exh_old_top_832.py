@@ -3,7 +3,7 @@
 ALERT-only — never changes config).
 
 WHAT       services/exhaustion.old_top_block refuses a FRENZY-universe EXHAUSTION_SHORT signal whose 24 h high is older than
-           exhaustion_old_top_max_age_h (0.75 h) — the last rule gate. Each refusal is journaled BLOCKED (exh_block EXH_OLD_TOP) with the shadow fields.
+           exhaustion_old_top_max_age_h (0.75 h) — judged after EXH_DD_BTCRSI. Each refusal is journaled BLOCKED (exh_block EXH_OLD_TOP) with the shadow fields.
 COHORT     BLOCKED EXH_OLD_TOP journal rows with a signal at / after the DECISION_LOG 832 commit + 10 min (forward only), one per (pair, signal bar);
            a skip on a coin < 24 h after a counted skip on the same coin is left out (the bot and the study hold one position per coin).
 PRICE      scout_exh_ssc_oivol.price_signal: entry = the decision price, 1m path, the journaled TP / SL, 24 h, fees and the modelled slip. No funding.
@@ -42,13 +42,13 @@ STATE = os.path.join(_R, "reports", "SCOUT_EXH_OLD_TOP_832.json")
 KEY = "FIRST20@832"
 
 
-def cohort(journal, floor_ms):
-    """the BLOCKED EXH_OLD_TOP rows at / after floor_ms, signal-time order, one per (pair, signal bar). floor_ms None → []."""
+def cohort(journal, floor_ms, line=LINE):
+    """the BLOCKED rows of one block code (EXH_OLD_TOP; 🧨 838 passes its own) at / after floor_ms, signal-time order, one per (pair, signal bar). floor_ms None → []."""
     if floor_ms is None or journal is None or not len(journal):
         return []
     out = []
     for r in journal.to_dict("records"):
-        t = SO._ms(r.get("exh_signal_at")) if str(r.get("exh_block") or "") == LINE else None
+        t = SO._ms(r.get("exh_signal_at")) if str(r.get("exh_block") or "") == line else None
         if t is not None and t >= floor_ms:
             r["_t"] = t
             out.append(r)

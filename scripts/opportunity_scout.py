@@ -1604,14 +1604,6 @@ def run():
     except Exception as _edd_e:
         log(f"EXH_BTC_DD30 line failed: {_edd_e}")
         _rg_sec += ["## 📉 EXH_BTC_DD30", "", f"Unavailable this run ({str(_edd_e)[:120]}).", ""]
-    try:                                               # 🐋 Dec-17 EXH_TOPPOS_CUT watch line (DECISION_LOG 771; forward, booked, Route B top-trader positioning)
-        if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
-            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-        import scout_exh_toppos_771 as _etp
-        _rg_sec += _etp.run(now_ms)
-    except Exception as _etp_e:
-        log(f"EXH_TOPPOS_CUT line failed: {_etp_e}")
-        _rg_sec += ["## 🐋 EXH_TOPPOS_CUT", "", f"Unavailable this run ({str(_etp_e)[:120]}).", ""]
     try:                                               # 🧨 Nov-30 EXH_SQUEEZE watch lines (DECISION_LOG 674; whole batch, today's filters, today's exit — 🔁 794 TP 6)
         if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -1656,14 +1648,6 @@ def run():
     except Exception as _tpr_e:
         log(f"DL 636 TP_RUNNER lines failed: {_tpr_e}")
         _rg_sec += ["## 🏃👁 DL 636 TP_RUNNER", "", f"Unavailable this run ({str(_tpr_e)[:120]}).", ""]
-    try:                                               # 🔁🎤 (DECISION_LOG 668) HT_ENCORE observe line — a possible new sleeve that re-buys the coin after HT's +6
-        _sd = os.path.dirname(os.path.abspath(__file__))
-        _sd in sys.path or sys.path.insert(0, _sd)
-        import scout_ht_encore_668 as _hte
-        _rg_sec += _hte.report(now_ms=now_ms)
-    except Exception as _hte_e:
-        log(f"DL 668 HT_ENCORE line failed: {_hte_e}")
-        _rg_sec += ["## 🔁🎤 DL 668 HT_ENCORE", "", f"Unavailable this run ({str(_hte_e)[:120]}).", ""]
     try:                                               # 🔁💰 (DECISION_LOG 677) ENCORE130 — HT_ENCORE only on ≥ $130M coins, 5 days, 20 % and 5 × ATR(1h) trails
         _sd = os.path.dirname(os.path.abspath(__file__))
         _sd in sys.path or sys.path.insert(0, _sd)

@@ -135,7 +135,7 @@ IN_SCOPE = ("scout_dist_tp_shadow.py", "scout_dist_quick_tp_721.py", "scout_dist
             "scout_distribution_586.py", "scout_exh_tp_shadow_729.py", "scout_exh_ssc_oivol.py", "scout_exh_nospot_630.py",
             "scout_exh_regime_650.py", "scout_exh_crowded_694.py", "scout_exh_e2_747.py", "scout_exh_ddrsi_760.py", "scout_nospot_ddrsi_761.py",
             "scout_tp_runner_636.py", "scout_exh_after_drop.py", "scout_exh_bear80_644.py", "scout_exh_btc_dd30_759.py", "scout_exh_e2_741.py",
-            "scout_exh_early_spike_648.py", "scout_exh_squeeze_674.py", "scout_exh_toppos_771.py", "scout_exh_wide_585.py",
+            "scout_exh_early_spike_648.py", "scout_exh_squeeze_674.py", "scout_exh_wide_585.py",
             "scout_exhaustion_short.py", "scout_nospot_short_727.py")
 
 

@@ -81,7 +81,7 @@ def test_leftover_check_after_a_manual_close(monkeypatch):
 def test_order_of_the_checks():
     src = inspect.getsource(TradingEngine.open_position)
     assert src.index("rtp_preopen_clear(") < src.index("Already have open position") < src.index("_last_bot_close_query(")
-    k = src.index("self._manual_leftover(pair, symbol)")
+    k = src.index("self._manual_leftover(pair, symbol, after_ht_tp=_after_ht_tp)")
     assert src.index("[DEPTH_GUARD]") < k < src.index("self._try_maker_entry(") and "return None" in src[k:k + 700]
     for order in ("create_capped_entry(", "create_market_order("):                                         # no entry order is sent before the check
         assert order in src[k:] and order not in src[:k]

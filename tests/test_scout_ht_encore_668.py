@@ -240,11 +240,13 @@ def test_refused_cohort_is_ht_filters_only():
     assert [x["pair"] for x in S.setups(None, b, T0, None)] == ["A", "D"]
 
 
-def test_registry_pins_the_ht_exit_and_the_scout_is_hooked():
-    ent = OR.EXIT["scout_ht_encore_668.py"]["walks"]
+def test_the_line_is_retired_and_unhooked():   # ⛔ (842)
+    assert "scout_ht_encore_668.py" in OR.NONE and "scout_ht_encore_668.py" not in OR.EXIT
+    src = open(os.path.join(ROOT, "scripts", "opportunity_scout.py"), encoding="utf-8").read()
+    assert "scout_ht_encore_668" not in src and "import scout_ht_encore130_677" in src   # the live ENCORE lines stay
     cfg = json.load(open(os.path.join(ROOT, "trading_config.json")))["thresholds"]
-    assert all(cfg[k] == v for k, v in ent.items())
-    assert "scout_ht_encore_668" in open(os.path.join(ROOT, "scripts", "opportunity_scout.py"), encoding="utf-8").read()
+    walks = OR.EXIT["scout_ht_encore130_677.py"]["walks"]
+    assert walks["frenzy_willy_ht_tp_pct"] == 6.0 and all(cfg[k] == v for k, v in walks.items())
     assert "SCOUT_HT_ENCORE_668.json" in open(os.path.join(ROOT, ".gitignore"), encoding="utf-8").read()
 
 

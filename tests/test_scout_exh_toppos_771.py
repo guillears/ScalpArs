@@ -119,7 +119,7 @@ def test_not_evaluable_before_commit(monkeypatch):
 
 def test_registry_hook_gitignore():
     assert "scout_exh_toppos_771.py" in OR.classified()
-    assert OR.BOOKED["scout_exh_toppos_771.py"] == OR.BOOKED["scout_exh_e2_741.py"]
+    assert "scout_exh_toppos_771.py" in OR.NONE and "scout_exh_toppos_771.py" not in OR.BOOKED   # retired by DECISION_LOG 840
     op = _src("scripts/opportunity_scout.py")
-    assert "import scout_exh_toppos_771 as _etp" in op and "_rg_sec += _etp.run(now_ms)" in op
+    assert "scout_exh_toppos_771" not in op
     assert "reports/SCOUT_EXH_TOPPOS_771.json" in _src(".gitignore")

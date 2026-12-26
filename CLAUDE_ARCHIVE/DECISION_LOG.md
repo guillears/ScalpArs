@@ -13586,3 +13586,35 @@ DCR +0.356 → +0.399 %/day. Blocked per half-year (N · WR · avg): 2023-H2 50 
 - **Caveats:** below the pre-registered bar (9 < 15 on the older years) and the cell was found on 2023-07 → 2026-11, so most of the evidence is not independent (2 trades never used before, both lost). B28 contradicts it on 2 trades.
 - **🔒 Alert (alert only, frozen once; scripts/scout_exh_squeeze_838.py):** the first 5 priced skips, funding included, Σ > 0 → REVERT ALERT to the operator, else KEEP. The DL 674 RISING line stops getting zone fills; 4of5 stays on watch for what the filter lets through.
 - Tests: tests/test_exh_squeeze_block_838.py.
+
+## 839 · 2026-12-26 · ⏱ DIST entry cost: a limit at the signal price, or skipping when the price already ran — REFUTED, NO CHANGE (operator: "How we solve this ?"; research only)
+- **The cost is real but changed no result:** 35 kept real trades fill 0.53 % under the signal price (live 6: 0.92 %); entered at the signal price instead, the same outcome on 35 of 35 (+1.94 vs +2.00 %/trade) — target and stop are a % of our own fill. A claim made the same day (≈ +0.9 pt per trade to win) is withdrawn.
+- **12 limits** (at / 0.3 % under the signal, 5 / 15 / 60 min, unfilled → none / market): all worse, real +2.00 → −0.64 … +1.50, backtest (1,465) +1.01 → +0.04 … +0.48. The trades that never bounce are the good ones. **Skip when > 0.5 / > 1.0 % under:** skips trades at +1.54 / +2.64.
+- **Lateness matters:** one minute later +0.79 (real), +0.69 (backtest). Entry before the close stays refuted (DL 599). Watch only the delay: median `entry_order_lag_s` > 15 s → tell the operator.
+- Files: reports/DIST_ENTRY_LIMIT_2026-12-26{,_PREREG}.md · scripts/DIST_ENTRY_LIMIT_2026-12-26.py.
+
+## 840 · 2026-12-26 · 🔎 EXH deep dive: BTC ≤ −30 % under its 30-day high · top traders cutting longs, alone, in 11 theory pairs, exhaustive and against each other — NO FILTER (operator: "Deep dive on this two filters please"; research only)
+- **Top-trader cut (first time on the archive for EXH, 2021-12 →):** backtest 775 · +1.23 vs 427 · +1.18, older 230 · +0.77 vs +0.51, B28 20 · +1.57 vs +0.87; skipping 0.914 → 0.318 %/d. The forward gap was two trades DL 832 now blocks. **The DL 771 line EXH_TOPPOS_CUT is RETIRED** (operator: "yes, remove it"): out of the opportunity scout, the registry and CURRENT_STATE; the module stays (past studies import it).
+- **BTC ≤ −30 %:** B28 23 · −0.12 vs +2.34 (0.962 → 1.048, DD −16.5 → −7.7, p 0.06) but one crash; older 5 · +3.75; wider 2021–22 crash sample 75 · +0.78; no backtest trades there. Stays on watch.
+- **Pairs:** none beats luck (≥ 0.16 over 11) with the same sign everywhere; deep ∧ BTC up 4 h is negative in three samples, positive in the crash sample (+1.23). **Correlation** of the two: ≈ 0. BTC up 4 h alone is weaker but still earns.
+- Files: reports/EXH_DD30_TOPPOS_2026-12-26{,_PREREG}.md.
+
+## 841 · 2026-12-26 · 📈 EXH: BTC ≤ −20 % under its 30-day high ∧ BTC up over 4 h — REFUTED, NO CHANGE (operator: "deep dive on this BTC deep down + BTC rising over 4 h for EXH please"; research only)
+- With the signals the armed EXH_DD_BTCRSI (DL 760) blocks added back: the 4 h rule is a wider version of it (41 of its 42 blocks are inside). Extra trades it would block: backtest 24 · −0.71, older 16 · −0.29, B28 24 · +0.67, live 2 · +0.11 → %/day 0.914 → 0.926 · 0.144 → 0.147 · 0.962 → 0.702 · 1.40 → 1.42.
+- Luck p 0.64 in its 64-cell grid; 2 h and 8 h windows do not agree; BTC FELL after these entries (theory fails); pooled 63 · +0.20 vs 63 · +1.76 when BTC falls (p 0.10).
+- EXH_DD_BTCRSI under today's stack: blocked 15 · −1.15 | 15 · +0.83 | B28 12 · −0.10 | forward 3 · +1.92 — weaker than when armed; its 10-signal read decides.
+- Files: reports/EXH_BTC_BOUNCE_2026-12-26{,_PREREG}.md.
+
+## 842 · 2026-12-26 · 🧹 HT watchlist: three finished lines RETIRED, nothing changes in the bot (operator: "yes, remove them")
+- **CROWDED_LONGS on HT (DL 580):** frozen RETIRED at zone 15 · 67 % · +2.68 vs −1.11. The line stays for plain WILLY (7 of 15).
+- **PRE_VOL_SURGE on HT (DL 596):** frozen RETIRED at zone 15 · 40 % · +0.20 vs +0.32 (now 17 · +0.88 vs 18 · +0.95). The volume ratio stays inside the armed BURST_REJECTION filter.
+- **HT_ENCORE, buy again after +6 with no volume floor (DL 668):** frozen DROP at 30 cases · −0.44 (31 · −0.75, without the best −2.18, control −0.89). ENCORE_LONG and its own lines (DL 677 / 680 / 681) stay; the module stays, they import it.
+- **HT review, live 12-22 → 12-26 (closed):** 5 · 80 % · +4.19; the other lines would all have cut winners; 8× kept (its DL 717 day-loss alarm of 12-19, bot −20.1 % / HT −6.4 % of the account, goes to the January size review).
+
+## 843 · 2026-12-26 · ⏳🔁 ENCORE no longer waits 5 minutes after an HT sale at its target (operator: "yes, build it", DECLARED OVERRIDE)
+- **Why:** SKYAIUSDT 12-26 15:25 UTC — HT #29 sold at +6, ENCORE watched for +10 %; HT #31 on the same coin also sold at +6 at 15:20; the +10 % candle closed 4.8 minutes later and `cooldown_after_loss_minutes` (5) refused the one try. The wait exists for quick momentum re-entries (May 26); buying again after an HT target sale is what ENCORE is built for.
+- **Rule:** in `open_position`, for ENCORE only, the wait is skipped when the coin's LAST bot trade is an HT order closed at its own +6 target (`services/encore.py skips_reentry_wait`). An HT stop / time / manual close, any other sleeve's close, or a newer close by another sleeve → the 5 minutes stay. Every other sleeve unchanged. No new setting (the wait itself stays `cooldown_after_loss_minutes`).
+- **Safety (deep review):** the wait also hid the rare case where a close is booked while coins are still on Binance → an ENCORE that skips it always reads the position first (`_manual_leftover`, live): anything left or unreadable → refused.
+- **Evidence (thin, stated):** the wait blocked ENCORE 1 time live, 0 of 7 in B28, 0 of 157 backtest signals — but the backtest holds no second HT trade on a coin within a day (live 2 of 6, B28 4 of 43), so it cannot test the case. Backtest re-buys ≤ 15 min after the sale: 33 · +6.4 % vs 124 · +12.5 % for the later ones — positive, weaker.
+- **Watch (alert only):** scout_encore_long_677.py line "NO WAIT AFTER HT'S TARGET" — first 5 such fills Σ < 0 → tell the operator.
+- Tests: tests/test_encore_nowait_843.py (the real open path: allowed after HT's target; refused after an HT stop, a manual close, another sleeve's target, a newer ENCORE stop; other sleeves still wait).

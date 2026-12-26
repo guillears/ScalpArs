@@ -216,13 +216,10 @@ EXIT["scout_tp_runner_636.py"] = dict(dl="636 · 647 · 794", sleeves="FRENZY_WI
     "frenzy_willy_ht_max_hold_minutes": 1440.0, "frenzy_willy_stop_pct": 4.0,
     "exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 6.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,
     "exhaustion_max_hold_hours": 24.0})
-# 🔁🎤 (668) HT_ENCORE re-buys after HT's +6 touch (real fills AND refused setups walked on +6 / −4 / 24 h) → a change of HT's TP, stop or hold makes the line
-# follow a touch the sleeve no longer takes → ⚠ STALE (re-base or retire the same day).
-EXIT["scout_ht_encore_668.py"] = dict(dl="668", sleeves="FRENZY_WILLY_HT (+6 touches)", walks={
-    "frenzy_willy_ht_tp_pct": 6.0, "frenzy_willy_ht_high_target_enabled": False, "frenzy_willy_ht_late_tp_enabled": False,
-    "frenzy_willy_ht_max_hold_minutes": 1440.0, "frenzy_willy_stop_pct": 4.0})
 # 🔁💰 (677) ENCORE130 = the same +6 touches with the ≥ $130M volume gate (+ 🔉 ENCORE_LOW $80–130M, DL 680 · 🔒 ENCORE_LOCK, DL 681) → the same exit pins
-EXIT["scout_ht_encore130_677.py"] = dict(dl="677 · 689 · 690", sleeves="FRENZY_WILLY_HT (+6 touches, ≥ $130M)", walks=dict(EXIT["scout_ht_encore_668.py"]["walks"], encore_stop_pct=10.0, encore_atr_trail_mult=5.0,
+EXIT["scout_ht_encore130_677.py"] = dict(dl="677 · 689 · 690", sleeves="FRENZY_WILLY_HT (+6 touches, ≥ $130M)", walks=dict({
+    "frenzy_willy_ht_tp_pct": 6.0, "frenzy_willy_ht_high_target_enabled": False, "frenzy_willy_ht_late_tp_enabled": False,
+    "frenzy_willy_ht_max_hold_minutes": 1440.0, "frenzy_willy_stop_pct": 4.0}, encore_stop_pct=10.0, encore_atr_trail_mult=5.0,
                                                                                                                   encore_oi_exit_drop_pct=0.0, encore_max_hold_hours=120.0,
                                                                                                                   encore_fade_exit_min_gain_pct=30.0))   # 🫗 (689) re-based 12-03: A5 / LOCK / LOW walk the fade exit, fresh @689 keys
 # 🧊₿ (833) HT FAILED_SPIKE exceptions on watch: refusals priced on HT's live exit → STALE on an exit change (or when a filter they are counted against changes)
@@ -271,9 +268,6 @@ BOOKED = {   # booked P&L — `era` = drops fills by WILLY exit era (registered 
     # 📉 (759) EXH_BTC_DD30 judges booked EXHAUSTION fills (BTC ≤ −30 % under its 30-day high at entry vs the rest) under today's TP-7 exit → same pins
     "scout_exh_btc_dd30_759.py": {"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 6.0, "exhaustion_sl_atr_mult": 1.5,
                                   "exhaustion_sl_cap_pct": 6.0, "exhaustion_max_hold_hours": 24.0},
-    # 🐋 (771) EXH_TOPPOS_CUT judges booked EXHAUSTION fills (top traders cutting longs 30 min before vs the rest) under today's TP-7 exit → same pins
-    "scout_exh_toppos_771.py": {"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 6.0, "exhaustion_sl_atr_mult": 1.5,
-                                "exhaustion_sl_cap_pct": 6.0, "exhaustion_max_hold_hours": 24.0},
     # 🧨 (674) EXH_SQUEEZE judges EXHAUSTION fills at the TP-7 exit (booked, or re-walked for the TP-10 era) against the frozen 43.3 % breakeven → same pins
     "scout_exh_squeeze_674.py": {"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 6.0, "exhaustion_sl_atr_mult": 1.5,
                                  "exhaustion_sl_cap_pct": 6.0, "exhaustion_max_hold_hours": 24.0},
@@ -367,6 +361,12 @@ NONE = {"scout_features.py", "scout_features_parity.py", "scout_gatekit.py", "sc
         # ⛔ RETIRED by DL 794 (superseded by scout_exh_tp6_793) — the DL 609 EXH_TP7 gate (TP 7 vs TP 10) measured an exit that no longer runs
         # (TP 6 since DL 793); unhooked, the module stays (pure walkers + its TP-7-era history read pinned at cap 7)
         "scout_exh_tp7_609.py",
+        # ⛔ (DECISION_LOG 840) RETIRED 2026-12-26 — EXH_TOPPOS_CUT unhooked: no difference on 1,673 readable backtest fills; the module stays
+        # (toppos_chg is imported by past studies)
+        "scout_exh_toppos_771.py",
+        # ⛔ (DECISION_LOG 842) RETIRED 2026-12-26 — HT_ENCORE unhooked: its frozen read at 30 cases said DROP; the module stays (the ENCORE scouts
+        # 677 import its cases, triggers and pricing)
+        "scout_ht_encore_668.py",
         # ⛔ (807) DIST_TRAIL revert gate retired with the trail (walk_trail_792 kept as a library for the tests)
         "scout_dist_trail_792.py",
         # ⛔ (DECISION_LOG 530) RETIRED 2026-11-11 — unhooked from the opportunity scout, no outcome read any more:

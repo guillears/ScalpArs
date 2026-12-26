@@ -16859,13 +16859,19 @@ class TradingEngine:
                 pass
             return None  # Already have position
         
-        # Check cooldown - don't re-enter same pair too quickly after ANY close of a BOT trade (win or loss; manual trades never count, 828)
+        # Check cooldown - don't re-enter same pair too quickly after ANY close of a BOT trade (win or loss; manual trades never count, 828;
+        # ⏳ 843: ENCORE does not wait after an HT sale at its target)
         # CLAUDE.md May 26: cross-batch evidence on 919-trade pool — 84 same-pair re-entries
         # within 5min after a WINNING trade had 61.9% WR but -$731 net (2.71:1 R:R loss asymmetry).
+        _after_ht_tp = False   # ⏳ (843) True = ENCORE skipped the wait → live reads the position on Binance before its order
         cooldown_minutes = config.trading_config.investment.cooldown_after_loss_minutes
         if cooldown_minutes > 0:
             cooldown_threshold = datetime.utcnow() - timedelta(minutes=cooldown_minutes)
             recent_close = (await db.execute(_last_bot_close_query(pair, self.is_paper_mode, cooldown_threshold))).scalar_one_or_none()
+            if recent_close and _enc and _enc_rules.skips_reentry_wait(recent_close.entry_strategy, recent_close.close_reason, recent_close.frenzy_willy_tp_target_pct):
+                logger.info(f"[ENCORE_LONG] {pair}: the last trade is HT #{recent_close.id}, sold at its target {(datetime.utcnow() - recent_close.closed_at).total_seconds() / 60:.1f} min ago "
+                            f"— no re-entry wait (DECISION_LOG 843)")
+                recent_close, _after_ht_tp = None, True
             if recent_close:
                 time_since_close = (datetime.utcnow() - recent_close.closed_at).total_seconds() / 60
                 outcome = "loss" if recent_close.pnl < 0 else "win"
@@ -18441,7 +18447,7 @@ class TradingEngine:
             symbol = pair.replace('USDT', '/USDT:USDT')
             side = 'buy' if direction == 'LONG' else 'sell'
 
-            _left = await self._manual_leftover(pair, symbol)   # 🖐 (828) last look before the order: never open on top of the operator's coins
+            _left = await self._manual_leftover(pair, symbol, after_ht_tp=_after_ht_tp)   # 🖐 (828) last look before the order: never open on top of the operator's coins (843: nor on HT's own leftover)
             if _left:
                 self._record_filter_block("UNTRACKED_POSITION_BLOCK", direction)
                 if _frenzy or _fbs or _exh or _dsh or _enc:
@@ -20708,23 +20714,26 @@ class TradingEngine:
             raise ValueError("the position is not open")
         return await self._add_to_position_locked(db, row[0], oid, add_investment)
 
-    async def _manual_leftover(self, pair, symbol) -> Optional[str]:
+    async def _manual_leftover(self, pair, symbol, after_ht_tp=False) -> Optional[str]:
         """🖐 (DECISION_LOG 828 review) LIVE: the operator closed a manual trade on this coin in the last MANUAL_CLOSE_RECHECK_MIN minutes → what
         Binance still holds on it (an app add not adopted before the close, an app re-entry) as a refusal text, or None = flat / no such close.
-        The untracked check needs two passes; this read covers the gap. Unreadable → refused. Own session, never raises."""
+        The untracked check needs two passes; this read covers the gap. Unreadable → refused. Own session, never raises.
+        ⏳ (843) after_ht_tp = ENCORE buys without the re-entry wait right after HT's sale → always read (a close can book while coins are left)."""
+        what = "HT's sale" if after_ht_tp else "a manual close"
         try:
-            async with AsyncSessionLocal() as s:
-                hit = (await s.execute(select(Order.id).where(and_(
-                    Order.pair == pair, Order.status == "CLOSED", Order.is_paper == False, Order.entry_strategy == "MANUAL",  # noqa: E712
-                    Order.closed_at >= datetime.utcnow() - timedelta(minutes=MANUAL_CLOSE_RECHECK_MIN))).limit(1))).first()
-            if hit is None:
-                return None
+            if not after_ht_tp:
+                async with AsyncSessionLocal() as s:
+                    hit = (await s.execute(select(Order.id).where(and_(
+                        Order.pair == pair, Order.status == "CLOSED", Order.is_paper == False, Order.entry_strategy == "MANUAL",  # noqa: E712
+                        Order.closed_at >= datetime.utcnow() - timedelta(minutes=MANUAL_CLOSE_RECHECK_MIN))).limit(1))).first()
+                if hit is None:
+                    return None
             held = await asyncio.wait_for(self._add_pos_read(symbol), 5.0)
         except Exception as e:
-            return f"the position on Binance could not be checked right after a manual close ({e!r})"
+            return f"the position on Binance could not be checked right after {what} ({e!r})"
         if held is None:
-            return "the position on Binance could not be read right after a manual close"
-        return None if not held[0] else f"Binance still holds {held[0]} {held[1]:g} {pair} right after a manual close"
+            return f"the position on Binance could not be read right after {what}"
+        return None if not held[0] else f"Binance still holds {held[0]} {held[1]:g} {pair} right after {what}"
 
     async def _add_pos_read(self, symbol):
         """➕ one Binance position read for the add path → (side, contracts, entry_price) of the symbol, (None, 0.0, None) when flat, or None

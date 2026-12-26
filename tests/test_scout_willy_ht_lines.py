@@ -154,6 +154,11 @@ def test_registry_and_hook():
         assert f in gi
 
 
+def test_retired_lines_leave_ht_only():   # ⛔ (842)
+    assert W.RETIRED_842 == {("FRENZY_WILLY_HT", "CROWDED_LONGS"), ("FRENZY_WILLY_HT", "PRE_VOL_SURGE")}
+    assert not any(es == "FRENZY_WILLY" for es, _ in W.RETIRED_842)
+
+
 def test_ht_freeze_waits_for_hts_own_max_hold(tmp_path, monkeypatch):
     """🔁 (DL 587) an HT verdict freezes only once the newest export is ≥ the crossing fill + HT's OWN max hold (1440 min), not WILLY's 90."""
     import json

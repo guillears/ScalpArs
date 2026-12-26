@@ -18,6 +18,7 @@ FROZEN BAR read ONCE at the first prefix (open-time order) where zone AND rest e
            fill opened ≥ the crossing fill + 24 h: zone avg ≤ rest avg → RETIRED · CANDIDATE (operator decides; never automatic — a size tilt or a
            rest-side study, NOT an armed filter from this line alone) iff the day-block one-sided 90 % LOWER bound of (zone − rest) > 0 ·
            else KEEP OBSERVING.
+⛔ RETIRED 2026-12-26 (DECISION_LOG 840, operator "yes, remove it"): unhooked, no verdict is read; kept because past studies import toppos_chg.
 STATE      reports/SCOUT_EXH_TOPPOS_771_rb793.json (gitignored).
 🔁 RE-BASED 2026-12-19 (DECISION_LOG 794): EXH TP cap 7 → 6 (DL 793) → fresh count from the DL 793 deploy + 10 min (the later of the line's own
            commit and the re-base commit; either not in git → NOT EVALUABLE) · fresh state file (the old verdict file is kept, never read).

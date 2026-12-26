@@ -101,6 +101,7 @@ CLOC_CUT, CLOC_BARS = 0.50, _FZ.CLOC_BARS   # 💥 (618) FROZEN — the pre-regi
 LINES = ("CROWDED_LONGS", "NEAR_SPIKE_HIGH", "REANCHORED", "PRE_VOL_SURGE", "BTC5M_UP", "BURST_REJECTION")
 LINES_596 = ("PRE_VOL_SURGE", "BTC5M_UP")   # HT only, floor = the DL 596 commit + 10 min
 LINES_618 = ("BURST_REJECTION",)            # HT only, floor = the DL 618 commit + 10 min
+RETIRED_842 = {("FRENZY_WILLY_HT", "CROWDED_LONGS"), ("FRENZY_WILLY_HT", "PRE_VOL_SURGE")}   # ⛔ (842, operator 2026-12-26) decided RETIRED → no longer shown or read
 LINE_DAYS_MIN = {"BTC5M_UP": 15}   # 📊 (596 review) market-wide → WINDOW units: the zone needs ≥ 15 distinct UTC days (not 15 fills)
 N_MIN, DAYS_MIN, P_MIN, SHARE_MAX, BOOT_N, BOOT_SEED = 15, 8, 0.95, 0.50, 4000, 7
 LAG_MS = 60_000
@@ -397,7 +398,7 @@ def run(now_ms=None, paths=None, state_path=STATE, since_ms=None, fetch=True):
     """→ markdown lines. since_ms None → the DECISION_LOG 580 commit + 10 min (not in git → NOT EVALUABLE). state_path None → no write."""
     now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
     L = [f"## 👁 WILLY / WILLY_HT lines — CROWDED_LONGS · NEAR_SPIKE_HIGH · REANCHORED (registered 2026-11-18, DECISION_LOG {DL}) · "
-         f"HT PRE_VOL_SURGE · BTC5M_UP (2026-11-19, DECISION_LOG {DL_596}) · HT BURST_REJECTION (2026-11-21, DECISION_LOG {DL_618}) — OBSERVE only", ""]
+         f"HT BTC5M_UP (2026-11-19, DECISION_LOG {DL_596}) · HT BURST_REJECTION (2026-11-21, DECISION_LOG {DL_618}) — OBSERVE only", ""]
     given = since_ms
     if since_ms is None:
         since_ms = _GK.dl_deploy_ms(DL, lag_min=10, label="WILLY / HT lines")
@@ -435,10 +436,13 @@ def run(now_ms=None, paths=None, state_path=STATE, since_ms=None, fetch=True):
                   "pricer (scout_blocked_filters: FRENZY_WILLY_HT · WILLY_HT_NEAR_HIGH — the refused zone trades priced on HT's live exit).",
                   f"⚠ BURST_REJECTION is ARMED for WILLY_HT since DECISION_LOG {DL_ARMED_BURST} (frenzy_willy_ht_burst_rejection_enabled) — zone entries are "
                   "REFUSED at the decision, so forward HT zone fills should be ~0. Its forward verdict is the blocked-trade pricer (scout_blocked_filters: "
-                  "FRENZY_WILLY_HT · WILLY_HT_BURST_REJECTION, tight gate 10 priced on ≥ 5 days, avg ≥ 0 → REVERT).", ""]
+                  "FRENZY_WILLY_HT · WILLY_HT_BURST_REJECTION, tight gate 10 priced on ≥ 5 days, avg ≥ 0 → REVERT).",
+                  "⛔ CROWDED_LONGS and PRE_VOL_SURGE are RETIRED for WILLY_HT (DECISION_LOG 842: both decided, their zones made money).", ""]
         elif es == "FRENZY_WILLY":
             L += ["(plain WILLY entries back ON since DECISION_LOG 595 (2026-11-19) — OFF 11-18 → 11-19 (DL 587), no fills in that gap)", ""]
         for ln in LINES:
+            if (es, ln) in RETIRED_842:   # ⛔ (842) the columns stay scored: WILLY reads CROWDED_LONGS, the armed BURST_REJECTION uses the volume ratio
+                continue
             col = f"z_{ln}"
             s_ln = s
             if ln in LINES_596:   # 📊 (596) HT only, forward from the DL 596 commit

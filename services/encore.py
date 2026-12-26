@@ -113,6 +113,12 @@ def sold_at_tp(close_reason, tp_target) -> bool:
     return str(close_reason or "").split(" ")[0] in ("FRENZY_TP", "TP") and t is not None and abs(t - HT_TP) < 0.05
 
 
+def skips_reentry_wait(last_strategy, close_reason, tp_target) -> bool:
+    """⏳ (DECISION_LOG 843) True = the coin's last bot trade was an HT order sold at its own +6 target → ENCORE may buy at once, without the
+    same-pair re-entry wait (it is built to buy again after exactly that sale). Any other last close → the wait stays. Pure."""
+    return last_strategy == "FRENZY_WILLY_HT" and sold_at_tp(close_reason, tp_target)
+
+
 def refused_lines_ok(lines) -> bool:
     """a blocked HT row counts only when HT's own entry FILTERS refused it (never a funding / depth / lateness refusal). Pure."""
     ln = [x.strip() for x in str(lines or "").replace("|", "+").split("+") if x.strip()]

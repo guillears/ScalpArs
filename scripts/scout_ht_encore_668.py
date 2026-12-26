@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""🔁🎤 Scout — HT_ENCORE: a possible NEW sleeve that buys the coin AGAIN after WILLY_HT sold at +6 (DECISION_LOG 668, operator 2026-11-29 after EVAA ran
+"""⛔ RETIRED 2026-12-26 (DECISION_LOG 842): decided DROP at its 30-case read, no longer run; kept because the ENCORE scouts (677) import its functions.
+
+🔁🎤 Scout — HT_ENCORE: a possible NEW sleeve that buys the coin AGAIN after WILLY_HT sold at +6 (DECISION_LOG 668, operator 2026-11-29 after EVAA ran
 +129 % from HT's entry: "i want to insist around EVAA … trades like this can be game changers" · "entering as new sleeve not as HT" · "yes build the
 observe line"). OBSERVE only — HT's own +6 exit is unchanged, nothing trades, public fapi data only.
 

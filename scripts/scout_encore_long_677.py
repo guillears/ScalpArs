@@ -21,7 +21,7 @@ import scout_ht_encore_668 as _E6            # noqa: E402
 import scout_long_stop4 as LS                # noqa: E402
 import scout_blocked_filters as _BF          # noqa: E402
 import export_glob as _EG                    # noqa: E402
-from services.encore import ENCORE_LONG, R_FADE, revert_gate     # noqa: E402
+from services.encore import ENCORE_LONG, R_FADE, revert_gate, skips_reentry_wait     # noqa: E402
 
 # 🫗 (DL 689) the exit changed 2026-12-03 (buyers-fade exit on top of the 5 × ATR trail): the revert alert counts fills opened from the deploy (re-based, DL 406);
 # earlier fills are history (5 × ATR only). FADE gate: first 5 fade sales Σ (booked − today's trail walked on the same path) < 0, or one sale cutting > 30 points
@@ -35,6 +35,10 @@ FADE_N, FADE_CUT = 5, -30.0
 PS_FROM_MS = 1797642000000               # 2026-12-19 01:00 UTC
 PS_N, PS_FUND, PS_MIN = 8, -0.3, 30.0
 _H9 = 9 * 3_600_000
+# ⏳ (DL 843) ENCORE buys without the 5-min re-entry wait when the coin's last bot trade was an HT sale at its target. These fills = opened < 5 min after such
+# a sale (none can exist before the rule; a buy decided at 4.9 min that fills after 5:00 is not counted). First 5: Σ < 0 → TELL THE OPERATOR (alert only).
+NOWAIT_N, NOWAIT_MIN = 5, 5.0
+HT_COLS = ("opened_at", "closed_at", "pair", "direction", "status", "entry_strategy", "pnl_percentage", "close_reason", "frenzy_willy_tp_target_pct")
 
 COLS = ("opened_at", "closed_at", "pair", "direction", "status", "entry_strategy", "pnl_percentage", "close_reason", "entry_price", "entry_enc_kind", "encore_oi_shadow_pnl")
 
@@ -209,7 +213,23 @@ def presettle_lines(frame, fund_fn=None, cache=None):
             + (f" · {pend} pending / unreadable (next settlement not yet in the history, or the read failed)" if pend else "")]
 
 
-def report(frame=None, dec=None, now_ms=None, bars_fn=None, fund_fn=None):
+def nowait_line(f, ht):
+    """⏳ (843) f = ENCORE fills, ht = HT fills (both with `o`) → the fills bought < 5 min after an HT sale at its target."""
+    got = []
+    if len(f) and len(ht):
+        s = ht[[skips_reentry_wait(a, b, c) for a, b, c in zip(ht.entry_strategy, ht.close_reason, ht.frenzy_willy_tp_target_pct)]]
+        s = s.assign(_c=pd.to_datetime(s.closed_at.astype(str).str[:19], errors="coerce"))
+        for r in f.sort_values("o").itertuples():
+            gap = (r.o - s[s.pair == r.pair]._c).dt.total_seconds() / 60
+            v = pd.to_numeric(r.pnl_percentage, errors="coerce")
+            if ((gap >= 0) & (gap < NOWAIT_MIN)).any() and np.isfinite(v):
+                got.append(float(v))
+    x = got[:NOWAIT_N]
+    st = "COLLECTING" if len(x) < NOWAIT_N else ("TELL THE OPERATOR" if sum(x) < 0 else "KEEP")
+    return f"  ⏳ NO WAIT AFTER HT'S TARGET (DL 843): **{st}** — {len(x)}/{NOWAIT_N} · {txt(got)}"
+
+
+def report(frame=None, dec=None, now_ms=None, bars_fn=None, fund_fn=None, ht=None):
     now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
     f = _W.load(sleeve=ENCORE_LONG, cols=COLS) if frame is None else frame
     L = ["## 🔁💰 DL 677 ENCORE_LONG — booked fills (paper, declared override; exit = 5 × ATR trail + 🫗 buyers-fade exit from +30, DL 689; the alerts never switch anything)", ""]
@@ -243,6 +263,7 @@ def report(frame=None, dec=None, now_ms=None, bars_fn=None, fund_fn=None):
         L.append(f"     shadow open-interest exit (OFF; the study: unseen +0.57 per trade, 9 of 9 better; EVAA 11-29 +149 instead of riding): fired on {int(m.sum())} fills"
                  + (f": shadow {txt(oi[m])} | booked there {txt(p[m])} | fills it would have improved {int((oi[m].values > p[m].values).sum())}" if m.any() else ""))
     L += presettle_lines(fa, fund_fn)
+    L.append(nowait_line(fa, ht if ht is not None else (_W.load(sleeve="FRENZY_WILLY_HT", cols=HT_COLS) if frame is None else fa[:0])))
     d = setups() if dec is None else dec
     if len(d):
         c = d.enc_block.fillna(d.enc_status).value_counts().to_dict()

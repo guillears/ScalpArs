@@ -12468,16 +12468,33 @@ class TradingEngine:
 
     def encore_rt(self, order_id, row=None):
         """(ATR in price, exit flag) for an open ENCORE position — the pass's memory, else the row's own encore_atr1h (restart). The flag is the reason of an exit the
-        15m pass fired (🫗 ENCORE_FADE, DL 689, before ENCORE_OI) or False. Never raises."""
+        pass fired (🫗 ENCORE_FADE, DL 689 · 🕐 ENCORE_EMA, DL 848 · ENCORE_OI) or False. Never raises."""
         try:
             m = self.__dict__.setdefault('_encore_mem', {}).setdefault(int(order_id), {})
             if not m.get('atr'):
                 v = row.get('encore_atr1h') if isinstance(row, dict) else getattr(row, 'encore_atr1h', None)
                 if v:
                     m['atr'] = float(v)
-            return m.get('atr'), (_enc_rules.R_FADE if m.get('fade') else (_enc_rules.R_OI if m.get('oi') else False))
+            return m.get('atr'), (_enc_rules.R_FADE if m.get('fade') else _enc_rules.R_OI if m.get('oi') else _enc_rules.R_EMA if m.get('ema') else False)
         except Exception:
             return None, False
+
+    def encore_ema(self, order_id):
+        """🕐 (DL 848) the EMA (price) of the last closed hour of an open position on ENCORE's exit, for the badge — a trade under its entry is sold when the next
+        hourly candle closes below it. None = the rule is off / not read yet. Never raises."""
+        try:
+            if encore_params(config.trading_config.thresholds)['ema_h'] <= 0:
+                return None
+            return (self.__dict__.get('_encore_mem') or {}).get(int(order_id), {}).get('ema_px')
+        except Exception:
+            return None
+
+    def encore_ema_armed(self, order_id) -> bool:
+        """🕐 (DL 848) True = this hour's candle already said sell: the trade is sold as soon as its price is under the entry (the hover's text). Never raises."""
+        try:
+            return bool((self.__dict__.get('_encore_mem') or {}).get(int(order_id), {}).get('ema'))
+        except Exception:
+            return False
 
     async def _encore_update(self, rid, **v) -> bool:
         try:
@@ -12732,15 +12749,18 @@ class TradingEngine:
         await self._encore_end(r, _enc_rules.ST_REFUSED, (None if _ref else _enc_rules.B_OPEN_REFUSED), (_ref or "refused by the open path (balance / cooldown / bracket / liquidity)"), **_v, **_cap)
 
     async def _encore_positions(self, T, th) -> None:
-        """the open ENCORE positions (sleeve on or off): ATR(1h) once per new hour · 🫗 the buyers-fade read (DL 689) and the open-interest read each 15m once armed.
+        """the open ENCORE positions (sleeve on or off): ATR(1h) and 🕐 the hourly EMA read (DL 848) once per new hour · 🫗 the buyers-fade read (DL 689) and the open-interest read each 15m once armed.
         A failed read keeps the last ATR and never fires an exit."""
         async with AsyncSessionLocal() as _s:
-            rows = (await _s.execute(select(Order.id, Order.pair, Order.entry_price, Order.quantity, Order.entry_fee, Order.peak_pnl, Order.encore_atr1h, Order.encore_oi_shadow_at, Order.opened_at).where(and_(
+            rows = (await _s.execute(select(Order.id, Order.pair, Order.entry_price, Order.quantity, Order.entry_fee, Order.peak_pnl, Order.encore_atr1h, Order.encore_oi_shadow_at, Order.opened_at, Order.entry_strategy).where(and_(
                 Order.status == "OPEN", or_(Order.entry_strategy == ENCORE_LONG, and_(Order.entry_strategy == "MANUAL", Order.manual_exit_mode == "ENCORE")),   # 🎯 (817) + a manual trade on ENCORE's exit
                 Order.is_paper == self.is_paper_mode)))).all()
         mem = self.__dict__.setdefault('_encore_mem', {})
         for k in [k for k in mem if k not in {int(x.id) for x in rows}]:
             mem.pop(k, None)
+        for m in mem.values():   # 🕐 (848 deep) a flag of an older hour is dropped before the ban return: a new hour needs its own candle
+            if m.get('ema') and m.get('ema_hour') != int(T) // 3_600_000:
+                m.pop('ema', None)
         if not rows or _bs_ban_active():
             return
         for o in rows:
@@ -12757,6 +12777,29 @@ class TradingEngine:
                                 await locked_execute_commit(_w, update(Order).where(Order.id == o.id).values(encore_atr1h=v).execution_options(synchronize_session=False))
                     except Exception as _ae:
                         logger.info(f"[ENCORE_LONG] {o.pair} #{o.id}: ATR(1h) read failed ({str(_ae)[:100]}) — the last ATR stays")
+                _eh = int(encore_params(th)['ema_h'])
+                if o.entry_strategy == 'MANUAL' and 'ema_from' not in m:   # 🕐 (848 deep) picked / imported / restarted since the last pass: a manual trade is
+                    m['ema_from'] = int(T) - 300_000                       # never sold on a candle that closed before ENCORE's exit was watching it
+                if m.get('ema_h') != _eh:   # 🕐 (848) switched off or another length → a pending sale is dropped and the hour is read again
+                    m['ema_h'] = _eh
+                    for _x in ('ema', 'ema_px', 'ema_hour'):
+                        m.pop(_x, None)
+                if _eh > 0 and m.get('ema_hour') != hr:
+                    try:   # its own guard: a failed read is retried on the next 5m pass and never skips the reads below
+                        _hc = hr * 3_600_000                                          # the last full hour (= T on the hour itself)
+                        m.pop('ema', None)                                            # a new hour: the last candle decides, never an older one
+                        _c, _e = _enc_rules.ema_line(await asyncio.wait_for(binance_service.fetch_exh_klines(o.pair, '1h', _enc_rules.EMA_BARS, end_ms=_hc - 1), 8.0), _hc, _eh)
+                        if _e is None:
+                            logger.info(f"[ENCORE_LONG] {o.pair} #{o.id}: EMA{_eh}(1h) unreadable — retried in 5 min; the stop and the trail stay")
+                        else:
+                            m['ema_px'], m['ema_hour'] = _e, hr
+                            _o0 = calendar.timegm(o.opened_at.timetuple()) * 1000 if o.opened_at else None
+                            if _o0 and _hc > max(_o0, m.get('ema_from', 0)) and _enc_rules.ema_exit(_c, _e, o.entry_price):   # only a candle that closed after the entry
+                                m['ema'] = True
+                                logger.warning(f"[ENCORE_LONG] {o.pair} #{o.id}: 🕐 the hourly candle closed at {_c:.8g}, below its EMA{_eh} {_e:.8g} and the entry "
+                                               f"{float(o.entry_price):.8g} → market exit while the price is under the entry")
+                    except Exception as _ee:
+                        logger.info(f"[ENCORE_LONG] {o.pair} #{o.id}: EMA{_eh}(1h) read failed ({str(_ee)[:100]}) — retried in 5 min; the stop and the trail stay")
                 if encore_params(th)['fade_gain'] <= 0:
                     m.pop('fade', None)   # (689 deep) switched off → a pending fade sale is dropped
                 tk = getattr(config.trading_config, 'taker_fee', config.trading_config.trading_fee)

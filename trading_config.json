@@ -920,6 +920,7 @@
     "encore_oi_exit_drop_pct": 0.0,
     "encore_max_hold_hours": 120.0,
     "encore_fade_exit_min_gain_pct": 30.0,
+    "encore_ema_exit_hours": 20.0,
     "market_crash_guard_enabled": true,
     "market_crash_btc_drop_pct": 5.0,
     "market_crash_drop_hours": 24.0,

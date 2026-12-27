@@ -30,6 +30,8 @@ LOCK     🔒 ENCORE_LOCK (DECISION_LOG 681, operator 2026-12-01: "yes run it, a
 🫗 FADE   (DECISION_LOG 689, re-based 2026-12-03): ENCORE_LONG now also sells on the buyers-fade exit (from +30: a 15m close with a fresh high, close above 12 h ago, net
 REBASE   buying of the last 4 h < half of the 4 h before) → the 5 × ATR walks (A5 · LOCK · LOW · the A5 control) carry it (1m rows with the volume columns) and those three
          reads count cases opened from the DL 689 deploy under fresh keys (ENCORE130:A5@689 · ENCORE_LOCK@689 · ENCORE_LOW:A5@689); the 20 % trail read is unchanged.
+🕐 EMA    (DECISION_LOG 848, re-based 2026-12-27): ENCORE_LONG now also sells a losing trade when an hourly candle closes below its EMA20 → the same walks carry it (1h bars
+REBASE   from ≈ 400 h before) and A5 · LOCK · LOW count cases opened from the DL 848 deploy under fresh keys (…@848; no @689 read was ever frozen).
 Usage: venv/bin/python -I scripts/scout_ht_encore130_677.py"""
 import json
 import os
@@ -55,8 +57,8 @@ import scout_dist_tp_shadow as _DT     # noqa: E402
 DL, KEY = 677, "ENCORE130"
 STATE = os.path.join(_R, "reports", "SCOUT_HT_ENCORE130_677.json")
 CACHE = os.path.join(_R, "reports", "backtest_cache", "scout_ht_encore130")
-MEMO, MEMO_VER = os.path.join(CACHE, "cases.json"), "v3"      # v2 = + the lock walk (DL 681) · v3 = 5 × ATR walks carry the buyers-fade exit (DL 689)
-DL_FADE, FADE_GAIN = 689, 30.0                                  # 🫗 FROZEN = encore_fade_exit_min_gain_pct: the A5 / lock / low walks run today's ENCORE exit
+MEMO, MEMO_VER = os.path.join(CACHE, "cases.json"), "v4"      # v2 = + the lock walk (DL 681) · v3 = 5 × ATR walks carry the buyers-fade exit (DL 689) · v4 = + the hourly EMA exit (DL 848)
+DL_FADE, FADE_GAIN, EMA_H, EMA_BACK_H = 848, 30.0, 20, 400       # the era of today's ENCORE exit (🫗 689 → 🕐 848) · FROZEN = encore_fade_exit_min_gain_pct / encore_ema_exit_hours
 MIN1, HOUR, DAY = E6.MIN1, E6.HOUR, E6.DAY
 VOL_CUT, SL, HOLD_H, WIN_H, DRAWS, STALE_H = 130e6, 10.0, 120, E6.WIN_H, 10, 72      # FROZEN
 DL_LOW, KEY_LOW, LOW_CUT, LOW_MID = 680, "ENCORE_LOW", 80e6, 100e6                   # FROZEN: band [80M, 130M), 5 × ATR decides
@@ -102,6 +104,29 @@ def fade_first(A, i, n, E, gain=FADE_GAIN):
     return None
 
 
+def ema_first(A, i, n, E, h1, length=EMA_H):
+    """🕐 (DL 848) the first bar (relative to i) closing an hour whose close is below its EMA AND below the entry — services.encore.ema_line / ema_exit. h1 = closed
+    1h rows (open ms, o, h, l, c …) from ≈ 400 h before the entry to the end of the path; None / too short → None (no fire). PURE."""
+    b = sorted({int(r[0]): float(r[4]) for r in h1 or ()}.items())
+    if len(b) < length + 1:
+        return None
+    T, c = np.array([x[0] for x in b], "int64") + HOUR, np.array([x[1] for x in b])
+    e = pd.Series(c).ewm(span=length, adjust=False).mean().values
+    ok = (T > A["t"][i]) & (c < e) & (c < E) & (np.arange(len(c)) >= length)
+    for x in T[ok]:
+        j = int(np.searchsorted(A["t"], x - MIN1))
+        if j < n and int(A["t"][j]) == x - MIN1:
+            return j - i
+    return None
+
+
+def hours_of(A):
+    """closed 1h rows out of 1m arrays (whole hours only) — tests / callers without 1h klines. PURE."""
+    b = A["t"] // HOUR
+    u, st, k = np.unique(b, return_index=True, return_counts=True)
+    return [[int(x) * HOUR, 0, 0, 0, float(A["c"][s + m - 1])] for x, s, m in zip(u, st, k) if (A["t"][s + m - 1] + MIN1) % HOUR == 0]
+
+
 def vol24(A, q_ms):
     """$ volume of the 1,440 closed minutes before q (base volume × close). None = more than 40 minutes missing."""
     i, j = np.searchsorted(A["t"], [int(q_ms) - DAY, int(q_ms)])
@@ -128,8 +153,9 @@ def atr1h(A):
     return pd.Series(v).ffill().shift(1).values
 
 
-def walk(A, q_ms, kind, k, atr=None, lock=None, fade=None):
-    """lock = (arm %, floor net %): once the best high of an earlier minute is ≥ +arm the stop is never under the floor. fade = the buyers-fade arm % (🫗 DL 689,
+def walk(A, q_ms, kind, k, atr=None, lock=None, fade=None, h1=None):
+    """h1 = 1h rows: 🕐 the hourly EMA exit (DL 848) runs too (why 'ema', sold at the next 1m open, as the fade); None = without it.
+    lock = (arm %, floor net %): once the best high of an earlier minute is ≥ +arm the stop is never under the floor. fade = the buyers-fade arm % (🫗 DL 689,
     today's ENCORE exit on top of the trail): a fire before the line is hit sells at the next 1m open (why 'fade'), as the study; rows without the volume columns never
     fire it. one ENCORE position from the 1m bar opening at q_ms → dict(net ex-funding, why, E, t_out) | None = pending / no ATR. PURE."""
     i, n = np.searchsorted(A["t"], [int(q_ms), int(q_ms) + HOLD_H * HOUR])
@@ -152,9 +178,11 @@ def walk(A, q_ms, kind, k, atr=None, lock=None, fade=None):
     if fade and "qv" not in A:
         return None                                                          # (690 deep) never price today's exit without the fade: no volume columns = unpriced
     fz = fade_first(A, i, n, E, fade) if fade else None
-    if fz is not None and (not len(z) or int(z[0]) > fz) and fz + 1 < len(h):
-        x = fz + 1
-        px, why = float(o[x]), "fade"
+    ez = ema_first(A, i, n, E, h1) if h1 is not None else None
+    sg = min([(x, w) for x, w in ((fz, "fade"), (ez, "ema")) if x is not None], default=None)
+    if sg is not None and (not len(z) or int(z[0]) > sg[0]) and sg[0] + 1 < len(h):
+        x, why = sg[0] + 1, sg[1]
+        px = float(o[x])
     elif len(z):
         x, px = int(z[0]), None
         px, why = min(st[x], o[x]), ("lock" if lock is not None and st[x] > max(ln[x], hs) else "trail" if ln[x] > hs else "stop")
@@ -166,20 +194,20 @@ def walk(A, q_ms, kind, k, atr=None, lock=None, fade=None):
     return dict(net=(px / E - 1) * 100 - E6.FEE - E6.FEE * px / E, why=why, E=E, t_out=int(A["t"][i + x]))
 
 
-def control(A, pair, touch_ms, q_ms, atr):
+def control(A, pair, touch_ms, q_ms, atr, h1=None):
     """→ {exit: mean net ex-funding of DRAWS random minutes of [trigger, max(trigger + 1 h, touch + 24 h))} (None = no draw priced)."""
     m0 = int(touch_ms) // MIN1 * MIN1
     lo = int((int(q_ms) - m0) // MIN1)
     off = np.random.default_rng(zlib.crc32(f"{pair}|{m0}".encode())).integers(lo, max(lo + 60, WIN_H * 60), DRAWS)
     out = {}
     for x, (kind, k) in EXITS.items():
-        w = [walk(A, m0 + int(q) * MIN1, kind, k, atr, fade=(FADE_GAIN if x == "A5" else None)) for q in off]
+        w = [walk(A, m0 + int(q) * MIN1, kind, k, atr, fade=(FADE_GAIN if x == "A5" else None), h1=(h1 if x == "A5" else None)) for q in off]
         w = [q["net"] for q in w if q is not None]
         out[x] = float(np.mean(w)) if w else None
     return out
 
 
-def price_case(s, now_ms, bud, bars_fn=None, funding_fn=None):
+def price_case(s, now_ms, bud, bars_fn=None, funding_fn=None, h1_fn=None):
     """s as scout_ht_encore_668.price_case. → 'NO_TP' · 'PENDING' · 'NOT_EVALUABLE: …' · dict(hit = False: never +10 %) ·
     dict(hit = True, vol = 24 h $, T20 = {...}, A5 = {...}, c = control)."""
     get = bars_fn or (lambda p, a, b: E6._bars(p, a, b, now_ms, bud, full=True))   # 🫗 (689) volume columns for the fade walk
@@ -216,9 +244,13 @@ def price_case(s, now_ms, bud, bars_fn=None, funding_fn=None):
         return "PENDING" if not stale else "NOT_EVALUABLE: no exit path"
     A = arrays(sorted({int(x[0]): x for x in list(b) + list(more)}.values(), key=lambda x: int(x[0])))
     atr = atr1h(A)
+    h0 = touch // HOUR * HOUR - EMA_BACK_H * HOUR                            # 🕐 (848) the EMA needs its own history; a page holds 400 + 24 + 120 + 2 h
+    h1 = (h1_fn(s["pair"], h0) if h1_fn else hours_of(A) if bars_fn else LS.fapi_klines(s["pair"], "1h", h0, EMA_BACK_H + WIN_H + HOLD_H + 2, bud, CACHE, now_ms, fetch=True))
+    if not h1:
+        return "PENDING" if not stale else "NOT_EVALUABLE: no hourly bars"
     fund = funding_fn or (lambda p, a, z: _FB.funding_sum_pct(p, a, z, bud, now_ms))
     for x, (kind, k) in EXITS.items():
-        w = walk(A, q, kind, k, atr, fade=(FADE_GAIN if x == "A5" else None))
+        w = walk(A, q, kind, k, atr, fade=(FADE_GAIN if x == "A5" else None), h1=(h1 if x == "A5" else None))
         if w is None:
             return "PENDING" if not stale else "NOT_EVALUABLE: no complete exit path"
         fs = fund(s["pair"], q, w["t_out"])
@@ -230,10 +262,10 @@ def price_case(s, now_ms, bud, bars_fn=None, funding_fn=None):
         w["n"] = w["net"] + w["funding"]
         out[x] = w
     if out["vol"] >= VOL_CUT:                                                # the lock walk never touches the other reads: unread = LK None, retried, held by its own line
-        w = walk(A, q, *EXITS["A5"], atr, (LOCK_ARM, LOCK_FLOOR), fade=FADE_GAIN)
+        w = walk(A, q, *EXITS["A5"], atr, (LOCK_ARM, LOCK_FLOOR), fade=FADE_GAIN, h1=h1)
         fs = None if w is None else (-out["A5"]["funding"] if w["t_out"] == out["A5"]["t_out"] else fund(s["pair"], q, w["t_out"]))
         out["LK"] = None if fs is None else dict(w, funding=float(-fs), n=w["net"] + float(-fs))
-    out["c"] = control(A, s["pair"], touch, q, atr)
+    out["c"] = control(A, s["pair"], touch, q, atr, h1)
     return out
 
 
@@ -423,8 +455,8 @@ def report(frame=None, blocked=None, since_ms=None, era_ms=None, state_path=STAT
     lo = lambda xs: [x for x in xs if x["vol"] < VOL_CUT]
     L.append(f"  FORWARD (HT setups opened ≥ {pd.Timestamp(int(since_ms), unit='ms'):%Y-%m-%d %H:%M} UTC) that touched +6 and closed ≥ +10 %: {len(fwd)} · ≥ $130M {len(hi(fwd))} · never ≥ +10 in 24 h {no_up}"
              f" · refused setups that never touched +6 {not_tp}" + (f" · ≥ {pend} pending (the read waits at the first; a case needs 6 days)" if pend else "") + (f" · not evaluable {ne}" if ne else ""))
-    # 🫗 (DL 689) re-based 2026-12-03: today's ENCORE exit = 5 × ATR + the buyers-fade exit from +30 → every 5 × ATR read (A5 · LOCK · LOW) walks it and counts
-    # cases opened from the DL 689 deploy under a fresh key (…@689); the 20 % trail read is unchanged (its exit did not change). Earlier A5 cases: info only.
+    # 🕐 (DL 848, before it 🫗 DL 689) today's ENCORE exit = 5 × ATR + the buyers-fade exit from +30 + the hourly EMA20 while losing → every 5 × ATR read (A5 · LOCK · LOW) walks it and counts
+    # cases opened from the DL 848 deploy under a fresh key (…@848); the 20 % trail read is unchanged (its exit did not change). Earlier A5 cases: info only.
     fade_ms = _GK.dl_deploy_ms(DL_FADE, lag_min=10, label=KEY + " fade") if fade_ms is None else fade_ms
     if fade_ms is None:
         L.append(f"  🫗 ⚠ the DECISION_LOG {DL_FADE} commit is not in git yet — the 5 × ATR reads (A5 · LOCK · LOW) count nothing.")
@@ -434,7 +466,7 @@ def report(frame=None, blocked=None, since_ms=None, era_ms=None, state_path=STAT
         src = hi(fwd) if ex != "A5" else [x for x in hi(fwd) if x["te"] >= fade_ms]
         d, sh = one_per_coin(src, ex)
         f1 = rows_of(d, ex)
-        L.append(f"  **{NAMES[ex]}**{' + 🫗 buyers-fade exit from +%g (DL %d; cases ≥ %s UTC, re-based)' % (FADE_GAIN, DL_FADE, pd.Timestamp(fade_ms, unit='ms').strftime('%Y-%m-%d %H:%M')) if ex == 'A5' and fade_ms < 4_102_444_800_000 else ''}"
+        L.append(f"  **{NAMES[ex]}**{' + 🫗 buyers-fade exit from +%g + 🕐 hourly EMA20 while losing (DL %d; cases ≥ %s UTC, re-based)' % (FADE_GAIN, DL_FADE, pd.Timestamp(fade_ms, unit='ms').strftime('%Y-%m-%d %H:%M')) if ex == 'A5' and fade_ms < 4_102_444_800_000 else ''}"
                  f" · DECIDING (≥ $130M, real + refused; {sh} overlap dropped): {E6.line_text(f1)}")
         if ex == "A5":
             L.append(f"     before the DL {DL_FADE} re-base (info, never deciding, today's exit): {E6.line_text(rows_of(one_per_coin([x for x in hi(fwd) if x['te'] < fade_ms], ex)[0], ex))}")
@@ -442,24 +474,24 @@ def report(frame=None, blocked=None, since_ms=None, era_ms=None, state_path=STAT
             L.append(f"     {nm}: {E6.line_text([r for r in f1 if r['kind'] == kd])}")
         L.append(f"     control group < $130M (never traded): {E6.line_text(rows_of(one_per_coin(lo(fwd), ex)[0], ex))}")
         L.append(f"     in-sample real fills ≥ $130M (never deciding, incl. EVAA 11-29): {E6.line_text(rows_of(one_per_coin(hi(ins), ex)[0], ex))}")
-        freeze_read(L, st, state_path, f"{KEY}:{ex}" + ("@689" if ex == "A5" else ""), f1, [o for o in ne_o if ex != "A5" or o >= fade_ms], bud, newest, newest_dec, now_ms,
+        freeze_read(L, st, state_path, f"{KEY}:{ex}" + ("@848" if ex == "A5" else ""), f1, [o for o in ne_o if ex != "A5" or o >= fade_ms], bud, newest, newest_dec, now_ms,
                     priced=(None if ex != "A5" else [o for o in ok_te if o >= fade_ms]))
     lock_ms = _GK.dl_deploy_ms(DL_LOCK, lag_min=10, label=KEY_LOCK) if lock_ms is None else lock_ms
     if lock_ms is None:
         L.append(f"  🔒 {KEY_LOCK}: ⚠ NOT EVALUABLE — the DECISION_LOG {DL_LOCK} commit is not in git yet; nothing is counted.")
     else:
-        lk = max(int(lock_ms), int(since_ms), fade_ms)   # 🫗 (689) re-based
+        lk = max(int(lock_ms), int(since_ms), fade_ms)   # 🕐 (848) re-based
         pool, left, wait = lock_pool([x for x in hi(fwd) if x["te"] >= lk], now_ms)
         L.append(f"  🔒 **{KEY_LOCK} (DECISION_LOG {DL_LOCK}) — 5 × ATR + 🫗 fade vs the same + stop at +{LOCK_FLOOR:g} once +{LOCK_ARM:g} was reached (≥ $130M, cases ≥ {pd.Timestamp(lk, unit='ms'):%Y-%m-%d %H:%M} UTC, two books, alert only)**: {lock_text(pool)}"
                  + (f" · left out {left} (lock funding never read)" if left else "") + (" · waits at a case whose lock funding is unread" if wait else ""))
         for kd, nm in (("REAL", "real HT sales"), ("REFUSED", "refused by HT's filters")):
             L.append(f"     {nm}: {lock_text([x for x in pool if x['kind'] == kd])}")
-        freeze_read(L, st, state_path, KEY_LOCK + "@689", one_per_coin(pool, "A5")[0], ne_o=[o for o in ne_o if o >= lk], bud=bud, newest=newest, newest_dec=newest_dec, now_ms=now_ms,
+        freeze_read(L, st, state_path, KEY_LOCK + "@848", one_per_coin(pool, "A5")[0], ne_o=[o for o in ne_o if o >= lk], bud=bud, newest=newest, newest_dec=newest_dec, now_ms=now_ms,
                     priced=[o for o in ok_te if o >= lk], read=lambda _f1: lock_verdict(pool))
     low_ms = _GK.dl_deploy_ms(DL_LOW, lag_min=10, label=KEY_LOW) if low_ms is None else low_ms
     if low_ms is None:
         return L + [f"  🔉 {KEY_LOW} ($80–130M): ⚠ NOT EVALUABLE — the DECISION_LOG {DL_LOW} commit is not in git yet; nothing is counted.", ""]
-    low_ms = max(int(low_ms), int(since_ms), fade_ms)   # 🫗 (689) re-based
+    low_ms = max(int(low_ms), int(since_ms), fade_ms)   # 🕐 (848) re-based
     band = [x for x in fwd if x["te"] >= low_ms and LOW_CUT <= x["vol"] < VOL_CUT]
     d, sh = one_per_coin(band, "A5")
     f1 = rows_of(d, "A5")
@@ -470,7 +502,7 @@ def report(frame=None, blocked=None, since_ms=None, era_ms=None, state_path=STAT
     for nm, xs in (("$80–100M", [x for x in band if x["vol"] < LOW_MID]), ("$100–130M", [x for x in band if x["vol"] >= LOW_MID])):
         L.append(f"     {nm} (info): {E6.line_text(rows_of(one_per_coin(xs, 'A5')[0], 'A5'))}")
     L.append(f"     20 % trail (info): {E6.line_text(rows_of(one_per_coin(band, 'T20')[0], 'T20'))}")
-    freeze_read(L, st, state_path, KEY_LOW + ":A5@689", f1, [o for o in ne_o if o >= low_ms], bud, newest, newest_dec, now_ms, LOW_NAME, priced=[o for o in ok_te if o >= low_ms])
+    freeze_read(L, st, state_path, KEY_LOW + ":A5@848", f1, [o for o in ne_o if o >= low_ms], bud, newest, newest_dec, now_ms, LOW_NAME, priced=[o for o in ok_te if o >= low_ms])
     return L + [""]
 
 

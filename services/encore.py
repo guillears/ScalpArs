@@ -9,6 +9,7 @@ After a WILLY_HT setup has touched +6 % net before −4 % net (within 24 h) the 
   ⑤ LONG at market, −10 % net stop, trail = best price − 5 × ATR(1h) (mean true range of the last 14 closed hours, refreshed each hour — the line may widen again,
      exactly as tested), 5 days. The open-interest exit (coins down ≥ 8 % in 4 h once the best gain is ≥ +100 %) is OFF (operator 12-01: "we want to catch the EVAAs"):
      SHADOW only — the moment it would have sold and the net % there are stamped on the order (encore_oi_shadow_at / _pnl).
+  ⑥ 🕐 (DECISION_LOG 848) a LOSING trade is sold at market when an hourly candle closes below its EMA20 (1h) — see ema_line / ema_exit; the −10 % stop stays behind it.
 Evidence (reports/ENCORE_OOS_2026-12-01.md · ENCORE_FINAL_2026-12-01.csv; turnover ≥ 1, after ③ ④, one position per coin, this exit): 2025–26 109 · 33 % · +10.4
 (without best 3 +4.7; in-sample) · 2021-12 → 2024-12 48 · 50 % · +6.5 (+3.3) — optimistic: CHURN was confirmed on those same rows (first unseen look, before it: 54 ·
 +5.0, +2.1); + unknown supply 158 · +2.4 (+0.7). Setups HT's filters refused 80 · +5.2 (+0.6) / 42 · +4.6 (+1.6). Giants carry it; losing streaks ≥ 10.
@@ -29,10 +30,10 @@ ATR_N = 14
 OI_WIN_MS, OI_TOL_MS, OI_LAG_MAX_MS = 4 * HOUR_MS, 15 * MIN_MS, 30 * MIN_MS
 HT_FILTERS = ("WILLY_FAILED_SPIKE", "WILLY_HT_FAILED_SPIKE", "WILLY_HT_NEAR_HIGH", "WILLY_HT_BURST_REJECTION", "WILLY_HT_PREMIUM_GAP")   # 🫧 (804) premium gap = an HT entry filter too
 
-DEFAULTS = dict(up=10.0, min_vol=130e6, churn_taker=0.503, churn_vol=1.613, stop=10.0, atr_k=5.0, oi_gain=100.0, oi_drop=0.0, max_hold_h=120.0, invest=0.75, lev=0.25, fade_gain=30.0)
+DEFAULTS = dict(up=10.0, min_vol=130e6, churn_taker=0.503, churn_vol=1.613, stop=10.0, atr_k=5.0, oi_gain=100.0, oi_drop=0.0, max_hold_h=120.0, invest=0.75, lev=0.25, fade_gain=30.0, ema_h=20.0)
 FIELDS = dict(up='encore_up_pct', min_vol='encore_min_vol_usd', churn_taker='encore_churn_taker_max', churn_vol='encore_churn_vol_mult', stop='encore_stop_pct',
               atr_k='encore_atr_trail_mult', oi_gain='encore_oi_exit_min_gain_pct', oi_drop='encore_oi_exit_drop_pct', max_hold_h='encore_max_hold_hours',
-              invest='encore_invest_mult', lev='encore_lev_mult', fade_gain='encore_fade_exit_min_gain_pct')
+              invest='encore_invest_mult', lev='encore_lev_mult', fade_gain='encore_fade_exit_min_gain_pct', ema_h='encore_ema_exit_hours')
 _RANGES = dict(up=("a number > 6 and ≤ 100 (% above HT's entry)", lambda x: 6 < x <= 100), min_vol=("a number ≥ 0 (USD)", lambda x: x >= 0),
                churn_taker=("a number ≥ 0 and < 1 (market-buy share; 0 = skip rule off)", lambda x: 0 <= x < 1),
                churn_vol=("a number > 0 and ≤ 20 (× the 7-day daily mean)", lambda x: 0 < x <= 20),
@@ -40,7 +41,8 @@ _RANGES = dict(up=("a number > 6 and ≤ 100 (% above HT's entry)", lambda x: 6 
                oi_gain=("a number ≥ 0 and ≤ 1000 (%)", lambda x: 0 <= x <= 1000), oi_drop=("a number ≥ 0 and < 100 (%; 0 = the exit is off)", lambda x: 0 <= x < 100),
                max_hold_h=("a number > 0 and ≤ 240 (hours)", lambda x: 0 < x <= 240),
                invest=("a number > 0 and ≤ 1", lambda x: 0 < x <= 1.0), lev=("a number > 0 and ≤ 1", lambda x: 0 < x <= 1.0),
-               fade_gain=("0 (the buyers-fade exit is off) or a number ≥ 10 and ≤ 1000 (% best price gain)", lambda x: x == 0 or 10 <= x <= 1000))
+               fade_gain=("0 (the buyers-fade exit is off) or a number ≥ 10 and ≤ 1000 (% best price gain)", lambda x: x == 0 or 10 <= x <= 1000),
+               ema_h=("0 (the hourly EMA exit is off) or a whole number ≥ 10 and ≤ 100 (hours)", lambda x: x == 0 or (10 <= x <= 100 and x == int(x))))
 
 REAL, REFUSED_KIND = "REAL", "REFUSED"
 WAIT_TOUCH, WAIT_UP, ST_OPENED, ST_BLOCKED, ST_REFUSED, ST_ENDED = "WAIT_TOUCH", "WAIT_UP", "OPENED", "BLOCKED", "REFUSED", "ENDED"
@@ -50,6 +52,8 @@ B_NO_DATA, B_VOL, B_CHURN, B_PAIR_HELD, B_LATE, B_BOOK_FULL, B_OPEN_REFUSED = ("
 E_STOP, E_TIME, E_NO_UP, E_HT_OTHER, E_OLD = "NO_TOUCH_STOP", "NO_TOUCH_TIME", "NO_UP10", "HT_NOT_TP", "EXPIRED"
 R_STOP, R_TRAIL, R_OI, R_TIME = "STOP_LOSS", "ENCORE_TRAIL", "ENCORE_OI", "MAX_HOLD_TIME"
 R_FADE = "ENCORE_FADE"                   # 🫗 (DL 689) the buyers-fade exit
+R_EMA = "ENCORE_EMA"                     # 🕐 (DL 848) a losing trade whose hourly candle closed below its EMA20
+EMA_BARS = 400                           # closed 1h bars read (the study's history; the EMA's start no longer matters)
 # 🫗 (DL 689) buyers-fade exit — the DL 677 frozen cell cvd_div@30 (scripts/ENCORE_EXIT_2026-12-01.py, confirmed on 2021–24 unseen +0.53 p 0.05), read on each 15m close
 FADE_NEW_HIGH_MIN, FADE_WIN_MIN, FADE_CLOSE_BACK_MIN, FADE_MIN_HELD_MIN = 15, 240, 720, 30
 FADE_BARS = FADE_CLOSE_BACK_MIN + 1      # 1m bars needed (≤ 1000 fetched)
@@ -266,8 +270,8 @@ def peak_price(entry_px, qty, entry_fee, peak_pnl, taker_rate) -> Optional[float
 
 
 def encore_exit_for(entry_px, price, qty, entry_fee, pnl_pct, peak_pnl, held_minutes, th, atr=None, oi_exit=False, taker_rate=0.00045) -> Tuple[bool, str, Optional[float]]:
-    """(close, reason, line as net %): pnl ≤ −stop → STOP_LOSS · price ≤ best − k × ATR(1h) → ENCORE_TRAIL · the pass's exit flag → ENCORE_OI / ENCORE_FADE (oi_exit = True
-    or the reason string) · 5 days → MAX_HOLD_TIME.
+    """(close, reason, line as net %): pnl ≤ −stop → STOP_LOSS · price ≤ best − k × ATR(1h) → ENCORE_TRAIL · the pass's exit flag → ENCORE_OI / ENCORE_FADE / ENCORE_EMA
+    (oi_exit = True or the reason string; 🕐 ENCORE_EMA sells only while the price is under the entry — never a trade in profit) · 5 days → MAX_HOLD_TIME.
     No readable ATR → the stop alone protects (the trail can only be tighter or wider than it, never instead of it)."""
     p = encore_params(th)
     try:
@@ -280,7 +284,10 @@ def encore_exit_for(entry_px, price, qty, entry_fee, pnl_pct, peak_pnl, held_min
             ln = pk - p['atr_k'] * a
             if ln > 0 and px <= ln:
                 return True, R_TRAIL, (ln / e - 1) * 100.0
-        if oi_exit:
+        if oi_exit == R_EMA:
+            if px and e and 0 < px < e:
+                return True, R_EMA, pnl
+        elif oi_exit:
             return True, (oi_exit if oi_exit in (R_OI, R_FADE) else R_OI), pnl
         if held_minutes is not None and float(held_minutes) >= p['max_hold_h'] * 60.0:
             return True, R_TIME, pnl
@@ -342,6 +349,28 @@ def buyers_fade(rows1m, T, entry_px, opened_ms, th) -> Tuple[bool, Optional[Dict
         return bool(gain >= g and new_high and up12 and p4 > 0 and n4 < 0.5 * p4), d
     except (TypeError, ValueError, IndexError):
         return False, None
+
+
+def ema_line(rows1h, T, n) -> Tuple[Optional[float], Optional[float]]:
+    """🕐 (DL 848) (close, EMA n) of the last hourly candle, the one closing at T (ms, a full hour), from raw 1h klines — closed bars only. The EMA is the plain one
+    (weight 2 / (n + 1), started on the first bar given), as the study. (None, None) = unreadable, fewer than n + 1 hours, or the last candle is not there. Pure."""
+    try:
+        n, T = int(n), int(T)
+        b = sorted({int(r[0]): float(r[4]) for r in rows1h or () if int(r[0]) + HOUR_MS <= T}.items())
+        if n < 1 or len(b) < n + 1 or b[-1][0] + HOUR_MS != T or not all(math.isfinite(c) and c > 0 for _, c in b):
+            return None, None
+        k, e = 2.0 / (n + 1), b[0][1]
+        for _, c in b[1:]:
+            e += k * (c - e)
+        return b[-1][1], e
+    except (TypeError, ValueError, IndexError):
+        return None, None
+
+
+def ema_exit(close, ema, entry_px) -> bool:
+    """🕐 (DL 848) the hourly candle closed below its EMA AND below the entry price. Unreadable → False (the stop and the trail stay). Pure."""
+    c, m, e = _fin(close), _fin(ema), _fin(entry_px)
+    return bool(c and m and e and c < m and c < e)
 
 
 def max_hold_minutes(th) -> int:

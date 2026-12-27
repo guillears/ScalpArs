@@ -8,7 +8,7 @@ manual entry, the edit of an open trade AND the text on the screen all come from
                    entry (min(N × ATR(15m), cap)), converted to the net unit.
   WILLY            services.frenzy.frenzy_willy_exit_for on the row's own target / runner stamps (the sleeve's function; the target sells at
                    market on the touch — a manual row rests no limit for it, its target changes with the trade's age).
-  ENCORE           services.encore.encore_exit_for (stop · ATR(1h) trail · buyers fade); the ATR is stored on the row and refreshed by the pass.
+  ENCORE           services.encore.encore_exit_for (stop · ATR(1h) trail · buyers fade · hourly EMA while losing); the ATR is stored on the row and refreshed by the pass.
 Every mode has the sleeve's own time limit, counted from the row's opened_at (an import: from the import)."""
 import math
 from typing import Dict, Optional, Tuple
@@ -23,7 +23,7 @@ SIDE = {"HT": "LONG", "WILLY": "LONG", "ENCORE": "LONG", "EXH": "SHORT", "DIST":
 LABEL = {"HT": "HT exit", "WILLY": "WILLY exit", "ENCORE": "ENCORE exit", "EXH": "EXH exit", "DIST": "DIST exit"}
 FADE_REASON = "MANUAL_FADE"
 _WILLY_REASONS = {"FRENZY_TP": "MANUAL_TP", "WILLY_LATE_TP": "MANUAL_TP", "WILLY_RUNNER_TRAIL": "MANUAL_TRAIL", "MAX_HOLD_TIME": "MAX_HOLD_TIME"}
-_ENCORE_REASONS = {_enc.R_TRAIL: "MANUAL_TRAIL", _enc.R_FADE: FADE_REASON, _enc.R_OI: FADE_REASON, _enc.R_TIME: "MAX_HOLD_TIME"}
+_ENCORE_REASONS = {_enc.R_TRAIL: "MANUAL_TRAIL", _enc.R_EMA: "MANUAL_EMA", _enc.R_FADE: FADE_REASON, _enc.R_OI: FADE_REASON, _enc.R_TIME: "MAX_HOLD_TIME"}
 
 
 def _f(v) -> Optional[float]:
@@ -178,6 +178,8 @@ def texts(th, p, entry_px) -> Dict[str, str]:
                           f"({q['atr_k']:g} × hourly ATR) below its best level")
         if q['fade_gain'] > 0:
             out['tp_note'] += f", or when buying fades after a gain of +{q['fade_gain']:g} %"
+        if q['ema_h'] > 0:
+            out['sl_note'] = f"or earlier: while the trade is losing, when an hourly candle closes below its {q['ema_h']:g}-hour average (EMA{q['ema_h']:g})"
     elif m in ("EXH", "DIST"):
         out['sl_note'] = "from the coin's volatility now"
     return out

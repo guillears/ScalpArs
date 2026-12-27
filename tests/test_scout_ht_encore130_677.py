@@ -166,7 +166,7 @@ def test_report_gate_groups_and_freeze_per_exit(tmp_path, monkeypatch):
     txt, st = run(tmp_path, monkeypatch, [case(i) for i in range(30)] + [case(40 + i, n=-9.0, vol=50e6) for i in range(30)])
     assert "≥ $130M 30" in txt and txt.count("FROZEN") == 2
     d = json.load(open(st))
-    assert d["ENCORE130:T20"]["verdict"] == d["ENCORE130:A5@689"]["verdict"] == "PAPER_CANDIDATE"
+    assert d["ENCORE130:T20"]["verdict"] == d["ENCORE130:A5@848"]["verdict"] == "PAPER_CANDIDATE"
     txt, _ = run(tmp_path, monkeypatch, [case(i, n=-9.0) for i in range(30)])
     assert txt.count("PAPER_CANDIDATE") == 2                               # frozen once
 
@@ -217,7 +217,7 @@ def test_low_constants_are_frozen():
 def test_low_band_edges_and_candidate_name(tmp_path, monkeypatch):
     txt, st = run(tmp_path, monkeypatch, [case(i, vol=80e6 if i % 2 else 129.9e6) for i in range(30)], low_ms=0)
     d = low(st)
-    assert d["ENCORE_LOW:A5@689"]["verdict"] == "LOWER_FLOOR_CANDIDATE" and set(d) == {"ENCORE_LOW:A5@689"}
+    assert d["ENCORE_LOW:A5@848"]["verdict"] == "LOWER_FLOOR_CANDIDATE" and set(d) == {"ENCORE_LOW:A5@848"}
     for i, v in enumerate((79.9e6, 130e6)):                                  # outside the band: never counted
         sub = tmp_path / str(i)
         sub.mkdir()
@@ -229,9 +229,9 @@ def test_low_losers_keep_130m_and_giant_extends(tmp_path, monkeypatch):
     (tmp_path / "a").mkdir()
     (tmp_path / "b").mkdir()
     _, st = run(tmp_path / "a", monkeypatch, [case(i, n=-4.0, vol=90e6) for i in range(30)], low_ms=0)
-    assert low(st)["ENCORE_LOW:A5@689"]["verdict"] == "KEEP_130M"
+    assert low(st)["ENCORE_LOW:A5@848"]["verdict"] == "KEEP_130M"
     _, st = run(tmp_path / "b", monkeypatch, [case(i, n=-3.0, vol=90e6) for i in range(29)] + [case(29, n=200.0, vol=90e6)], low_ms=0)
-    assert set(low(st)) == {"ENCORE_LOW:A5@689:stage1"}
+    assert set(low(st)) == {"ENCORE_LOW:A5@848:stage1"}
 
 
 def test_low_counts_only_its_own_era_and_waits_for_its_commit(tmp_path, monkeypatch):
@@ -256,9 +256,9 @@ def sub(tmp_path, name):
 
 def test_low_is_decided_by_5xatr_not_by_the_20_trail(tmp_path, monkeypatch):
     _, st = run(sub(tmp_path, "a"), monkeypatch, [split(i, 5.0, -4.0) for i in range(30)], low_ms=0)
-    assert low(st)["ENCORE_LOW:A5@689"]["verdict"] == "KEEP_130M" and "floor stays at $130M" in low(st)["ENCORE_LOW:A5@689"]["detail"]
+    assert low(st)["ENCORE_LOW:A5@848"]["verdict"] == "KEEP_130M" and "floor stays at $130M" in low(st)["ENCORE_LOW:A5@848"]["detail"]
     _, st = run(sub(tmp_path, "b"), monkeypatch, [split(i, -4.0, 5.0) for i in range(30)], low_ms=0)
-    assert low(st)["ENCORE_LOW:A5@689"]["verdict"] == "LOWER_FLOOR_CANDIDATE" and "paper sleeve" not in low(st)["ENCORE_LOW:A5@689"]["detail"]
+    assert low(st)["ENCORE_LOW:A5@848"]["verdict"] == "LOWER_FLOOR_CANDIDATE" and "paper sleeve" not in low(st)["ENCORE_LOW:A5@848"]["detail"]
 
 
 def test_low_never_changes_the_130m_read(tmp_path, monkeypatch):
@@ -266,14 +266,14 @@ def test_low_never_changes_the_130m_read(tmp_path, monkeypatch):
     _, s1 = run(sub(tmp_path, "a"), monkeypatch, big)
     _, s2 = run(sub(tmp_path, "b"), monkeypatch, big + [case(40 + i, n=-4.0, vol=90e6) for i in range(30)], low_ms=0)
     hi = lambda p: {k: v for k, v in json.load(open(p)).items() if k.startswith("ENCORE130")}
-    assert hi(s1) == hi(s2) and set(hi(s1)) == {"ENCORE130:T20", "ENCORE130:A5@689"} and low(s2)["ENCORE_LOW:A5@689"]["verdict"] == "KEEP_130M"
+    assert hi(s1) == hi(s2) and set(hi(s1)) == {"ENCORE130:T20", "ENCORE130:A5@848"} and low(s2)["ENCORE_LOW:A5@848"]["verdict"] == "KEEP_130M"
 
 
 def test_low_freezes_once_and_defers_on_stale_or_corrupt(tmp_path, monkeypatch):
     d = sub(tmp_path, "a")
     run(d, monkeypatch, [case(i, vol=90e6) for i in range(30)], low_ms=0)
     txt, st = run(d, monkeypatch, [case(i, n=-9.0, vol=90e6) for i in range(30)], low_ms=0)
-    assert low(st)["ENCORE_LOW:A5@689"]["verdict"] == "LOWER_FLOOR_CANDIDATE"
+    assert low(st)["ENCORE_LOW:A5@848"]["verdict"] == "LOWER_FLOOR_CANDIDATE"
     txt, st = run(sub(tmp_path, "b"), monkeypatch, [case(i, vol=90e6) for i in range(30)], low_ms=0, newest=pd.Timestamp("2026-12-04"))
     assert low(st) == {} and "freezing deferred" in txt
     p = tmp_path / "bad.json"
@@ -295,7 +295,7 @@ def test_low_second_stage_at_60(tmp_path, monkeypatch):
     xs = [case(i, n=-3.0, vol=90e6) for i in range(29)] + [case(29, n=200.0, vol=90e6)]
     run(tmp_path, monkeypatch, xs, low_ms=0)
     _, st = run(tmp_path, monkeypatch, xs + [case(30 + i, n=8.0, vol=90e6) for i in range(30)], low_ms=0)
-    assert low(st)["ENCORE_LOW:A5@689"]["verdict"] == "LOWER_FLOOR_CANDIDATE"
+    assert low(st)["ENCORE_LOW:A5@848"]["verdict"] == "LOWER_FLOOR_CANDIDATE"
 
 
 def test_low_unreadable_share_is_of_every_priced_setup(tmp_path, monkeypatch):
@@ -364,18 +364,18 @@ def test_streak_and_drawdown():
 def test_lock_verdict_rules(tmp_path, monkeypatch):
     up = [lk(i, -8.0 if i % 2 else 20.0, 5.0 if i % 2 else 20.0) for i in range(30)]
     _, st = run(sub(tmp_path, "a"), monkeypatch, up, lock_ms=0)
-    assert lkd(st)["ENCORE_LOCK@689"]["verdict"] == "LOCK_CANDIDATE"
+    assert lkd(st)["ENCORE_LOCK@848"]["verdict"] == "LOCK_CANDIDATE"
     giant = up[:29] + [lk(29, 900.0, 5.0)]                                          # smoother, but one giant cut away → average worse
     _, st = run(sub(tmp_path, "b"), monkeypatch, giant, lock_ms=0)
-    assert lkd(st)["ENCORE_LOCK@689"]["verdict"] == "KEEP_5ATR"
+    assert lkd(st)["ENCORE_LOCK@848"]["verdict"] == "KEEP_5ATR"
     tie = [lk(i, [.2, -.3, -.7][i % 3], [.1, -.3, -.7][i % 3]) for i in range(30)]
     _, st = run(sub(tmp_path, "t"), monkeypatch, tie, lock_ms=0)
-    assert lkd(st)["ENCORE_LOCK@689"]["verdict"] == "KEEP_5ATR"
+    assert lkd(st)["ENCORE_LOCK@848"]["verdict"] == "KEEP_5ATR"
     _, st = run(sub(tmp_path, "c"), monkeypatch, [lk(i, 3.0, 4.0) for i in range(30)], lock_ms=0)
-    assert lkd(st)["ENCORE_LOCK@689"]["verdict"] == "KEEP_5ATR"                         # better average alone is not enough: no streak / drawdown gain
+    assert lkd(st)["ENCORE_LOCK@848"]["verdict"] == "KEEP_5ATR"                         # better average alone is not enough: no streak / drawdown gain
     worse = [lk(0, 60.0, 400.0)] + [lk(i, -1.0 if i % 2 else 2.0, -4.0 if i % 2 else 2.0) for i in range(1, 30)]
     _, st = run(sub(tmp_path, "d"), monkeypatch, worse, lock_ms=0)
-    assert lkd(st)["ENCORE_LOCK@689"]["verdict"] == "KEEP_5ATR"                         # deeper drawdown
+    assert lkd(st)["ENCORE_LOCK@848"]["verdict"] == "KEEP_5ATR"                         # deeper drawdown
 
 
 def test_lock_era_volume_freeze_once_and_not_evaluable(tmp_path, monkeypatch):
@@ -387,7 +387,7 @@ def test_lock_era_volume_freeze_once_and_not_evaluable(tmp_path, monkeypatch):
     d = sub(tmp_path, "c")
     run(d, monkeypatch, up, lock_ms=0)
     _, st = run(d, monkeypatch, [lk(i, 5.0, -9.0) for i in range(30)], lock_ms=0)
-    assert lkd(st)["ENCORE_LOCK@689"]["verdict"] == "LOCK_CANDIDATE"
+    assert lkd(st)["ENCORE_LOCK@848"]["verdict"] == "LOCK_CANDIDATE"
     txt, st = run(sub(tmp_path, "e"), monkeypatch, up, lock_ms=0, newest=pd.Timestamp("2026-12-04"))
     assert lkd(st) == {} and "freezing deferred" in txt
     monkeypatch.setattr(S._GK, "dl_deploy_ms", lambda *a, **k: None)
@@ -503,8 +503,8 @@ def test_fade_first_matches_the_bot_rule_on_random_paths():
 def test_fade_era_missing_counts_nothing(tmp_path, monkeypatch):
     monkeypatch.setattr(S._GK, "dl_deploy_ms", lambda dl, **k: None if dl == S.DL_FADE else 0)
     txt, st = run(tmp_path, monkeypatch, [case(i) for i in range(30)], fade_ms=None, lock_ms=0, low_ms=0)
-    assert "DECISION_LOG 689 commit is not in git yet" in txt and "33658" not in txt
-    assert not any(k.endswith("@689") for k in json.load(open(st)))
+    assert "DECISION_LOG 848 commit is not in git yet" in txt and "33658" not in txt
+    assert not any(k.endswith("@848") for k in json.load(open(st)))
 
 
 def test_a5_lock_low_reads_count_from_the_fade_deploy_t20_does_not(tmp_path, monkeypatch):
@@ -512,9 +512,9 @@ def test_a5_lock_low_reads_count_from_the_fade_deploy_t20_does_not(tmp_path, mon
     base = dict(frame=pd.DataFrame(), blocked=pd.DataFrame(), since_ms=0, low_ms=0, lock_ms=0, now_ms=T0 + 300 * DAYMS, bars_fn=lambda *a: [],
                 newest=pd.Timestamp("2028-01-01"), newest_dec=pd.Timestamp("2028-01-01"), state_path=st)
     txt = "\n".join(S.report(**base, fade_ms=T0 + 5 * DAYMS))
-    assert "buyers-fade exit from +30 (DL 689" in txt and "before the DL 689 re-base (info, never deciding" in txt
-    assert S.DL_FADE == 689 and S.MEMO_VER == "v3"
+    assert "hourly EMA20 while losing (DL 848" in txt and "before the DL 848 re-base (info, never deciding" in txt
+    assert S.DL_FADE == 848 and S.MEMO_VER == "v4"
     # 30 cases before the re-base: the 20 % trail freezes, the 5 × ATR (+ fade) read keeps collecting under its fresh key; LOCK / LOW count nothing
     txt, st = run(tmp_path, monkeypatch, [case(i) for i in range(30)], fade_ms=T0 + 10_000 * DAYMS, lock_ms=0, low_ms=0)
     d = json.load(open(st))
-    assert d["ENCORE130:T20"]["verdict"] == "PAPER_CANDIDATE" and not any(k.endswith("@689") for k in d)
+    assert d["ENCORE130:T20"]["verdict"] == "PAPER_CANDIDATE" and not any(k.endswith("@848") for k in d)

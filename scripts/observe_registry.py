@@ -217,11 +217,11 @@ EXIT["scout_tp_runner_636.py"] = dict(dl="636 · 647 · 794", sleeves="FRENZY_WI
     "exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 6.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,
     "exhaustion_max_hold_hours": 24.0})
 # 🔁💰 (677) ENCORE130 = the same +6 touches with the ≥ $130M volume gate (+ 🔉 ENCORE_LOW $80–130M, DL 680 · 🔒 ENCORE_LOCK, DL 681) → the same exit pins
-EXIT["scout_ht_encore130_677.py"] = dict(dl="677 · 689 · 690", sleeves="FRENZY_WILLY_HT (+6 touches, ≥ $130M)", walks=dict({
+EXIT["scout_ht_encore130_677.py"] = dict(dl="677 · 689 · 690 · 848", sleeves="FRENZY_WILLY_HT (+6 touches, ≥ $130M)", walks=dict({
     "frenzy_willy_ht_tp_pct": 6.0, "frenzy_willy_ht_high_target_enabled": False, "frenzy_willy_ht_late_tp_enabled": False,
     "frenzy_willy_ht_max_hold_minutes": 1440.0, "frenzy_willy_stop_pct": 4.0}, encore_stop_pct=10.0, encore_atr_trail_mult=5.0,
                                                                                                                   encore_oi_exit_drop_pct=0.0, encore_max_hold_hours=120.0,
-                                                                                                                  encore_fade_exit_min_gain_pct=30.0))   # 🫗 (689) re-based 12-03: A5 / LOCK / LOW walk the fade exit, fresh @689 keys
+                                                                                                                  encore_fade_exit_min_gain_pct=30.0, encore_ema_exit_hours=20.0))   # 🕐 (848) re-based 12-27: A5 / LOCK / LOW walk the fade + the hourly EMA exit, fresh @848 keys
 # 🧊₿ (833) HT FAILED_SPIKE exceptions on watch: refusals priced on HT's live exit → STALE on an exit change (or when a filter they are counted against changes)
 EXIT["scout_ht_fs_lines_833.py"] = dict(dl="833", sleeves="FRENZY_WILLY_HT (WILLY_FAILED_SPIKE refusals)", walks={
     "frenzy_willy_ht_tp_pct": 6.0, "frenzy_willy_ht_high_target_enabled": False, "frenzy_willy_ht_late_tp_enabled": False,
@@ -241,7 +241,7 @@ BOOKED = {   # booked P&L — `era` = drops fills by WILLY exit era (registered 
     # 🔁💰 (677) ENCORE_LONG's revert alert judges booked fills → pinned to the exit the sleeve runs
     # 🫗 (689) re-based 2026-12-03 on the buyers-fade exit: the revert alert counts fills from the DL 689 deploy; the FADE gate walks today's trail vs each fade sale
     "scout_encore_long_677.py": {"encore_stop_pct": 10.0, "encore_atr_trail_mult": 5.0, "encore_oi_exit_min_gain_pct": 100.0, "encore_oi_exit_drop_pct": 0.0,
-                                 "encore_max_hold_hours": 120.0, "encore_fade_exit_min_gain_pct": 30.0},
+                                 "encore_max_hold_hours": 120.0, "encore_fade_exit_min_gain_pct": 30.0, "encore_ema_exit_hours": 20.0},   # 🕐 (848) its own gate; the 15-fill alert keeps counting from 12-03 (never restarted by a loss-side change)
     # 🚫🔭 (727) NOSPOT_SHORT's revert alert + go-live read judge booked fills → pinned to the exit it runs (EXHAUSTION's) AND its frozen filters
     # (a filter / entry / exit change restarts the go-live count — protocol ①; a size change does not)
     "scout_nospot_short_727.py": {"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 6.0, "exhaustion_sl_atr_mult": 1.5,

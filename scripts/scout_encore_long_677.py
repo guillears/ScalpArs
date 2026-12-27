@@ -21,13 +21,15 @@ import scout_ht_encore_668 as _E6            # noqa: E402
 import scout_long_stop4 as LS                # noqa: E402
 import scout_blocked_filters as _BF          # noqa: E402
 import export_glob as _EG                    # noqa: E402
-from services.encore import ENCORE_LONG, R_FADE, revert_gate, skips_reentry_wait     # noqa: E402
+from services.encore import ENCORE_LONG, R_EMA, R_FADE, revert_gate, skips_reentry_wait     # noqa: E402
 
 # 🫗 (DL 689) the exit changed 2026-12-03 (buyers-fade exit on top of the 5 × ATR trail): the revert alert counts fills opened from the deploy (re-based, DL 406);
 # earlier fills are history (5 × ATR only). FADE gate: first 5 fade sales Σ (booked − today's trail walked on the same path) < 0, or one sale cutting > 30 points
 # → operator review (alert only).
 ERA_689_MS = 1796335200000               # 2026-12-03 22:00 UTC (the DL 689 deploy is after it; no ENCORE fill opened in between)
 FADE_N, FADE_CUT = 5, -30.0
+# 🕐 (DL 848) the hourly EMA exit (a losing trade whose 1h candle closed below its EMA20 is sold at market): each such sale is priced against the exit WITHOUT the rule
+# (stop + trail + buyers fade) on its own 1m path. Same gate shape as the fade: first 5 Σ < 0, or one cutting > 30 points → operator review (alert only).
 # ⏰ (DL 789) ENCORE_PRESETTLE watch line (reports/ENCORE_PRESETTLE_2026-12-18{_PREREG,}.md): a re-buy whose last SETTLED funding ≤ −0.3 % and that opened
 # ≤ 30 min before the next settlement (frozen). Backtest 5 / 5 stops but NOT TESTABLE (0 in 2021-24); the OUSDT 12-18 23:55 fill (the idea) is excluded —
 # fresh matches count from 2026-12-19 01:00 UTC. At 8 fresh matches: avg < 0 and below the other fresh fills → FILTER CANDIDATE (judged on the locked
@@ -76,21 +78,22 @@ def shadow20(frame, now_ms, bars_fn=None):
     return out
 
 
-def fade_vs_trail(frame, now_ms, bars_fn=None):
+def fade_vs_trail(frame, now_ms, bars_fn=None, fade=None):
     """each fade sale priced like-for-like on its own 1m path (689 deep review): the SAME entry (the fill minute's open + slip) and costs (_L.walk: slip + both
     fees, ex funding) for the fade sale (the open of the minute after closed_at) and for today's 5 × ATR(1h) trail without the fade (−10 net stop, 5 days)
-    → list of (fade − trail) aligned to frame (None = the trail's path is not finished / unreadable)."""
+    → list of (fade − trail) aligned to frame (None = the trail's path is not finished / unreadable). fade = the buyers-fade arm % (🕐 DL 848): the exit a sale
+    is compared with also carries the buyers-fade exit (needs the volume columns)."""
     bud = LS.Budget()
     out = []
     for r in frame.itertuples():
         t = int(r.o.value // 1_000_000) // _L.MIN1 * _L.MIN1
         tc = int(pd.Timestamp(r.closed_at).value // 1_000_000) // _L.MIN1 * _L.MIN1 + _L.MIN1 if pd.notna(getattr(r, "closed_at", None)) else None
-        b = None if (tc is None or now_ms < t + (_L.HOLD_H + 1) * _L.HOUR) else (bars_fn or (lambda p, a, z: _E6._bars(p, a, z, now_ms, bud)))(r.pair, t - 16 * _L.HOUR, t + (_L.HOLD_H + 1) * _L.HOUR)
+        b = None if (tc is None or now_ms < t + (_L.HOLD_H + 1) * _L.HOUR) else (bars_fn or (lambda p, a, z: _E6._bars(p, a, z, now_ms, bud, full=bool(fade))))(r.pair, t - 16 * _L.HOUR, t + (_L.HOLD_H + 1) * _L.HOUR)
         if not b:
             out.append(None)
             continue
         A = _L.arrays(b)
-        w = _L.walk(A, t, "atr", 5.0, _L.atr1h(A))
+        w = _L.walk(A, t, "atr", 5.0, _L.atr1h(A), fade=fade)
         j = int(np.searchsorted(A["t"], tc))
         if w is None or j >= len(A["t"]) or int(A["t"][j]) != tc:
             out.append(None)
@@ -101,17 +104,17 @@ def fade_vs_trail(frame, now_ms, bars_fn=None):
     return out
 
 
-def fade_gate(deltas):
+def fade_gate(deltas, nm="fade", ref="the trail", back="back to the trail alone"):
     """deltas = [fade − today's trail] of the fade sales in close order (None = pending). The first FADE_N are judged only once all of them are priced. → (state, text). Pure."""
     d = [x for x in deltas if x is not None]
     if any(x < FADE_CUT for x in d):
-        return "REVIEW", f"⚠ a fade sale cut {min(d):+.1f} points vs the trail (< {FADE_CUT:g}) → operator review (alert only)"
+        return "REVIEW", f"⚠ {'an' if nm[0] in 'aeiouAEIOU' else 'a'} {nm} sale cut {min(d):+.1f} points vs {ref} (< {FADE_CUT:g}) → operator review (alert only)"
     first = list(deltas[:FADE_N])
     if len(first) == FADE_N and all(x is not None for x in first):
         s = sum(first)
-        return ("KEEP" if s >= 0 else "REVIEW"), (f"{'✅' if s >= 0 else '⚠'} first {FADE_N} fade sales Σ vs the trail {s:+.1f} points"
-                                                  + ("" if s >= 0 else " → operator review, back to the trail alone (alert only)"))
-    return "COLLECTING", f"⏳ {len(d)}/{FADE_N} priced fade sales" + (f" · Σ vs the trail {sum(d):+.1f}" if d else "") + (f" · {len(deltas) - len(d)} pending (path < 5 days)" if len(deltas) > len(d) else "")
+        return ("KEEP" if s >= 0 else "REVIEW"), (f"{'✅' if s >= 0 else '⚠'} first {FADE_N} {nm} sales Σ vs {ref} {s:+.1f} points"
+                                                  + ("" if s >= 0 else f" → operator review, {back} (alert only)"))
+    return "COLLECTING", f"⏳ {len(d)}/{FADE_N} priced {nm} sales" + (f" · Σ vs {ref} {sum(d):+.1f}" if d else "") + (f" · {len(deltas) - len(d)} pending (path < 5 days)" if len(deltas) > len(d) else "")
 
 
 def presettle_timing(pair, ent_ms, fund_fn=None):
@@ -232,7 +235,7 @@ def nowait_line(f, ht):
 def report(frame=None, dec=None, now_ms=None, bars_fn=None, fund_fn=None, ht=None):
     now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
     f = _W.load(sleeve=ENCORE_LONG, cols=COLS) if frame is None else frame
-    L = ["## 🔁💰 DL 677 ENCORE_LONG — booked fills (paper, declared override; exit = 5 × ATR trail + 🫗 buyers-fade exit from +30, DL 689; the alerts never switch anything)", ""]
+    L = ["## 🔁💰 DL 677 ENCORE_LONG — booked fills (paper, declared override; exit = 5 × ATR trail + 🫗 buyers-fade exit from +30, DL 689 + 🕐 hourly EMA20 while losing, DL 848; the alerts never switch anything)", ""]
     fa = f                                                                    # (689 deep) the shadow lines keep the whole history
     if len(f):
         _oms = pd.to_datetime(f.o).map(lambda x: x.value // 1_000_000)        # ms whatever the frame's unit
@@ -250,6 +253,10 @@ def report(frame=None, dec=None, now_ms=None, bars_fn=None, fund_fn=None, ht=Non
     else:
         fg = fade_gate([])
     L.append(f"  🫗 FADE (DL 689): **{fg[0]}** — {fg[1]} · {int(fm.sum())} fade sales of {len(f)} fills")
+    em = (f.close_reason.astype(str) == R_EMA).values if (len(f) and "close_reason" in f) else np.zeros(len(f), bool)
+    ef = (f[em].sort_values("closed_at") if "closed_at" in f else f[em]) if em.any() else None
+    eg = fade_gate(fade_vs_trail(ef, now_ms, bars_fn, fade=_L.FADE_GAIN) if ef is not None else [], "EMA", "the exit without the rule", "encore_ema_exit_hours back to 0")
+    L.append(f"  🕐 HOURLY EMA EXIT (DL 848): **{eg[0]}** — {eg[1]} · {int(em.sum())} EMA sales of {len(f)} fills")
     for k, nm in (("REAL", "HT sold at +6"), ("REFUSED", "refused by HT's filters")):
         L.append(f"     {nm}: {txt(p[f.entry_enc_kind.astype(str) == k].dropna()) if len(f) else 'none yet'}")
     f, pa = fa, (pd.to_numeric(fa.pnl_percentage, errors="coerce") if len(fa) else pd.Series([], dtype=float))   # shadows: all fills (both exit eras)

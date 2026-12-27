@@ -2580,7 +2580,7 @@ async def get_open_orders(db: AsyncSession = Depends(get_db)):
             # 🎯 (DECISION_LOG 615) the row's OWN TP / SL stamps — the EXH / DIST badge reads them but they were never sent, so the badge showed
             # today's caps (ENSO 11-21: badge −6 while the engine's stop and the "stop at" line were −5.21)
             "entry_exh_tp_pct": getattr(o, 'entry_exh_tp_pct', None), "entry_exh_sl_pct": getattr(o, 'entry_exh_sl_pct', None),
-            "encore_atr1h": getattr(o, 'encore_atr1h', None), "entry_enc_kind": getattr(o, 'entry_enc_kind', None),   # 🔁💰 (677) the badge
+            "encore_atr1h": getattr(o, 'encore_atr1h', None), "encore_ema1h": trading_engine.encore_ema(o.id), "encore_ema_armed": trading_engine.encore_ema_armed(o.id), "entry_enc_kind": getattr(o, 'entry_enc_kind', None),   # 🔁💰 (677) the badge
             "entry_dist_tp_pct": getattr(o, 'entry_dist_tp_pct', None), "entry_dist_sl_pct": getattr(o, 'entry_dist_sl_pct', None), "entry_dist_floor24": getattr(o, 'entry_dist_floor24', None),
             **{_k: getattr(o, _k, None) for _k in DEPTH_CAP_ORDER_FIELDS},   # 📖📊 (584) capacity at entry (the 📖 badge)
             "size_adopted_at": (o.size_adopted_at.isoformat() if getattr(o, 'size_adopted_at', None) else None),   # 📐 (572) size from Binance
@@ -10462,7 +10462,7 @@ async def _compute_performance(db: AsyncSession, regime: str = None, window_hour
                     f"{_g('exhaustion_sl_cap_pct', 5.0):g} %) / {_g('exhaustion_max_hold_hours', 24.0):g} h")
         if es == "ENCORE_LONG":
             return (f" · SL −{_g('encore_stop_pct', 10.0):g} net / trail {_g('encore_atr_trail_mult', 5.0):g} × ATR(1h) / "
-                    f"{('OI −%g %% after +%g %% / ' % (_g('encore_oi_exit_drop_pct', 0.0), _g('encore_oi_exit_min_gain_pct', 100.0))) if _g('encore_oi_exit_drop_pct', 0.0) > 0 else ''}{('fade from +%g %% / ' % _g('encore_fade_exit_min_gain_pct', 30.0)) if _g('encore_fade_exit_min_gain_pct', 30.0) > 0 else ''}{_g('encore_max_hold_hours', 120.0):g} h")
+                    f"{('OI −%g %% after +%g %% / ' % (_g('encore_oi_exit_drop_pct', 0.0), _g('encore_oi_exit_min_gain_pct', 100.0))) if _g('encore_oi_exit_drop_pct', 0.0) > 0 else ''}{('fade from +%g %% / ' % _g('encore_fade_exit_min_gain_pct', 30.0)) if _g('encore_fade_exit_min_gain_pct', 30.0) > 0 else ''}{('1h close < EMA%g while losing / ' % _g('encore_ema_exit_hours', 20.0)) if _g('encore_ema_exit_hours', 20.0) > 0 else ''}{_g('encore_max_hold_hours', 120.0):g} h")
         if es == "DISTRIBUTION_SHORT":
             return (f" · TP min({_g('distribution_tp_atr_mult', 20.0):g}×ATR, {_g('distribution_tp_cap_pct', 10.0):g} %{(', 24 h low + %g %%' % _g('distribution_tp_floor_margin_pct', 5.0)) if _g('distribution_tp_floor_enabled', False) is True else ''}) / SL min({_g('distribution_sl_atr_mult', 1.5):g}×ATR, "
                     f"{_g('distribution_sl_cap_pct', 6.0):g} %) / {_g('distribution_max_hold_hours', 24.0):g} h")

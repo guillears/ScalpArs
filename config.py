@@ -1942,6 +1942,13 @@ class SignalThresholds(BaseModel):
     # +0.84 → +1.12 %/day, 8 fires 7 helped), 2021–24 48 +6.52 → +6.76 (4 fires 3 helped); RIVER +6.7 → +51.3. 0 = OFF (the 5 × ATR trail alone, DL 677).
     # 🔒 REVERT alert (scripts/scout_encore_fade_689.py): first 5 fires Σ (booked − today's trail on the same path) < 0, or one fire cutting > 30 points → operator review.
     encore_fade_exit_min_gain_pct: float = 30.0
+    # 🕐 (DL 848, operator 12-27 "yes, build it", LIVE, DECLARED OVERRIDE) hourly EMA exit: a trade whose price is under its entry is sold at market when an hourly
+    # candle closes below the EMA of this many hours (and below the entry); the −10 stop stays. Never sells a trade in profit. 151 backtest trades (per trade,
+    # 2021–24 / 2025 / 2026): +6.69 / +5.79 / +21.40 → +7.10 / +6.21 / +22.20, max DD −38 / −43 / −53 → −24 / −43 / −36 %, 50 trades change (43 better, 7 worse),
+    # 23 of 24 giants kept; the one cell of 15 that passed the frozen rule, P(gain ≤ 0) 0.10, EMA 13 … 50 all positive (reports/ENCORE_STOP_2026-12-27.md).
+    # B28 +3.64 → +5.66 (7 trades, 2 change). 0 = OFF.
+    # 🔒 REVERT alert (scripts/scout_encore_long_677.py): first 5 such sales Σ (sale − the exit without this rule, same path) < 0, or one cutting > 30 points → review.
+    encore_ema_exit_hours: float = 20.0
     # 🌋 (DECISION_LOG 693, operator 12-09 at the B28 review: "entering LONG during a crash makes no sense at all" · "yes build it"; DECLARED OVERRIDE, PAPER)
     # MARKET_CRASH long guard (services/market_crash.py): no NEW FRENZY_WILLY / FRENZY_WILLY_HT / ENCORE_LONG entry while ① BTC ≥ drop % under its
     # `hours` high ∧ ② BTC 1h close < its 1h EMA`ema` ∧ ③ BTC daily EMA50 < EMA200 ∧ (④ BTC 24 h vol ≥ panic × its 30-day median ∨ ⑤ ETH ≥ eth_drop % under its

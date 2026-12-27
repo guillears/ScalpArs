@@ -20,6 +20,9 @@ Lines (sleeve → refuse when):
                    WILLY_HT_PREMIUM_GAP  −1.0 < futures premium index ≤ −0.5 (%, the last 5m premiumIndexKlines bar CLOSED before the
                                        decision minute — futures 0.5–1.0 % below spot); read by the engine itself (one network read, fail-open),
                                        state via ht_premium_gap_state; switch frenzy_willy_ht_premium_gap_enabled   (DL 804, declared override)
+                   WILLY_HT_FLAT_QUIET  BTC 1h ADX(14) ≤ 20 (no trend) AND the coin's range over its last 24 closed 1h candles ≤ 40 %
+                                       (cuts in config); read by the engine itself (fail-open), state via ht_flat_quiet_state;
+                                       switch frenzy_willy_ht_flat_quiet_enabled   (DL 850, declared override)
   FRENZY_LITE_RETRY RETRY_BTC1H        BTC 1 h EMA20 slope ≤ 0                               (DL 415)
   FRENZY_LITE      LITE_BTC_EMA20_DOWN BTC 5 m EMA20 slope ≤ 0 (the RAW slope — the engine's display copy reads an unreadable slope as 0)  (DL 522)
                    LITE_BTC_RSI_HOT    BTC RSI (the entry stamp, 1 dp) ≥ 70 — BTC overbought                (DL 554, declared override)
@@ -142,6 +145,31 @@ def ht_premium_gap_state(prem):
     if p is None:
         return "unread"
     return "zone" if HT_PREMIUM_GAP_LO < p <= HT_PREMIUM_GAP_HI else "rest"
+
+
+HT_FLAT_QUIET_ADX, HT_FLAT_QUIET_RNG = 20.0, 40.0   # (DL 850) the shipped cuts = the config defaults (reports/HT_LOSERS_2026-12-27.md)
+
+
+def ht_flat_quiet_on(th):
+    """(DL 850) the WILLY_HT_FLAT_QUIET switch — only a real True arms it (missing / unreadable = off)."""
+    return getattr(th, "frenzy_willy_ht_flat_quiet_enabled", False) is True
+
+
+def ht_flat_quiet_cuts(th):
+    """(DL 850) (BTC 1h ADX max, coin 24 h range max %) — a missing / unreadable value = the shipped cut. Pure."""
+    a = _num(getattr(th, "frenzy_willy_ht_flat_quiet_btc_adx_max", None))
+    r = _num(getattr(th, "frenzy_willy_ht_flat_quiet_range24h_max_pct", None))
+    return (HT_FLAT_QUIET_ADX if a is None else a), (HT_FLAT_QUIET_RNG if r is None else r)
+
+
+def ht_flat_quiet_state(adx, rng, th):
+    """(DL 850) "zone" (BTC 1h ADX ≤ cut AND coin 24 h range ≤ cut, both inclusive → refuse) · "rest" (one readable value above its cut is
+    enough) · "unread" (undecidable → the engine fails OPEN). Pure."""
+    a, r = _num(adx), _num(rng)
+    ca, cr = ht_flat_quiet_cuts(th)
+    if (a is not None and a > ca) or (r is not None and r > cr):
+        return "rest"
+    return "unread" if a is None or r is None else "zone"
 
 
 def willy_blocks(th, adx, ema_gap_8_13, vs_vwap_pct, ht=False, price=None, spike_high=None, pre_vol=None, cloc=None):

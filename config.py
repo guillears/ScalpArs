@@ -1663,6 +1663,16 @@ class SignalThresholds(BaseModel):
     # entry_ht_premium_read_ms. 🔒 revert (alert-only, scripts/scout_blocked_filters.py): EARLY Σ priced net ≥ +12 points at any read, or
     # FINAL at the 8th priced refusal avg > 0 → REVERT (set false); else KEEP. Code default False = OFF; trading_config.json true.
     frenzy_willy_ht_premium_gap_enabled: bool = False
+    # 🌫 2026-12-27 WILLY_HT FLAT-QUIET FILTER (DECISION_LOG 850, operator-declared override — LIVE): refuse a FRENZY_WILLY_HT long when BTC has no
+    # trend (1h ADX(14) of the last closed hour ≤ frenzy_willy_ht_flat_quiet_btc_adx_max) AND the coin is quiet (highest high vs lowest low of its
+    # last 24 closed 1h candles ≤ frenzy_willy_ht_flat_quiet_range24h_max_pct). Evidence (reports/HT_LOSERS_2026-12-27.md): backtest 71 of 336 fills
+    # · 23 % · −1.82 %/fill, −0.20 → +0.12 %/day; real 7 of 51 · 43 % · −1.12; 785 independent refused signals: zone 118 · −1.00 vs −0.35. Found in a
+    # search (luck p 0.65), 2025-H1 the wrong way. Judged last; undecidable → the trade goes ahead (WILLY_HT_FLAT_QUIET_UNREAD). Counter
+    # FRENZY_WILLY_HT_BLOCK_WILLY_HT_FLAT_QUIET + a blocked_signals row + a WILLY journal event. Stamps entry_ht_btc_adx1h / entry_ht_rng24h_pct.
+    # 🔒 ALERT (scripts/scout_blocked_filters.py, frozen once): the first 5 priced refusals average > 0 → tell the operator.
+    frenzy_willy_ht_flat_quiet_enabled: bool = False
+    frenzy_willy_ht_flat_quiet_btc_adx_max: float = 20.0
+    frenzy_willy_ht_flat_quiet_range24h_max_pct: float = 40.0
     frenzy_willy_ht_max_slots: int = 10            # 🧺 DL 542 (operator 11-13): no per-sleeve limit — 10 = the book count ceiling (was 1) · FRENZY_WILLY_HT open at once (its OWN slot; WILLY's slot never counts HT)
     # 🩳 2026-10-22 FLATBASE_SHORT (DECISION_LOG 348 — operator DISCIPLINE OVERRIDE: the study FAILED its ship bars; alert-only gates, no
     # auto-off). Short a FRENZY episode whose coin was FLAT for the 14 days before the spike (14-d close range ≤ flatbase_flat_max at the base

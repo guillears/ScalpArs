@@ -1067,6 +1067,29 @@ class BinanceService:
             logger.warning(f"[BINANCE] premium 5m klines for {pair_id} failed: {str(e)[:120]}")
             return None
 
+    async def get_klines_1h_burst(self, pair_id: str, limit: int, end_ms: int) -> Optional[List]:
+        """🌫 (DECISION_LOG 850) WILLY_HT_FLAT_QUIET — `limit` 1h klines opened ≤ end_ms (weight 1 below 100 bars, 2 below 500) on the burst
+        client (the guards of get_klines_1m_recent). None on any failure / ban / back-off (the caller fails OPEN). Never raises (a cancellation
+        propagates)."""
+        try:
+            if self.burst_limited():
+                return None
+            if self.burst_exchange is None:
+                self.burst_exchange = ccxt.binanceusdm({'enableRateLimit': True, 'options': {'defaultType': 'future'}})
+            raw = await self.burst_exchange.fapiPublicGetKlines({
+                'symbol': str(pair_id).replace('/USDT:USDT', 'USDT').replace('/', ''), 'interval': '1h',
+                'limit': max(1, min(int(limit), 499)), 'endTime': int(end_ms)})
+            self._burst_after_ok()
+            return list(raw or [])
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            self._detect_ban(e)
+            if isinstance(e, (RateLimitExceeded, DDoSProtection)) or any(x in str(e) for x in ('429', '418', '-1003', 'Too many requests')):
+                self.burst_limited_until = max(float(self.burst_limited_until or 0.0), time.time() + self.BURST_LIMIT_BACKOFF_S)
+            logger.warning(f"[BINANCE] burst 1h klines for {pair_id} failed: {str(e)[:120]}")
+            return None
+
     def _exh_note(self, cl, spot: bool) -> None:
         try:
             _h = getattr(cl, 'last_response_headers', None) or {}

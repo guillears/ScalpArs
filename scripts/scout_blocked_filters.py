@@ -56,6 +56,11 @@ COHORT   BLOCKED rows from every decisions export (export_glob: Downloads + expo
          at the 8th priced refusal (no earlier refusal of the sleeve pending) avg > 0 → REVERT CANDIDATE, else KEEP
          (frenzy_willy_ht_premium_gap_enabled → false). Decided once. It is judged LAST in the engine (after every other line and MARKET_CRASH),
          so every refusal is sole — no separate sole row. Counts from the DECISION_LOG 804 commit + 10 min.
+         🌫 (DL 850) WILLY_HT_FLAT_QUIET (FRENZY_WILLY_HT, operator-declared override, found in a search): the FINAL step only — the first 5
+         priced refusals (no earlier one pending) average > 0 → REVERT CANDIDATE (frenzy_willy_ht_flat_quiet_enabled → false), else KEEP. Judged
+         after the premium gap, so every refusal is sole. Counts from the DECISION_LOG 850 commit + 10 min. Valid for the 20 / 40 cuts only: if
+         they change, the count mixes both. Since DL 850 an earlier HT line's "sole" refusal may also sit in this zone (never read there):
+         check that overlap by hand before acting on an 804 / 594 / 619 verdict.
 PARITY   on B25 real CLOSED fills (deep review 2026-11-11): FRENZY LITE / RETRY / WILLY / HT exact (corr 1.000, bias ≤ 0.01 %/fill) ·
          momentum long 53 / 53 priced with the top-up, corr 0.97, bias −0.01 · SPIKE_FADE 29 / 30, same sign 90 %, corr 0.71, bias +0.07,
          median |Δ| 0.08 — without TLM (+0.31 booked, +3.44 priced: an intra-minute trail exit 1m bars cannot see) corr 0.78, bias −0.04,
@@ -731,11 +736,11 @@ ABS_GATE = {"WILLY_HT_NEAR_HIGH": (15, 8), "WILLY_HT_BURST_REJECTION": (10, 5)} 
 SOLE_GATED = ("WILLY_HT_NEAR_HIGH", "WILLY_HT_BURST_REJECTION")
 # 💥 (DECISION_LOG 619) a line armed after the pricer's DL 527 floor counts its refusals only from ITS commit + 10 min (none can exist before;
 # the floor also keeps a hand-replayed / mislabelled row out). Not in git yet → that line is NOT EVALUABLE (never counted).
-LINE_FLOOR_DL = {"WILLY_HT_BURST_REJECTION": 619, "WILLY_HT_PREMIUM_GAP": 804}
+LINE_FLOOR_DL = {"WILLY_HT_BURST_REJECTION": 619, "WILLY_HT_PREMIUM_GAP": 804, "WILLY_HT_FLAT_QUIET": 850}
 # 🫧 (DECISION_LOG 804) WILLY_HT_PREMIUM_GAP's pre-committed two-step gate (frozen; alert only — the operator decides): (N at the FINAL read,
 # EARLY Σ points). EARLY: the priced refusals' cumulative net (refusal order, the first N) reaches ≥ +EARLY points at any read → REVERT;
 # FINAL: at the N-th priced refusal (no earlier refusal pending) avg > 0 → REVERT, else KEEP. Decided once (persisted like every line).
-PREM_GATE = {"WILLY_HT_PREMIUM_GAP": (8, 12.0)}
+PREM_GATE = {"WILLY_HT_PREMIUM_GAP": (8, 12.0), "WILLY_HT_FLAT_QUIET": (5, None)}   # 🌫 (850) None = no EARLY step: the first 5, once
 REVERT_TXT = "REVERT CANDIDATE (operator switches the line off — never automatic)"
 
 
@@ -754,14 +759,14 @@ def gate_read(B, K, line, sole=False):
         _pi = [i for i, s in enumerate(_o.status) if s == "PENDING"]
         h = (_o.iloc[:_pi[0]] if _pi else _o).iloc[:pn]
         cs = h.pct.cumsum() if len(h) else h.pct
-        hit = [i for i, v in enumerate(cs) if v >= pe]
+        hit = [] if pe is None else [i for i, v in enumerate(cs) if v >= pe]
         if hit:
             pre = h.iloc[:hit[0] + 1]
             det = (f"EARLY: Σ {pre.pct.sum():+.2f} points ≥ +{pe:g} after {len(pre)} priced refusal(s) on {pre.day.nunique()} d · WR "
                    f"{(pre.pct > 0).mean():.0%} · avg {pre.pct.mean():+.3f} % (alert only — the operator decides)")
             return REVERT_TXT, det, pre
         if len(h) < pn:
-            return "COLLECTING", (f"{len(h)}/{pn} priced · Σ {h.pct.sum() if len(h) else 0.0:+.2f} points (EARLY revert at ≥ +{pe:g}; FINAL at "
+            return "COLLECTING", (f"{len(h)}/{pn} priced · Σ {h.pct.sum() if len(h) else 0.0:+.2f} points ({'' if pe is None else f'EARLY revert at ≥ +{pe:g}; '}FINAL at "
                                   f"{pn}: avg > 0 → revert; declared override)"), g
         pend = B[(B.status == "PENDING") & (B.te <= int(h.te.max()))]
         if len(pend):
@@ -833,7 +838,7 @@ def gate_read(B, K, line, sole=False):
 ML_RISKCAP = "MOMENTUM_LONG_RISKCAP"
 ML_SLEEVES = ("MOMENTUM_LONG", ML_RISKCAP)
 KEPT_AS = {ML_RISKCAP: "MOMENTUM_LONG"}
-LINES = {"FRENZY_WILLY": ("WILLY_GAP", "WILLY_FAILED_SPIKE"), "FRENZY_WILLY_HT": ("WILLY_FAILED_SPIKE", "WILLY_HT_NEAR_HIGH", "WILLY_HT_BURST_REJECTION", "WILLY_HT_PREMIUM_GAP"), "FRENZY_LITE_RETRY": ("RETRY_BTC1H",),   # 🧱 (594) near high · 💥 (619) burst rejection · 🫧 (804) premium gap
+LINES = {"FRENZY_WILLY": ("WILLY_GAP", "WILLY_FAILED_SPIKE"), "FRENZY_WILLY_HT": ("WILLY_FAILED_SPIKE", "WILLY_HT_NEAR_HIGH", "WILLY_HT_BURST_REJECTION", "WILLY_HT_PREMIUM_GAP", "WILLY_HT_FLAT_QUIET"), "FRENZY_LITE_RETRY": ("RETRY_BTC1H",),   # 🧱 (594) near high · 💥 (619) burst rejection · 🫧 (804) premium gap · 🌫 (850) flat BTC + quiet coin
          "FRENZY_LITE": ("LITE_BTC_EMA20_DOWN", "LITE_BTC_RSI_HOT", "LITE_WEAK_HOLD"), "FRENZY_LONG": ("LONG_WEAK_FRENZY",), "SPIKE_FADE": ("FADE_LATE_WEAK",),
          "MOMENTUM_LONG": ("ML_MKT_HOT", "ML_BULL90", "ML_WEAK_RESCUE", "ML_WEAK_MARKET", "ML_FADING_QUIET"),
          ML_RISKCAP: ("ML_RISK_CAP",)}   # 📈 (533) a RISK limiter, not an edge filter: its "REVERT CANDIDATE" reads as what the cap COST
@@ -977,6 +982,8 @@ def run(now_ms=None, dec_paths=None, ord_paths=None, state_path=STATE, store_pat
           "FRENZY_WILLY_HT · WILLY_HT_PREMIUM_GAP (declared override, in-sample evidence; refusals ≥ the DL 804 commit + 10 min): EARLY — the "
           "priced blocked HT trades' Σ net on HT's exit reaches ≥ +12 points at any read (first 8) → REVERT CANDIDATE; FINAL — at the 8th priced "
           "refusal (no earlier refusal pending) average > 0 → REVERT CANDIDATE (set frenzy_willy_ht_premium_gap_enabled false), else KEEP — "
+          "frozen once. 🌫 (DL 850) FRENZY_WILLY_HT · WILLY_HT_FLAT_QUIET (declared override, found in a search; refusals ≥ the DL 850 commit + "
+          "10 min): the first 5 priced refusals average > 0 → REVERT CANDIDATE (set frenzy_willy_ht_flat_quiet_enabled false), else KEEP — "
           "frozen once. Alert only: the operator decides.", ""]
     try:
         L += exec_section(dec_paths, K, now_ms, fetch=fetch, store_path=store_path, since_ms=exec_since_ms)

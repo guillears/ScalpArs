@@ -1111,6 +1111,12 @@ def frenzy_willy_ht_config_errors(th, base_leverage=20.0) -> list:
         errs.append("frenzy_willy_ht_burst_rejection_enabled must be true or false")
     if not isinstance(getattr(th, 'frenzy_willy_ht_premium_gap_enabled', False), bool):   # 🫧 (DECISION_LOG 804)
         errs.append("frenzy_willy_ht_premium_gap_enabled must be true or false")
+    if not isinstance(getattr(th, 'frenzy_willy_ht_flat_quiet_enabled', False), bool):   # 🌫 (DECISION_LOG 850)
+        errs.append("frenzy_willy_ht_flat_quiet_enabled must be true or false")
+    for _k, _d, _hi, _nm in (('frenzy_willy_ht_flat_quiet_btc_adx_max', 20.0, 100.0, "BTC 1h ADX"), ('frenzy_willy_ht_flat_quiet_range24h_max_pct', 40.0, 1000.0, "coin 24 h range %")):
+        _v = _fin(getattr(th, _k, _d))
+        if _v is None or not 0 < _v <= _hi:
+            errs.append(f"{_k} must be > 0 and ≤ {_hi:g} ({_nm}); switch the filter off with frenzy_willy_ht_flat_quiet_enabled")
     return errs
 
 

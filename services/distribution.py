@@ -513,6 +513,16 @@ def eth_ret24h(rows, T) -> Optional[float]:
         return None
 
 
+def range24h(rows, T) -> Optional[float]:
+    """🌫 (DECISION_LOG 850, WILLY_HT_FLAT_QUIET) highest high vs lowest low of the last 24 closed 1h candles, %. None = unreadable (a coin
+    listed < 24 h ago too). Pure."""
+    try:
+        x = _closed_hours(rows, T, 24)
+        return None if x is None else (max(b[0] for b in x) / min(b[1] for b in x) - 1.0) * 100.0
+    except (TypeError, ValueError, IndexError, ZeroDivisionError):
+        return None
+
+
 def flat_btc_block(adx, eth24, th) -> Tuple[bool, bool, str]:
     """(blocked, unread, reason). Switch off / an unreadable value → never blocks (unread = True counts it). Both cuts inclusive. Pure, never raises."""
     if not flat_btc_enabled(th):

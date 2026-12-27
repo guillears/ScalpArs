@@ -752,6 +752,10 @@ class Order(Base):
     # not HT / not reached (already refused) / unreadable (fail-open).
     entry_ht_premium_pct = Column(Float, nullable=True)
     entry_ht_premium_read_ms = Column(Integer, nullable=True)
+    # 🌫 (DECISION_LOG 850) FRENZY_WILLY_HT fills / refusals: the WILLY_HT_FLAT_QUIET inputs judged AT THE DECISION — BTC's 1h ADX(14) and the coin's
+    # range over its last 24 closed 1h candles (%), last closed hour. NULL = the switch off / not HT / not reached / unreadable (fail-open).
+    entry_ht_btc_adx1h = Column(Float, nullable=True)
+    entry_ht_rng24h_pct = Column(Float, nullable=True)
     frenzy_willy_tp_target_pct = Column(Float, nullable=True)
     willy_floor_armed_at = Column(DateTime, nullable=True)
     # 🏃 (DECISION_LOG 541) WILLY RUNNER: k (× entry_atr_pct below the peak) when this FRENZY_WILLY fill runs the trailing runner after its target

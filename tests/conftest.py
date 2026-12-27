@@ -111,6 +111,8 @@ def _no_burst_network(monkeypatch):
     monkeypatch.setattr(_bs.binance_service, "get_klines_1m_recent", _none, raising=False)
     # 🫧 (DECISION_LOG 804) the WILLY_HT_PREMIUM_GAP premium read too (None = unreadable → fail-open); tests/test_ht_premium_gap_804.py stubs values
     monkeypatch.setattr(_bs.binance_service, "get_premium_5m_closed", _none, raising=False)
+    # 🌫 (DECISION_LOG 850) the WILLY_HT_FLAT_QUIET 1h reads too; tests/test_ht_flat_quiet_850.py stubs values
+    monkeypatch.setattr(_bs.binance_service, "get_klines_1h_burst", _none, raising=False)
 
 
 @pytest.fixture(autouse=True)

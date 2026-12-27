@@ -13657,3 +13657,10 @@ DCR +0.356 → +0.399 %/day. Blocked per half-year (N · WR · avg): 2023-H2 50 
 - **Weak points, stated:** found in a wide search (luck p 0.65 for this cell); 2025-H1 the wrong way on the refused signals; range cut 30 shows no gap there; real N 7 (below the filter bar's 15). HT's backtest after the filter is still only +0.12 %/day. Expect half or less.
 - **Build:** the two reads run together on the burst client (≤ 1.5 s each); BTC's ADX is read once per hour and shared with DIST_FLAT_BTC. The line joins ENCORE's HT_FILTERS (a refused HT signal can still seed an ENCORE watch, as with every HT filter).
 - **🔒 Alert (scripts/scout_blocked_filters.py, frozen once):** the first 5 priced refusals average > 0 → tell the operator. Valid for the 20 / 40 cuts only. Not re-checked in Route B's today_stack, and not yet in scripts/build_b28_today_stack.py, scripts/B31_TODAY_STACK_2026-12-22.py or scripts/build_master_pool.py → add it before the next batch review quotes HT on today's rules. Scout 833's exceptions and the 594 / 619 / 804 verdicts are not counted against this line: check the overlap by hand before acting on one.
+
+## 851 · 2026-12-27 · 🌫 HT's flat-quiet filter tested on WILLY and ENCORE — all reads FAIL, NO CHANGE (operator: "something similar to the recent HT filter might apply to Willy or Encore ?"; research only)
+- WILLY skipped 141 · 63 % · −0.09 (rest +0.03); all pairs of 51 variables: best luck p 0.62. ENCORE skipped 23 · 39 % · +5.27, B28 would lose its +50.5; quiet coins (range ≤ 40 %) are weaker (+5.60 vs +19.11) but still positive → input for the ENCORE size review only.
+- Files: reports/FLAT_QUIET_WILLY_ENCORE_2026-12-27{,_PREREG}.md. Do not re-run; re-open with ≥ 15 new real fills of the sleeve.
+
+## 852 · 2026-12-27 · 🕐 ENCORE: an EMA sale after a gain of 10 / 15 % — 0 of 9 pass, NO CHANGE (operator: "Maybe there is a market exit similar to the EMA 20 SL ?"; research only)
+- Base (DL 848 exit) +11.13 per trade; the nine cells +7.01 … +10.91 (best −0.22), 2026 worse in all nine. Each sells winners that dip before their big move. reports/ENCORE_GAVEBACK_2026-12-27{,_PREREG}.md. Do not re-run.

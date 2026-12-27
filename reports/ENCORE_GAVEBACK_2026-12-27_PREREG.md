@@ -1,0 +1,4 @@
+# ENCORE trades that were up ≥ 10 % and ended negative: an EMA sale after the gain? — written 2026-12-27 before computing
+Operator: "Maybe there is a market exit similar to the EMA 20 SL ?" Prior: fixed locks from +10 / 15 / 20 / 30 (DL 681, 12-17), ratchets, tighter ATR trails and trail caps (DL 689, 777), "1h EMA20 at any time" (this morning: worse) — all refuted. New: EMA sales armed only by a gain.
+Base = the DL 848 exit (today + 1h EMA20 while losing). Same 151 trades, 1m paths, costs and funding. Nine cells, sold at the next minute's open: once the best price reached +10 %: ① 1h close < EMA20 ② 1h < EMA50 ③ 2h < EMA20 ④ 4h < EMA20 ⑤ 30m < EMA20 ⑥ 1h < EMA20 and at least half of the best gain gone ⑦ 1h close under entry + 2 % · once +15 %: ⑧ 1h < EMA20 · ⑨ ① only while the best is still < 30 %.
+Pass = Δ per trade > 0 in 2021-24, 2025 and 2026, %/day not lower in any, ≥ 22 of the 24 giants (≥ +30) kept, positive without the best 3 changes. Otherwise no change.

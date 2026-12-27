@@ -31,6 +31,7 @@ def _th(**kw):
              distribution_rsi1h_min=0.0,   # 🔒 the RSI1h filter is off here: the test_rsi1h_* tests below arm it
              distribution_tp_floor_enabled=False,   # 🧱 (829) off here: tests/test_dist_floor_829.py drives it
              distribution_crash_funding_block_enabled=False,   # 📉🌡 (651) off here: tests/test_dist_crash_funding_651.py drives it
+             distribution_flat_btc_block_enabled=False,   # 🫥 (849) off here: tests/test_dist_flat_btc_849.py drives it
              resting_tp_distribution_enabled=True, broker_backstop_pct=2.5,
              exhaustion_short_enabled=False, exhaustion_wide_enabled=False, exhaustion_max_hours_after_spike=72.0)
     d.update(kw)

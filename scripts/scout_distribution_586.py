@@ -43,7 +43,8 @@ DL = 586
 COLS = ("opened_at", "pair", "direction", "status", "entry_strategy", "pnl", "pnl_percentage", "close_reason", "notional_value",
         "entry_dist_model_slip_pct", "entry_dist_q5_usd", "entry_depth_mode", "entry_depth_walk_pct",
         "closed_at", "entry_funding_rate", "entry_dist_rsi1h",   # 🔧 (723) today's-stack read: RSI1h + DIST_CRASH_FUNDING on the live config
-        "entry_dist_bar_ret_pct")   # 🔥 (835) + DIST_HOT_SMALL
+        "entry_dist_bar_ret_pct",   # 🔥 (835) + DIST_HOT_SMALL
+        "entry_dist_btc_adx1h", "entry_dist_eth_ret24h")   # 🫥 (849) + DIST_FLAT_BTC
 DEC_PATTERNS = (os.path.expanduser("~/Downloads/scalpars_decisions_*.csv"),)
 STATE = os.path.join(_R, "reports", "SCOUT_DISTRIBUTION_586.json")
 STATE_KEPT = os.path.join(_R, "reports", "SCOUT_DIST_RSI1H_KEPT_586.json")
@@ -190,9 +191,10 @@ def today_stack_rows(a, btc_daily=None, cfg_path=None, fetch=True, now_ms=None):
     RSI1h (DL 586) and DIST_CRASH_FUNDING (DL 651) config (scripts/today_stack_723.dist_today_stack; BTC 30-day drawdown from the local
     5m cache, + fapi 1d when fetch). Exit B unchanged since DL 586 → no re-price. → (rows [(open dt, net)], kept frame, blocked, unread)."""
     import today_stack_723 as TS
+    mk = None
     if btc_daily is None:
-        btc_daily = TS.btc_daily_rows(fetch=fetch, now_ms=now_ms)
-    k, blocked, unread = TS.dist_today_stack(a, btc_daily, cfg_path)
+        btc_daily, mk = TS.btc_daily_rows(fetch=fetch, now_ms=now_ms), (TS.mkt1h_reader(True, now_ms) if fetch else None)
+    k, blocked, unread = TS.dist_today_stack(a, btc_daily, cfg_path, mkt1h=mk)
     rows = [(r.o.to_pydatetime(), float(x)) for r, x in zip(k.itertuples(), k["net"]) if x is not None and x == x]
     return rows, k, blocked, unread
 

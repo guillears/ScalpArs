@@ -446,6 +446,8 @@ class Order(Base):
     entry_dist_pos_span_min = Column(Float, nullable=True)         # (M2) minutes between rows km and k4 (≥ 240, ≤ 255)
     entry_dist_gap15 = Column(Float, nullable=True)                # OBSERVE-ONLY: (EMA13 − EMA50) ÷ close × 100 on the 15m closes at the signal candle
     entry_dist_floor24 = Column(Float, nullable=True)              # 🧱 (DECISION_LOG 829) the lowest price of the 24 h ending with the signal candle (the target stops 5 % above it)
+    entry_dist_btc_adx1h = Column(Float, nullable=True)            # 🫥 (DECISION_LOG 849) BTC Wilder ADX(14) of the last closed 1h candle at the signal (DIST_FLAT_BTC reads it)
+    entry_dist_eth_ret24h = Column(Float, nullable=True)           # 🫥 (849) ETH's last closed 1h close vs 24 h earlier, %
     # 📖 Oct-3 (DECISION_LOG 192): the ORDER BOOK at a MANUAL click (services/orderbook_stats.orderbook_metrics) — OBSERVE-ONLY research stamps
     manual_ob_spread_pct = Column(Float, nullable=True)
     manual_ob_top_bid_usd = Column(Float, nullable=True)

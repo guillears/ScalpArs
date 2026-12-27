@@ -2043,6 +2043,14 @@ class SignalThresholds(BaseModel):
     distribution_hot_small_block_enabled: bool = False
     distribution_hot_small_rsi1h_min: float = 95.0
     distribution_hot_small_red_pct: float = -3.0
+    # 🫥 DIST_FLAT_BTC (DECISION_LOG 849, operator 12-27 "yes, build the DIST filter", DECLARED OVERRIDE): no DIST short when BTC has no trend (1h
+    # ADX ≤ distribution_flat_btc_adx1h_max) AND ETH's 24 h move ≤ distribution_flat_btc_eth24h_max_pct. Evidence: backtest 130 of 1,431 fills ·
+    # 28 % · −1.20 (2023-24 −1.08, 2025 −2.07, 2026 −0.34), +0.60 → +0.69 %/day, DD −58 → −50; B28 27 → 25 fills, +0.67 → +0.86; live 7 → 5,
+    # +0.66 → +1.68 (4 skipped, 4 lost). Weak points: found in a wide search, the ADX side fades at 22-25, separate signals −0.23 vs +0.04.
+    # 🔒 ALERT (scripts/scout_dist_flat_btc_849.py, frozen once): the first 5 priced blocked signals, Σ net > 0 → tell the operator.
+    distribution_flat_btc_block_enabled: bool = False
+    distribution_flat_btc_adx1h_max: float = 20.0
+    distribution_flat_btc_eth24h_max_pct: float = -0.5
     # 🎯 2026-10-15 RESTING TAKE-PROFIT (DECISION_LOG 296, operator-armed DECLARED EXCEPTION — below the usual evidence bar): a reduce-only,
     # post-only (GTX) LIMIT rests on Binance at the price that books the SAME net TP with the MAKER exit fee (services/resting_tp.py +
     # exec_shadow.resting_tp_price). Evidence: live TP give-back 4/4 (WILLY ZK +1.12 / BLUR +1.09 / RLC +1.08 vs +1.25, LITE DEEP +2.80 vs

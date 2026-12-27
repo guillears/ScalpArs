@@ -1482,7 +1482,7 @@ EXH_SPOT_WEIGHT_STOP = 3000     # 🪫 (578) … spot API used weight (its own 6
 EXH_SPOT_INFO_TTL_S = 6 * 3600  # 🪫 (578) the spot-market list (exchangeInfo, weight 20) is re-read at most this often
 DIST_FAST_CONC = 8              # ⚡ (DECISION_LOG 599) DIST fast path: concurrent 15m kline reads at the start of a 15m-close pass
 DIST_FAST_READ_S = 6.0          # ⚡ (599) per-read timeout — an unread coin falls back to the in-pass pre-screen (today's path)
-DIST_READ_RESERVE_S = 32        # 📉 (586 I4) seconds of the 300 s entry budget the reads + the order need — less left → DIST_LATE before any read (651 review: 20 → 28, the BTC 1d read adds ≤ 4 s; DL 770: 28 → 32, the crash-state funding retry adds ≤ 4 s)
+DIST_READ_RESERVE_S = 36        # 📉 (586 I4) seconds of the 300 s entry budget the reads + the order need — less left → DIST_LATE before any read (651 review: 20 → 28, the BTC 1d read adds ≤ 4 s; DL 770: 28 → 32, the crash-state funding retry adds ≤ 4 s · DL 849: 32 → 36, the BTC + ETH hourly reads add ≤ 4 s)
 EXH_WIDE_READS_MAX = 30         # 🌐 (585) WIDE-shortlist coins read per 15m close beyond the FRENZY read (biggest move first; the rest → EXH_WIDE_READ_CAP)
 
 
@@ -12417,7 +12417,7 @@ class TradingEngine:
                 await self._dist_journal(pair, T, _dist_rules.ST_BLOCKED, _ccode, _cw, sp, f=f, chg=chg, ratio=ratio,
                                          lags=(_plag, _pspan), tp=tp, sl=sl, funding=_fr)
                 return
-        # 🔥 (DECISION_LOG 835, operator 12-25, DECLARED OVERRIDE) DIST_HOT_SMALL — last rule: 1h RSI ≥ 95 with a red candle under 3 % → no
+        # 🔥 (DECISION_LOG 835, operator 12-25, DECLARED OVERRIDE) DIST_HOT_SMALL: 1h RSI ≥ 95 with a red candle under 3 % → no
         # trade; the journal row carries the exit levels the alert scout prices it with (scripts/scout_dist_hot_small_835.py).
         _hb, _hw = _dist_rules.hot_small_block(f.get('rsi1h'), f.get('bar_ret_pct'), th)
         if _hb:
@@ -12425,6 +12425,20 @@ class TradingEngine:
             await self._dist_journal(pair, T, _dist_rules.ST_BLOCKED, _dist_rules.B_HOT_SMALL, _hw, sp, f=f, chg=chg, ratio=ratio,
                                      lags=(_plag, _pspan), tp=tp, sl=sl, funding=_fr)
             return
+        # 🫥 (DECISION_LOG 849, operator 12-27, DECLARED OVERRIDE) DIST_FLAT_BTC — last rule: BTC 1h ADX ≤ 20 and ETH ≤ −0.5 % over 24 h → no trade.
+        # One read of each per hour, shared by every signal; unreadable → the trade goes ahead, counted (scripts/scout_dist_flat_btc_849.py).
+        _badx = _eth24 = None
+        if _dist_rules.flat_btc_enabled(th):
+            _badx, _eth24 = await self._dist_market_1h(T)
+            _bb, _bu, _bw = _dist_rules.flat_btc_block(_badx, _eth24, th)
+            if _bu:
+                self._dist_count(_dist_rules.B_FLAT_BTC_UNREAD, pair)
+                logger.warning(f"[DISTRIBUTION_SHORT] {pair}: {_bw}")
+            if _bb:
+                self._dist_count(_dist_rules.B_FLAT_BTC, pair)
+                await self._dist_journal(pair, T, _dist_rules.ST_BLOCKED, _dist_rules.B_FLAT_BTC, _bw, sp, f=f, chg=chg, ratio=ratio,
+                                         lags=(_plag, _pspan), tp=tp, sl=sl, funding=_fr)
+                return
         try:
             if not closed:   # ⚡ (599 review M1) the fast path runs before this bar's FRENZY read: a FRESH closed 5m window (one weight-2 read,
                 # only for a signal that passed every rule) — the FRENZY cache ends on a still-forming bar and would shrink the stamp's ATR
@@ -12448,6 +12462,7 @@ class TradingEngine:
             entry_dist_tp_pct=tp, entry_dist_sl_pct=sl, entry_dist_decision_price=float(f['close']), entry_dist_q5_usd=f.get('q5'),
             entry_dist_rsi1h=(round(f['rsi1h'], 6) if f.get('rsi1h') is not None else None), entry_dist_di_diff1h=(round(f['di_diff1h'], 6) if f.get('di_diff1h') is not None else None),   # observe-only
             entry_dist_gap15=(round(f['gap15'], 6) if f.get('gap15') is not None else None), entry_dist_floor24=f.get('floor24'),
+            entry_dist_btc_adx1h=(round(_badx, 4) if _badx is not None else None), entry_dist_eth_ret24h=(round(_eth24, 4) if _eth24 is not None else None),   # 🫥 (849)
             entry_dist_pos_lag_min=_plag, entry_dist_pos_span_min=_pspan)
         if order:
             await self._dist_journal(pair, T, _dist_rules.ST_OPENED, None, f"opened #{order.id} — {why}", sp, f=f, chg=chg, ratio=ratio, lags=(_plag, _pspan), tp=tp, sl=sl,
@@ -12963,6 +12978,27 @@ class TradingEngine:
             return why if on else None
         except Exception:
             return None
+
+    async def _dist_market_1h(self, T):
+        """🫥 (DECISION_LOG 849) (BTC 1h ADX, ETH 24 h move %) at the last full hour ≤ T — read together, once per hour (a failed one is retried on
+        the next signal; ≤ 4 s). None = unreadable (the caller fails OPEN). Never raises."""
+        try:
+            hc = int(T) // 3_600_000 * 3_600_000
+            hit = self.__dict__.get('_dist_mkt1h')
+            if not hit or hit[0] != hc:
+                hit = self.__dict__['_dist_mkt1h'] = [hc, None, None]
+            if (hit[1] is None or hit[2] is None) and not _bs_ban_active():
+                async def _rd(sym, n):
+                    try:
+                        return await asyncio.wait_for(binance_service.fetch_exh_klines(sym, '1h', n, end_ms=hc - 1), 4.0)
+                    except Exception:
+                        return None
+                b, e = await asyncio.gather(_rd('BTCUSDT', _dist_rules.MKT_BARS), _rd('ETHUSDT', 26))
+                hit[1] = _dist_rules.btc_adx1h(b, hc) if hit[1] is None else hit[1]
+                hit[2] = _dist_rules.eth_ret24h(e, hc) if hit[2] is None else hit[2]
+            return hit[1], hit[2]
+        except Exception:
+            return None, None
 
     async def _dist_btc_dd30(self) -> Optional[float]:
         """📉🌡 (DECISION_LOG 651) BTC % below its 30-day high from the last CLOSED daily candle — read once per UTC day (cached; a failed read
@@ -16388,6 +16424,8 @@ class TradingEngine:
         entry_dist_di_diff1h: Optional[float] = None,
         entry_dist_gap15: Optional[float] = None,
         entry_dist_floor24: Optional[float] = None,       # 🧱 (829) the lowest price of the 24 h before the entry
+        entry_dist_btc_adx1h: Optional[float] = None,     # 🫥 (849) BTC 1h ADX / ETH 24 h move at the signal
+        entry_dist_eth_ret24h: Optional[float] = None,
         entry_dist_pos_lag_min: Optional[float] = None,   # (586 review M2) T − ts(km) / ts(km) − ts(k4), minutes
         entry_dist_pos_span_min: Optional[float] = None,
         # 🔁💰 2026-12-01 ENCORE_LONG (DECISION_LOG 677): a LONG from _encore_judge (an HT setup that kept running to +10 %). Own tag, size, exit (services/encore.py).
@@ -19076,7 +19114,7 @@ class TradingEngine:
                 entry_dist_sl_pct=entry_dist_sl_pct, entry_dist_decision_price=entry_dist_decision_price, entry_dist_q5_usd=entry_dist_q5_usd,
                 entry_dist_model_slip_pct=_exh_rules.model_slip_pct(notional_value, entry_dist_q5_usd),
                 entry_dist_rsi1h=entry_dist_rsi1h, entry_dist_di_diff1h=entry_dist_di_diff1h, entry_dist_gap15=entry_dist_gap15,
-                entry_dist_floor24=entry_dist_floor24,
+                entry_dist_floor24=entry_dist_floor24, entry_dist_btc_adx1h=entry_dist_btc_adx1h, entry_dist_eth_ret24h=entry_dist_eth_ret24h,
                 entry_dist_pos_lag_min=entry_dist_pos_lag_min, entry_dist_pos_span_min=entry_dist_pos_span_min)),
             # 🔁💰 (677) ENCORE_LONG: the setup, the rule's readings and the ATR the trail starts with (encore_atr1h = the live one, refreshed hourly)
             **({} if not _enc else dict(

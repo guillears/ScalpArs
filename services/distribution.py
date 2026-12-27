@@ -51,6 +51,7 @@ DEFAULTS = dict(pos_chg_max=-0.01097, vsw_mult=5.0, min_vol=20e6, max_h=72.0, tp
                 crash_dd=-20.0, crash_fund_min=0.00005,
                 floor_margin=5.0, floor_min_room=2.0,   # 🧱 (DECISION_LOG 829) the 24 h floor target
                 hot_rsi=95.0, hot_red=-3.0,   # 🔥 (DECISION_LOG 835) DIST_HOT_SMALL cuts
+                flat_adx=20.0, flat_eth=-0.5,   # 🫥 (DECISION_LOG 849) DIST_FLAT_BTC cuts
                 trail_arm=0.40, trail_k=1.0, trail_floor=0.10)   # 🪢 (DECISION_LOG 792) the DIST trail (momentum-long runner, mirrored)   # 📉🌡 (DECISION_LOG 651) DIST_CRASH_FUNDING cuts   # 🔒 (586 review I1) a missing / bad value → the armed cut, never off
 FIELDS = dict(pos_chg_max='distribution_pos_chg_4h_max', vsw_mult='distribution_vsw_vol_mult', min_vol='distribution_min_vol_usd',
               max_h='distribution_max_hours_after_spike', tp_atr='distribution_tp_atr_mult', tp_cap='distribution_tp_cap_pct',
@@ -59,6 +60,7 @@ FIELDS = dict(pos_chg_max='distribution_pos_chg_4h_max', vsw_mult='distribution_
               crash_dd='distribution_crash_btc_dd_pct', crash_fund_min='distribution_crash_funding_min',
               floor_margin='distribution_tp_floor_margin_pct', floor_min_room='distribution_tp_floor_min_room_pct',
               hot_rsi='distribution_hot_small_rsi1h_min', hot_red='distribution_hot_small_red_pct',
+              flat_adx='distribution_flat_btc_adx1h_max', flat_eth='distribution_flat_btc_eth24h_max_pct',
               trail_arm='distribution_trail_arm_pct', trail_k='distribution_trail_atr_mult', trail_floor='distribution_trail_floor_pct')
 _RANGES = dict(pos_chg_max=("a number ≥ −1 and < 0 (a fall of the top-trader position ratio)", lambda x: -1.0 <= x < 0),
                vsw_mult=("a number ≥ 1 and ≤ 50 (× the 20-candle mean)", lambda x: 1.0 <= x <= 50.0),
@@ -75,6 +77,8 @@ _RANGES = dict(pos_chg_max=("a number ≥ −1 and < 0 (a fall of the top-trader
                floor_min_room=("a number ≥ 0.5 and ≤ 9 (price %)", lambda x: 0.5 <= x <= 9.0),
                hot_rsi=("a number ≥ 75 and < 100 (1h RSI)", lambda x: 75.0 <= x < 100.0),
                hot_red=("a number ≥ −20 and < 0 (the red candle's close vs open, %)", lambda x: -20.0 <= x < 0),
+               flat_adx=("a number ≥ 5 and ≤ 60 (BTC 1h ADX)", lambda x: 5.0 <= x <= 60.0),
+               flat_eth=("a number ≥ −20 and ≤ 0 (ETH's 24 h move, %)", lambda x: -20.0 <= x <= 0),
                trail_arm=("a number > 0 and ≤ 10 (net %)", lambda x: 0 < x <= 10.0),
                trail_k=("a number > 0 and ≤ 10 (× the fill's ATR %)", lambda x: 0 < x <= 10.0),
                trail_floor=("a number ≥ 0 and ≤ 10 (net %, below the arm)", lambda x: 0 <= x <= 10.0))
@@ -86,6 +90,8 @@ B_RSI1H, B_RSI1H_UNREAD = "DIST_RSI1H", "DIST_RSI1H_UNREAD"   # 🔒 (DECISION_L
 B_CRASH_FUND, B_CRASH_FUND_UNREAD = "DIST_CRASH_FUNDING", "DIST_CRASH_FUNDING_UNREAD"   # 📉🌡 (DECISION_LOG 651) the block · its unread counter (drawdown unread → fail-open · DL 770: funding unread in a crash → fail-closed)
 B_FLOOR_ROOM = "DIST_FLOOR_ROOM"         # 🧱 (DECISION_LOG 829) less than the minimum room between the entry and the 24 h floor line
 B_HOT_SMALL = "DIST_HOT_SMALL"           # 🔥 (DECISION_LOG 835) 1h RSI at / above the hot cut AND a red candle smaller than the red cut
+B_FLAT_BTC, B_FLAT_BTC_UNREAD = "DIST_FLAT_BTC", "DIST_FLAT_BTC_UNREAD"   # 🫥 (DECISION_LOG 849) BTC without a trend while ETH slips · its unread counter (fail-open)
+MKT_BARS = 400                           # 🫥 closed BTC 1h bars behind the ADX (400 = the value no longer depends on the start; weight 2)
 TP_REASON = "FRENZY_TP"
 
 
@@ -115,7 +121,7 @@ def distribution_config_errors(th, base_leverage=20.0) -> list:
     must sit ≥ MANUAL_BACKSTOP_MIN_GAP_PCT beyond the widest stop."""
     errs = []
     for k in ('distribution_short_enabled', 'resting_tp_distribution_enabled', 'distribution_crash_funding_block_enabled', 'distribution_trail_enabled',
-              'distribution_tp_floor_enabled', 'distribution_hot_small_block_enabled'):
+              'distribution_tp_floor_enabled', 'distribution_hot_small_block_enabled', 'distribution_flat_btc_block_enabled'):
         if not isinstance(getattr(th, k, True), bool):
             errs.append(f"{k} must be true or false")
     vals = {}
@@ -456,6 +462,68 @@ def hot_small_block(rsi1h, bar_ret_pct, th) -> Tuple[bool, str]:
         return True, (f"1h RSI {r:.2f} ≥ {p['hot_rsi']:g} and the red candle fell only {-b:.2f} % (< {-p['hot_red']:g} %) — still going "
                       f"straight up, DL 835")
     return False, ""
+
+
+# ── 🫥 DIST_FLAT_BTC (DECISION_LOG 849) ────────────────────────────────────────────────────────────────────────────────────────────
+# Judged LAST, on a signal every other rule passed: BLOCK when BTC has no trend (1h ADX ≤ flat_adx, 20) AND ETH is down over 24 h (≤ flat_eth,
+# −0.5 %): with the market drifting down and going nowhere, the few pumping coins hold the money and squeeze their shorts.
+
+def flat_btc_enabled(th) -> bool:
+    return getattr(th, 'distribution_flat_btc_block_enabled', False) is True
+
+
+def _closed_hours(rows, T, n):
+    """the last n closed 1h rows (h, l, c), one per hour without a gap, the last one closing at the last full hour ≤ T — else None. Pure."""
+    hc = int(T) // HOUR_MS * HOUR_MS
+    b = {int(r[0]): (float(r[2]), float(r[3]), float(r[4])) for r in rows or () if int(r[0]) + HOUR_MS <= hc}
+    ks = [hc - (n - i) * HOUR_MS for i in range(n)]
+    if any(k not in b or not all(math.isfinite(x) and x > 0 for x in b[k]) for k in ks):
+        return None
+    return [b[k] for k in ks]
+
+
+def btc_adx1h(rows, T) -> Optional[float]:
+    """Wilder ADX(14) of BTC's last closed 1h candle from raw 1h klines (≥ 100 closed hours, no gap) — the study's ADX. None = unreadable. Pure."""
+    try:
+        hc = int(T) // HOUR_MS * HOUR_MS
+        n = len({int(r[0]) for r in rows or () if int(r[0]) + HOUR_MS <= hc})
+        x = _closed_hours(rows, T, n) if n >= 100 else None
+        if x is None:
+            return None
+        h, l, c = ([b[i] for b in x] for i in (0, 1, 2))
+        pdm, mdm, tr = [0.0], [0.0], [h[0] - l[0]]
+        for i in range(1, n):
+            up, dn = h[i] - h[i - 1], l[i - 1] - l[i]
+            pdm.append(up if (up > dn and up > 0) else 0.0)
+            mdm.append(dn if (dn > up and dn > 0) else 0.0)
+            tr.append(max(h[i] - l[i], abs(h[i] - c[i - 1]), abs(l[i] - c[i - 1])))
+        p_, m_ = _wilder(pdm, 14), _wilder(mdm, 14)
+        dx = [100.0 * abs(a - b) / (a + b) for a, b in zip(p_, m_) if a + b > 0]   # the true range cancels out of the ratio
+        return _fin(_wilder(dx, 14)[-1]) if dx and sum(tr) > 0 else None
+    except (TypeError, ValueError, IndexError, ZeroDivisionError):
+        return None
+
+
+def eth_ret24h(rows, T) -> Optional[float]:
+    """ETH's last closed 1h close vs the close 24 hours before it, %. None = unreadable. Pure."""
+    try:
+        x = _closed_hours(rows, T, 25)
+        return None if x is None else (x[-1][2] / x[0][2] - 1.0) * 100.0
+    except (TypeError, ValueError, IndexError, ZeroDivisionError):
+        return None
+
+
+def flat_btc_block(adx, eth24, th) -> Tuple[bool, bool, str]:
+    """(blocked, unread, reason). Switch off / an unreadable value → never blocks (unread = True counts it). Both cuts inclusive. Pure, never raises."""
+    if not flat_btc_enabled(th):
+        return False, False, ""
+    a, e = _fin(adx), _fin(eth24)
+    if a is None or e is None:
+        return False, True, "BTC 1h ADX / ETH 24 h move unreadable — the trade goes ahead (DL 849)"
+    p = distribution_params(th)
+    if a <= p['flat_adx'] and e <= p['flat_eth']:
+        return True, False, f"BTC has no trend (1h ADX {a:.1f} ≤ {p['flat_adx']:g}) and ETH is {e:+.2f} % over 24 h (≤ {p['flat_eth']:g} %), DL 849"
+    return False, False, ""
 
 
 def _r(v, d=1) -> str:

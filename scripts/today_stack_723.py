@@ -265,10 +265,28 @@ def dd30_at(btc_daily, t_ms):
     return DI.btc_dd30(btc_daily, t_ms)
 
 
-def dist_today_stack(a, btc_daily, cfg_path=None):
+def mkt1h_reader(fetch=True, now_ms=None):
+    """🫥 (DL 849) t_ms → (BTC 1h ADX, ETH 24 h move %) from public fapi 1h klines (disk-cached), for DIST fills booked before the stamps existed.
+    Raises when unreadable → the caller holds."""
+    import scout_long_stop4 as LS
+    from services import distribution as DI
+    bud, cd, H = LS.Budget(), os.path.join(_R, "reports", "backtest_cache", "today_stack_723"), 3_600_000
+
+    def read(t_ms):
+        hc = int(t_ms) // H * H
+        b, e = (LS.fapi_klines(s, "1h", hc - n * H, n, bud, cd, now_ms, fetch=fetch) for s, n in (("BTCUSDT", DI.MKT_BARS), ("ETHUSDT", 25)))
+        adx, eth = DI.btc_adx1h(b, hc), DI.eth_ret24h(e, hc)
+        if adx is None or eth is None:   # (849 deep) never judge a fill on a failed read: both gate scouts hold their one-time verdict on this error
+            raise RuntimeError(f"BTC / ETH 1h klines unreadable at {pd.Timestamp(hc, unit='ms'):%m-%d %H:%M}")
+        return adx, eth
+    return read
+
+
+def dist_today_stack(a, btc_daily, cfg_path=None, mkt1h=None):
     """→ (kept frame, blocked [(pair, o, code)], unread n). a = the DIST scout cohort (o, pair, entry_funding_rate, entry_dist_rsi1h, net).
     Each fill judged with the LIVE config: RSI1h (fail-closed, as the engine) then DIST_CRASH_FUNDING (fail-open, counted), then
-    DIST_HOT_SMALL (DL 835). PURE given rows."""
+    DIST_HOT_SMALL (DL 835), then DIST_FLAT_BTC (DL 849: the fill's own stamps, else mkt1h(ms) → (BTC 1h ADX, ETH 24 h %); neither → kept).
+    PURE given rows."""
     from services import distribution as DI
     th = thresholds(cfg_path)
     keep, blocked, unread = [], [], 0
@@ -285,6 +303,13 @@ def dist_today_stack(a, btc_daily, cfg_path=None):
         if DI.hot_small_block(getattr(r, "entry_dist_rsi1h", None), getattr(r, "entry_dist_bar_ret_pct", None), th)[0]:   # 🔥 (835)
             blocked.append((r.pair, r.o, DI.B_HOT_SMALL))
             continue
+        if DI.flat_btc_enabled(th):   # 🫥 (849)
+            adx, eth = getattr(r, "entry_dist_btc_adx1h", None), getattr(r, "entry_dist_eth_ret24h", None)
+            if mkt1h is not None and (adx is None or adx != adx or eth is None or eth != eth):
+                adx, eth = mkt1h(t_ms // 900_000 * 900_000)
+            if DI.flat_btc_block(adx, eth, th)[0]:
+                blocked.append((r.pair, r.o, DI.B_FLAT_BTC))
+                continue
         unread += 1 if un else 0
         keep.append(i)
     return a.iloc[keep].copy(), blocked, unread

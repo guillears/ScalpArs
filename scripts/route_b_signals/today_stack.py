@@ -94,6 +94,9 @@ ENTRY_SNAPSHOT = {
     'distribution_crash_btc_dd_pct': -20.0,
     'distribution_crash_funding_block_enabled': True,
     'distribution_crash_funding_min': 5e-05,
+    'distribution_flat_btc_adx1h_max': 20.0,
+    'distribution_flat_btc_block_enabled': True,   # 🫥 (DL 849, 12-27) ARMED (declared override) — no RECHECK, as DL 835
+    'distribution_flat_btc_eth24h_max_pct': -0.5,
     'distribution_hot_small_block_enabled': True,   # 🔥 (DL 835, 12-25) ARMED (declared override) — no RECHECK, as DL 832: DIST rows before the deploy were judged without it
     'distribution_hot_small_red_pct': -3.0,
     'distribution_hot_small_rsi1h_min': 95.0,

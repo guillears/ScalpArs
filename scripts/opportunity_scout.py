@@ -1809,6 +1809,14 @@ def run():
     except Exception as _dhs_e:
         log(f"DL 835 DIST_HOT_SMALL alert failed: {_dhs_e}")
         _rg_sec += ["## 🔥 DIST_HOT_SMALL (DL 835)", "", f"Unavailable this run ({str(_dhs_e)[:120]}).", ""]
+    try:                                               # 🫥 Dec-27 DIST_FLAT_BTC alert (DECISION_LOG 849; first 5 priced blocked signals, frozen once)
+        if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import scout_dist_flat_btc_849 as _dfb
+        _rg_sec += [_dfb.report(now_ms=now_ms), ""]
+    except Exception as _dfb_e:
+        log(f"DL 849 DIST_FLAT_BTC alert failed: {_dfb_e}")
+        _rg_sec += ["## 🫥 DIST_FLAT_BTC (DL 849)", "", f"Unavailable this run ({str(_dfb_e)[:120]}).", ""]
     try:                                               # 💸 Nov-27 FLATBASE net take profit revert gate (DECISION_LOG 653; net vs price TP on each fill)
         if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

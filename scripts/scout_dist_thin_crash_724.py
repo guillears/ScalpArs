@@ -57,7 +57,7 @@ STATE = os.path.join(_R, "reports", ".dist_thin_crash_gate.json")
 CACHE_DIR = os.path.join(_R, "reports", "backtest_cache", "dist_thin_crash_724")
 COLS = ("opened_at", "closed_at", "pair", "direction", "status", "entry_strategy", "pnl", "pnl_percentage", "close_reason",
         "notional_value", "entry_dist_model_slip_pct", "entry_dist_q5_usd", "entry_depth_mode", "entry_depth_walk_pct",
-        "entry_funding_rate", "entry_dist_rsi1h", "entry_dist_bar_ret_pct", VOL_COL, "entry_btc_off30d_high_pct", "distribution_trail_k")
+        "entry_funding_rate", "entry_dist_rsi1h", "entry_dist_bar_ret_pct", "entry_dist_btc_adx1h", "entry_dist_eth_ret24h", VOL_COL, "entry_btc_off30d_high_pct", "distribution_trail_k")
 NEVER_FILLED = {"CANCELLED", "CANCELED", "FAILED", "REJECTED", "EXPIRED"}
 EVIDENCE = ("backtest crash cell thin 32 · 28 % · −1.54 vs 21 · 57 % · +2.76 · volume terciles −0.88 / −0.04 / +2.23 · pre-batch crash "
             "zone 21 · −1.47 (negative in 5 of 6 episodes) · this batch 12 · −0.52 vs 5 · +1.20 (1h-kline cut) · fails the 95 % leg "
@@ -341,7 +341,7 @@ def btc_rows(now_ms=None, fetch=True):
     return [rows[k] for k in sorted(rows)]
 
 
-def today_stack(closed, btc):
+def today_stack(closed, btc, mkt1h=None):
     """→ (frame o, pair, net, tc, vol, stamp_dd · blocked [(pair, o, code)] · no-net [(pair, o)]) — scripts/today_stack_723 DIST builder."""
     import scout_exh_wide_585 as W
     import today_stack_723 as TS
@@ -351,7 +351,7 @@ def today_stack(closed, btc):
     a = closed.assign(net=nets)
     nonet = [(r.pair, r.o) for r in a.itertuples() if r.net is None or r.net != r.net]
     a = a[[x is not None and x == x for x in a.net]]
-    k, blocked, _ = TS.dist_today_stack(a, btc)
+    k, blocked, _ = TS.dist_today_stack(a, btc, mkt1h=mkt1h)
     tc = [TS._close_ms(r, int(pd.Timestamp(r.o).value // 10**6)) for r in k.itertuples()]
     out = pd.DataFrame(dict(o=k.o.values, pair=k.pair.values, net=k.net.astype(float).values, tc=tc,
                             vol=pd.to_numeric(k[VOL_COL], errors="coerce").values,
@@ -378,9 +378,12 @@ def report(floor_ms, paths=None, now_ms=None, btc=None, dry_run=False, state_pat
         if floor_ms is None:
             return head + [f"⚠ NOT EVALUABLE — DEPLOY_UTC is not set and the DECISION_LOG {DL} commit is not in git yet; nothing is counted.", ""]
         closed, opn, n_ox = load(paths)
-        btc = btc if btc is not None else btc_rows(now_ms, fetch=fetch)
+        mk = None
+        if btc is None:
+            import today_stack_723 as TS
+            btc, mk = btc_rows(now_ms, fetch=fetch), (TS.mkt1h_reader(True, now_ms) if fetch else None)   # 🫥 (849) older fills: BTC ADX / ETH 24 h from 1h klines
         states = day_states(btc)
-        k, blocked, nonet = today_stack(closed, btc)
+        k, blocked, nonet = today_stack(closed, btc, mk)
         rows, note, stale = build_rows(k, opn, floor_ms, states, holds=[(o, f"{p.replace('USDT', '')} has no net % yet") for p, o in nonet], now_ms=now_ms)
         since = pd.Timestamp(int(floor_ms), unit="ms")
         X = TS.one_size_x("distribution_invest_mult", 0.5)

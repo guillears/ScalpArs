@@ -1907,6 +1907,17 @@ class SignalThresholds(BaseModel):
     exhaustion_rally_btc_7d_min_pct: float = 5.0       # BTC's 7-day change, %; at or above
     exhaustion_rally_btc_off90_max_pct: float = 5.0    # BTC at most this % under its 90-day high
     exhaustion_rally_acct_chg_min: float = -0.05       # 30-min change of the top-trader account ratio; at or above = not turning
+    # 🔄 (DECISION_LOG 868, operator 2026-12-28 "yes, build the EXH reversal filter", DECLARED OVERRIDE, LIVE) EXH_REVERSAL — no FRENZY-universe
+    # EXHAUSTION_SHORT entry while the market turns up with force: the bearish share fell ≥ 5 points in 60 min ∧ BTC up ≥ 0.25 % over its last 4 closed
+    # 1h bars ∧ BTC 1h ATR(14) ≥ 0.75 % of price. Evidence (reports/EXH_BEAR_DIRECTION_2026-12-28.md): skipped 132 · 34 % · −1.09 vs +1.09, negative in
+    # 2020-23 / 2023-25 / 2025-26, 111 days, each leg needed; B28 8 · 38 % · −1.45 vs +1.69; on top of EXH_RALLY the whole account +2.74 → +2.76 and
+    # +1.06 → +1.10 %/day. Weak points: small account gain, signals other filters refused show no gap (62 · +0.17 vs +0.15), fades at a looser ATR cut.
+    # Unreadable → fail-open (EXH_REVERSAL_UNREAD); WIDE and NOSPOT never blocked.
+    # 🔒 Alert (scripts/scout_exh_reversal_868.py): the first 5 priced skips, Σ > 0 (funding included) → tell the operator, who decides.
+    exhaustion_reversal_block_enabled: bool = False
+    exhaustion_reversal_bear_drop_min: float = 5.0       # points the bearish share fell in 60 min; at or above
+    exhaustion_reversal_btc_4h_min_pct: float = 0.25     # BTC's change over its last 4 closed 1h bars, %; at or above
+    exhaustion_reversal_btc_atr1h_min_pct: float = 0.75  # BTC's 1h ATR(14), % of price; at or above
     # 🪫🌐 2026-11-18 EXHAUSTION WIDE universe (DECISION_LOG 585 — operator-approved PAPER run, DECLARED OVERRIDE: reports/LEADS_DEEP_2026-11-18.md
     # L4 stamped OBSERVE — it fails B1, 3 of 7 half-years < 0 after DL 582; the frozen cell is the plateau PEAK → 30–50 % haircut). An EXTENSION of
     # EXHAUSTION_SHORT, not a new sleeve: its own detector also tracks spikes by the SAME bar rule at a volume multiple ≥ this (15×, not 20×) on

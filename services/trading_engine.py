@@ -1413,7 +1413,7 @@ _market_bear_pct_top: float = None
 _market_top_n: int = 0          # 105: how many TRADEABLE pairs the reading above is over
 _market_bear_pct: float = 0.0
 _market_stamps_at: float = 0.0   # 🩹 (DECISION_LOG 593) time.time() when a scan last published breadth + global volume (Phase 2 done)
-_market_stamps_snap: tuple = None   # 🩹 (593 review) (at, bull %, bear %, global volume) published together — read as one
+_market_stamps_snap: tuple = None   # 🩹 (593 review) (at, bull %, bear %, global volume, 🔄 (868) bear % 60 min earlier) published together — read as one
 EXH_BREADTH_MAX_AGE_S = 1800   # 🌡 (DECISION_LOG 650) EXH_BEAR80 reads breadth only from a scan snapshot ≤ 30 min old (else UNREAD → trade)
 # 🌊 Aug-21 gate 57: Bull-Run Monitor state (in-memory; flips also logged for post-restart
 # forensics). state ∈ DARK/AMBER/GREEN. Schmitt band + crash-latch computed in
@@ -11822,7 +11822,7 @@ class TradingEngine:
             await self._exh_journal(pair, T, _exh_rules.ST_BLOCKED, _sq_code, _sq_why, sp, f=f, sig=sig, tp=tp, sl=sl, funding=_sq_f, oi_usd=_oi_usd,
                                     oi_vol=_oi_vol, model_slip=_exh_rules.model_slip_pct(_sh_not, f.get('q5')), shadow_notional=_sh_not)
             return
-        # 🐂 (DECISION_LOG 865, DECLARED OVERRIDE) EXH_RALLY — FRENZY universe, the LAST rule gate: BTC in a rally (services.exhaustion.rally_on) AND the
+        # 🐂 (DECISION_LOG 865, DECLARED OVERRIDE) EXH_RALLY — FRENZY universe, after EXH_SQUEEZE: BTC in a rally (services.exhaustion.rally_on) AND the
         # top-trader account ratio of the coin not falling (30-min change ≥ −0.05) → BLOCKED, journaled with the shadow fields the alert scout prices
         # (scripts/scout_exh_rally_865.py). BTC is read once per hour, the ratio only in a rally. Unreadable → FAIL-OPEN (EXH_RALLY_UNREAD).
         _ry = await self._exh_btc_rally(T) if _exh_rules.rally_judged(universe, th) else None
@@ -11840,6 +11840,22 @@ class TradingEngine:
             self._exh_count(_ry_code, pair)
             _sh_not = await self._exh_shadow_notional(db)
             await self._exh_journal(pair, T, _exh_rules.ST_BLOCKED, _ry_code, _ry_why, sp, f=f, sig=sig, tp=tp, sl=sl, oi_usd=_oi_usd,
+                                    oi_vol=_oi_vol, model_slip=_exh_rules.model_slip_pct(_sh_not, f.get('q5')), shadow_notional=_sh_not)
+            return
+        # 🔄 (DECISION_LOG 868, DECLARED OVERRIDE) EXH_REVERSAL — FRENZY universe, the LAST rule gate: the bearish share fell ≥ 5 points in 60 min (both
+        # readings from one scan snapshot) AND BTC up ≥ 0.25 % over 4 h AND BTC 1h ATR ≥ 0.75 % → BLOCKED, journaled with the shadow fields the alert
+        # scout prices (scripts/scout_exh_reversal_868.py). BTC is read once per hour. Unreadable → FAIL-OPEN (EXH_REVERSAL_UNREAD).
+        _rv = await self._exh_btc_reversal(T) if _exh_rules.reversal_judged(universe, th) else None
+        _rv_chg = (round(_bear_now - _snap[4], 1) if (_bear_now is not None and len(_snap) >= 5 and _snap[4] is not None
+                                                      and _exh_rules.reversal_judged(universe, th)) else None)
+        _rv_code, _rv_unread, _rv_why = _exh_rules.reversal_block(_rv, _rv_chg, universe, th)
+        if _rv_unread:
+            self._exh_count(_exh_rules.B_REVERSAL_UNREAD, pair)
+            logger.warning(f"[EXHAUSTION_SHORT] {pair}: {_rv_why}")
+        if _rv_code:
+            self._exh_count(_rv_code, pair)
+            _sh_not = await self._exh_shadow_notional(db)
+            await self._exh_journal(pair, T, _exh_rules.ST_BLOCKED, _rv_code, _rv_why, sp, f=f, sig=sig, tp=tp, sl=sl, oi_usd=_oi_usd,
                                     oi_vol=_oi_vol, model_slip=_exh_rules.model_slip_pct(_sh_not, f.get('q5')), shadow_notional=_sh_not)
             return
         _sym = (info or {}).get('symbol') or pair.replace('USDT', '/USDT:USDT')
@@ -11874,7 +11890,9 @@ class TradingEngine:
             entry_exh_runup3h_pct=(round(f['runup3h'], 4) if f.get('runup3h') is not None else None),   # 🕯 (747) EXH_E2's inputs, filter on or off
             entry_exh_high_age_h=(round(f['high_age_h'], 4) if f.get('high_age_h') is not None else None),
             entry_exh_btc_rally=(float(_ry_on) if _ry_on is not None else None),   # 🐂 (865) 1 = BTC rally · 0 = not · None = unread / off / WIDE
-            entry_exh_acct_chg30=(round(_ry_chg, 4) if _ry_chg is not None else None))   # read only in a rally
+            entry_exh_acct_chg30=(round(_ry_chg, 4) if _ry_chg is not None else None),   # read only in a rally
+            entry_exh_bear_chg60=_rv_chg,   # 🔄 (868) EXH_REVERSAL's inputs
+            entry_exh_btc_ret4h=(round(_rv['r4'], 4) if _rv else None), entry_exh_btc_atr1h=(round(_rv['atr'], 4) if _rv else None))
         if order:
             await self._exh_journal(pair, T, _exh_rules.ST_OPENED, None, f"opened #{order.id} — {why}", sp, f=f, sig=sig, tp=tp, sl=sl,
                                     order_id=order.id, funding=_fr, oi_usd=_oi_usd, oi_vol=_oi_vol, cap=self._depth_cap_for(pair))
@@ -13047,6 +13065,25 @@ class TradingEngine:
                 self._exh_rally1h = (hc, x)
                 logger.info(f"[EXHAUSTION_SHORT] BTC rally readings: 7 days {x['r7']:+.1f} %, {x['off90']:+.1f} % from the 90-day high, above EMA50(1h) "
                             f"{'yes' if x['up'] else 'no'}, daily EMA50 > EMA200 {'yes' if x['day_up'] else 'no'}")
+            return x
+        except Exception:
+            return None
+
+    async def _exh_btc_reversal(self, T) -> Optional[Dict]:
+        """🔄 (DECISION_LOG 868) EXH_REVERSAL's BTC readings (services.exhaustion.btc_reversal_inputs) at the last full hour ≤ T — one 1h klines read per
+        hour (≤ 4 s; a failed read is retried on the next signal). None = unreadable (the caller fails OPEN). Never raises."""
+        try:
+            hc = int(T) // 3_600_000 * 3_600_000
+            hit = self.__dict__.get('_exh_rev1h')
+            if hit and hit[0] == hc:
+                return hit[1]
+            if _bs_ban_active():
+                return None
+            x = _exh_rules.btc_reversal_inputs(await asyncio.wait_for(
+                binance_service.fetch_exh_klines('BTCUSDT', '1h', _exh_rules.REV_1H_BARS, end_ms=hc - 1), 4.0), hc)
+            if x:
+                self._exh_rev1h = (hc, x)
+                logger.info(f"[EXHAUSTION_SHORT] BTC reversal readings: 4 h {x['r4']:+.2f} %, 1h ATR {x['atr']:.2f} %")
             return x
         except Exception:
             return None
@@ -16531,6 +16568,7 @@ class TradingEngine:
         entry_exh_runup3h_pct: Optional[float] = None,   # 🕯 (747) the coin's 3 h run-up before the signal, % (EXH_E2)
         entry_exh_high_age_h: Optional[float] = None,    # 🕯 (747) hours since the 24 h high at the signal (EXH_E2)
         entry_exh_btc_rally: Optional[float] = None, entry_exh_acct_chg30: Optional[float] = None,   # 🐂 (865) EXH_RALLY's inputs
+        entry_exh_bear_chg60: Optional[float] = None, entry_exh_btc_ret4h: Optional[float] = None, entry_exh_btc_atr1h: Optional[float] = None,   # 🔄 (868)
         # 📉 2026-11-18 DISTRIBUTION_SHORT (DECISION_LOG 586): a SHORT from _distribution_judge (a red VSW 15m candle on a tracked FRENZY coin while
         # the top-trader position ratio fell ≥ 0.01097 over 4 h). Tagged DISTRIBUTION_SHORT; rides the SURGE open path exactly like EXHAUSTION
         # (alt entry filters / pattern cells bypassed, the book read + entry depth guard / capacity sizing, the funding guard, direct taker, NO
@@ -19180,7 +19218,8 @@ class TradingEngine:
                 entry_exh_ret_1h_pct=entry_exh_ret_1h_pct,   # 📉 (596) EXH_AFTER_DROP's input (observe)
                 entry_exh_btc_funding=entry_exh_btc_funding,   # 🫂 (694) BTC's last settled funding at the decision
                 entry_exh_runup3h_pct=entry_exh_runup3h_pct, entry_exh_high_age_h=entry_exh_high_age_h,   # 🕯 (747) EXH_E2's inputs
-                entry_exh_btc_rally=entry_exh_btc_rally, entry_exh_acct_chg30=entry_exh_acct_chg30)),   # 🐂 (865)
+                entry_exh_btc_rally=entry_exh_btc_rally, entry_exh_acct_chg30=entry_exh_acct_chg30,   # 🐂 (865)
+                entry_exh_bear_chg60=entry_exh_bear_chg60, entry_exh_btc_ret4h=entry_exh_btc_ret4h, entry_exh_btc_atr1h=entry_exh_btc_atr1h)),   # 🔄 (868)
             entry_nospot_gla=(entry_nospot_gla if _nsp else None), entry_nospot_gla_chg1h=(entry_nospot_gla_chg1h if _nsp else None),   # 🚫🔭 (727) the crowd read
             entry_nospot_gla_ts_lag_s=(entry_nospot_gla_ts_lag_s if _nsp else None),
             entry_frenzy_stop_atr=(entry_frenzy_stop_atr if _frenzy else None),
@@ -26420,9 +26459,11 @@ class TradingEngine:
         else:
             _market_bull_pct = 0.0
             _market_bear_pct = 0.0
+        _bear_60ago = None   # 🔄 (868) the bearish share 60 min earlier, this scan's coins
         if _breadth_n_total > 0 and _scan_avg_vol_sum > 0:   # 🩹 (593) breadth AND global volume are real readings from this scan
             _market_stamps_at = _leash_time.time()
-            _market_stamps_snap = (_market_stamps_at, _market_bull_pct, _market_bear_pct, _global_volume_ratio)
+            _bear_60ago = _exh_rules.bear_share_ago([r.get('ohlcv') for r in _collected], _breadth_flat_th)   # 🔄 (868) same scan, same coins
+            _market_stamps_snap = (_market_stamps_at, _market_bull_pct, _market_bear_pct, _global_volume_ratio, _bear_60ago)
         # 📏 (105, operator-raised) TRADEABLE-UNIVERSE breadth — OBSERVE-ONLY, gates nothing.
         # The live floor reads the scan-wide number below (trading_pairs_limit=50) while this sleeve
         # only trades br_rank ≤ bullrun_universe_size. The REARM door already reasons over the
@@ -26436,7 +26477,7 @@ class TradingEngine:
             _market_bull_pct_top = _market_bear_pct_top = None; _bru_rows = 0
             logger.warning(f"[BREADTH] tradeable-universe breadth failed ({_tb_err}) — stamping NULL")
         _market_top_n = _bru_rows
-        logger.info(f"[BREADTH] Bull={_market_bull_pct:.1f}% ({_breadth_n_bull}/{_breadth_n_total}) Bear={_market_bear_pct:.1f}% ({_breadth_n_bear}/{_breadth_n_total}) threshold={_breadth_flat_th}% | tradeable top-{_bru_n}: Bull={_market_bull_pct_top if _market_bull_pct_top is not None else 'n/a'}% Bear={_market_bear_pct_top if _market_bear_pct_top is not None else 'n/a'}% over {_bru_rows} pairs (observe-only)")
+        logger.info(f"[BREADTH] Bull={_market_bull_pct:.1f}% ({_breadth_n_bull}/{_breadth_n_total}) Bear={_market_bear_pct:.1f}% ({_breadth_n_bear}/{_breadth_n_total}) threshold={_breadth_flat_th}% | tradeable top-{_bru_n}: Bull={_market_bull_pct_top if _market_bull_pct_top is not None else 'n/a'}% Bear={_market_bear_pct_top if _market_bear_pct_top is not None else 'n/a'}% over {_bru_rows} pairs (observe-only) | Bear 60 min ago={_bear_60ago}")
 
         # ── Phase 3: Apply gates (BTC, volume, breadth) and enter trades ──
         _breadth_enabled = getattr(config.trading_config.thresholds, 'market_breadth_filter_enabled', True)

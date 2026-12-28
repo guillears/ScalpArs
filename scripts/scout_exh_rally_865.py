@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """🐂 Scout — EXH_RALLY alert (DECISION_LOG 865, operator 2026-12-28 "yes, build the EXH rally filter"; declared override, LIVE; ALERT-only).
 
-RULE (engine)   services/exhaustion.rally_block, the last EXH rule gate: a FRENZY-universe EXHAUSTION_SHORT signal is skipped while BTC is in a rally
+RULE (engine)   services/exhaustion.rally_block, judged before EXH_REVERSAL: a FRENZY-universe EXHAUSTION_SHORT signal is skipped while BTC is in a rally
                 (7 days ≥ +5 % ∧ ≤ 5 % under its 90-day high ∧ 1h close > EMA50 ∧ daily EMA50 > EMA200) AND the coin's top-trader account ratio did
                 not fall more than 0.05 in 30 min. Unreadable never blocks.
 EVIDENCE        reports/ALL_MARKETS_READINESS_2026-12-28.md — skipped 142 · 39 % · −0.64 (2023-25 −0.44, 2025-26 −1.16).

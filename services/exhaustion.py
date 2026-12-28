@@ -65,6 +65,7 @@ DEFAULTS = dict(rsi_period=14, rsi_level=70.0, vol_decay_min=0.6366, ssc_max=-0.
                 e2_runup_max=5.0, e2_age_min=1.0,         # 🕯 (DECISION_LOG 747) EXH_E2: block run-up 3 h ≤ this % ∧ 24 h high older than this many hours
                 old_top_max_age=0.75, fresh_mult=1.25,    # 🏔 (DECISION_LOG 832) EXH_OLD_TOP: block a 24 h high older than this many hours · the fresh-top size factor (off)
                 rally_r7_min=5.0, rally_off90_max=5.0, rally_acct_min=-0.05,   # 🐂 (DECISION_LOG 865) EXH_RALLY: BTC up ≥ this % in 7 days ∧ at most this % under its 90-day high (∧ the two EMA legs) ∧ the top-trader account ratio's 30-min change ≥ this
+                rev_drop_min=5.0, rev_btc4h_min=0.25, rev_atr1h_min=0.75,   # 🔄 (DECISION_LOG 868) EXH_REVERSAL: bearish share down ≥ this many points in 60 min ∧ BTC up ≥ this % over 4 h ∧ BTC 1h ATR ≥ this % of price
                 squeeze_fund_max=-1.5, squeeze_oivol_max=0.075,   # 🧨 (DECISION_LOG 838) EXH_SQUEEZE: block the coin's last settled funding ≤ this % ∧ OI ÷ vol24 ≤ this ∧ the coin up over the last hour
                 ddrsi_dd_max=-20.0, ddrsi_rsi_min=60.0)   # 📉 (DECISION_LOG 760) EXH_DD_BTCRSI: block BTC ≤ this % under its 30-day high ∧ BTC 5m RSI ≥ this
 FIELDS = dict(rsi_period='exhaustion_rsi_period', rsi_level='exhaustion_rsi_level', vol_decay_min='exhaustion_vol_decay_min',
@@ -79,6 +80,8 @@ FIELDS = dict(rsi_period='exhaustion_rsi_period', rsi_level='exhaustion_rsi_leve
               old_top_max_age='exhaustion_old_top_max_age_h', fresh_mult='exhaustion_fresh_top_size_mult',
               rally_r7_min='exhaustion_rally_btc_7d_min_pct', rally_off90_max='exhaustion_rally_btc_off90_max_pct',
               rally_acct_min='exhaustion_rally_acct_chg_min',
+              rev_drop_min='exhaustion_reversal_bear_drop_min', rev_btc4h_min='exhaustion_reversal_btc_4h_min_pct',
+              rev_atr1h_min='exhaustion_reversal_btc_atr1h_min_pct',
               squeeze_fund_max='exhaustion_squeeze_funding_max_pct', squeeze_oivol_max='exhaustion_squeeze_oivol_max',
               ddrsi_dd_max='exhaustion_ddrsi_btc_dd_max_pct', ddrsi_rsi_min='exhaustion_ddrsi_btc_rsi_min')
 MAX_H_CAP = 100.0                          # the 1,500-bar window must hold the spike bar, 25 h of volume and the RSI warm-up
@@ -106,6 +109,9 @@ _RANGES = dict(rsi_period=("a whole number ≥ 2 and ≤ 50", lambda x: 2 <= x <
                rally_r7_min=("a number ≥ 0 and ≤ 50 (BTC's 7-day change, %)", lambda x: 0.0 <= x <= 50.0),
                rally_off90_max=("a number ≥ 0 and ≤ 50 (BTC % under its 90-day high)", lambda x: 0.0 <= x <= 50.0),
                rally_acct_min=("a number ≥ −1 and ≤ 1 (30-min change of the top-trader account ratio)", lambda x: -1.0 <= x <= 1.0),
+               rev_drop_min=("a number > 0 and ≤ 100 (points the bearish share fell in 60 min)", lambda x: 0.0 < x <= 100.0),
+               rev_btc4h_min=("a number ≥ 0 and ≤ 20 (BTC's 4 h change, %)", lambda x: 0.0 <= x <= 20.0),
+               rev_atr1h_min=("a number ≥ 0 and ≤ 10 (BTC's 1h ATR, % of price)", lambda x: 0.0 <= x <= 10.0),
                squeeze_fund_max=("a number ≥ −3 and ≤ −0.05 (the coin's last settled funding, % per settlement)", lambda x: -3.0 <= x <= -0.05),
                squeeze_oivol_max=("a number > 0 and ≤ 1 (open interest ÷ 24 h volume)", lambda x: 0 < x <= 1.0),
                ddrsi_dd_max=("a number ≥ −90 and ≤ 0 (BTC % under its 30-day high)", lambda x: -90.0 <= x <= 0.0),
@@ -125,6 +131,7 @@ B_DDRSI, B_DDRSI_UNREAD = "EXH_DD_BTCRSI", "EXH_DD_BTCRSI_UNREAD"   # 📉 (DECI
 B_OLD_TOP, B_OLD_TOP_UNREAD = "EXH_OLD_TOP", "EXH_OLD_TOP_UNREAD"   # 🏔 (DECISION_LOG 832) the block · the fail-open counter
 B_SQUEEZE, B_SQUEEZE_UNREAD = "EXH_SQUEEZE", "EXH_SQUEEZE_UNREAD"   # 🧨 (DECISION_LOG 838) the block · the fail-open counter
 B_RALLY, B_RALLY_UNREAD = "EXH_RALLY", "EXH_RALLY_UNREAD"   # 🐂 (DECISION_LOG 865) the block · the fail-open counter
+B_REVERSAL, B_REVERSAL_UNREAD = "EXH_REVERSAL", "EXH_REVERSAL_UNREAD"   # 🔄 (DECISION_LOG 868) the block · the fail-open counter
 C_SPOT_MAPPED = "EXH_SPOT_MAPPED"   # 🔤 (DECISION_LOG 589) engine counter (NOT a filter block): a perp read against its prefix-stripped spot symbol
 B_SPOT_MISMATCH = "EXH_SPOT_MISMATCH"   # 🔤 (589 re-review 5) a mapped spot coin that does not price like the perp (or an unreadable close) → blocked
 B_SPOT_MISMATCH_TXT = "mapped spot price mismatch"
@@ -163,7 +170,7 @@ def exhaustion_config_errors(th, base_leverage=20.0) -> list:
               'exhaustion_ssc_oivol_block_enabled', 'exhaustion_wide_enabled', 'exhaustion_bear80_block_enabled',
               'exhaustion_early_spike_block_enabled', 'exhaustion_crowded_shorts_block_enabled', 'exhaustion_e2_block_enabled',
               'exhaustion_ddrsi_block_enabled', 'exhaustion_old_top_block_enabled', 'exhaustion_fresh_top_size_enabled',
-              'exhaustion_squeeze_block_enabled', 'exhaustion_rally_block_enabled'):
+              'exhaustion_squeeze_block_enabled', 'exhaustion_rally_block_enabled', 'exhaustion_reversal_block_enabled'):
         if not isinstance(getattr(th, k, True), bool):
             errs.append(f"{k} must be true or false")
     vals = {}
@@ -865,6 +872,82 @@ def rally_block(x, chg, universe, th) -> Tuple[Optional[str], bool, str]:
         return None, False, ""
     except Exception:
         return None, True, "EXH_RALLY judge error (fail-open)"
+
+
+REV_1H_BARS, REV_MIN_BARS, REV_BACK_MS, REV_MIN_PAIRS = 499, 200, HOUR_MS, 30
+
+
+def btc_reversal_inputs(h1, hc) -> Optional[Dict[str, float]]:
+    """🔄 (DECISION_LOG 868) BTC at the full hour hc from its closed 1h klines (≥ 200 without a gap, any order): r4 = the change over the last 4 closed
+    bars, %, atr = Wilder ATR(14) as % of the last close (ewm α = 1/14, the study's). None on gaps / stale / short. Pure."""
+    try:
+        hc = int(hc)
+        b = {int(r[0]): (float(r[2]), float(r[3]), float(r[4])) for r in h1 or [] if int(r[0]) < hc}
+        ts = sorted(b)
+        if len(ts) < REV_MIN_BARS or ts[-1] != hc - HOUR_MS or ts[-1] - ts[0] != (len(ts) - 1) * HOUR_MS:
+            return None
+        c = [b[t][2] for t in ts]
+        a = b[ts[0]][0] - b[ts[0]][1]
+        for t, pc in zip(ts[1:], c):
+            h, l, _ = b[t]
+            a += (max(h - l, abs(h - pc), abs(l - pc)) - a) / 14.0
+        out = dict(r4=(c[-1] / c[-5] - 1) * 100, atr=a / c[-1] * 100)
+        return out if all(math.isfinite(v) for v in out.values()) and out['atr'] > 0 else None
+    except Exception:
+        return None
+
+
+def bear_share_ago(ohlcvs, flat, back_ms=REV_BACK_MS) -> Optional[float]:
+    """🔄 (868) the bearish share (% of the scanned coins whose 5m EMA20 fell by more than `flat` % over 3 bars — the [BREADTH] measure) `back_ms` ago,
+    from the candles this scan already holds: the SAME coins as the current reading, so it needs no history and survives a restart. None when fewer
+    than 30 coins, or under 80 % of them, can be read. Pure, never raises."""
+    try:
+        n = bear = 0
+        for rows in ohlcvs or []:
+            try:
+                end = int(rows[-1][0]) - int(back_ms)
+                c = [float(r[4]) for r in rows if int(r[0]) <= end]
+                if len(c) < 60 or int(rows[len(c) - 1][0]) != end:
+                    continue
+                e = [c[0]]
+                for x in c[1:]:
+                    e.append(e[-1] + (x - e[-1]) * 2.0 / 21.0)
+                v = (e[-1] - e[-4]) / e[-4] * 100
+                if math.isfinite(v):
+                    n += 1
+                    bear += v < -float(flat)
+            except Exception:
+                continue
+        return round(100.0 * bear / n, 1) if n >= max(REV_MIN_PAIRS, 0.8 * len(ohlcvs)) else None
+    except Exception:
+        return None
+
+
+def reversal_judged(universe, th) -> bool:
+    """🔄 (868) True when EXH_REVERSAL judges this signal: exhaustion_reversal_block_enabled is True and the episode is FRENZY."""
+    return getattr(th, 'exhaustion_reversal_block_enabled', False) is True and str(universe or UNIV_FRENZY).upper() == UNIV_FRENZY
+
+
+def reversal_block(x, bear_chg, universe, th) -> Tuple[Optional[str], bool, str]:
+    """🔄 (DECISION_LOG 868, declared override) (block code or None, unread, reason). x = btc_reversal_inputs · bear_chg = the bearish share now − 60 min
+    ago (points). BLOCK iff the market turns up with force: bear_chg ≤ −exhaustion_reversal_bear_drop_min AND BTC's 4 h change ≥
+    exhaustion_reversal_btc_4h_min_pct AND BTC's 1h ATR ≥ exhaustion_reversal_btc_atr1h_min_pct (every cut inclusive). One readable leg that says no →
+    (None, False, ""). Otherwise an unreadable leg → (None, True, why), FAIL-OPEN. Switch off / WIDE → never. Never raises."""
+    try:
+        if not reversal_judged(universe, th):
+            return None, False, ""
+        p = exhaustion_params(th)
+        d, r4, atr = _fin(bear_chg), _fin((x or {}).get('r4')), _fin((x or {}).get('atr'))
+        legs = [None if d is None else d <= -p['rev_drop_min'] + 1e-9, None if r4 is None else r4 >= p['rev_btc4h_min'] - 1e-9,
+                None if atr is None else atr >= p['rev_atr1h_min'] - 1e-9]
+        if False in legs:
+            return None, False, ""
+        if None in legs:
+            return None, True, ("bearish share 60 min ago" if d is None else "BTC 1h candles") + " unreadable — EXH_REVERSAL skipped (fail-open)"
+        return B_REVERSAL, False, (f"market turning up with force: bearish share {d:+.1f} points in 60 min, BTC {r4:+.2f} % over 4 h, BTC 1h ATR {atr:.2f} % "
+                                   f"— DL 868 declared override, shadow-priced")
+    except Exception:
+        return None, True, "EXH_REVERSAL judge error (fail-open)"
 
 
 def fresh_top_mult(age, universe, th) -> float:

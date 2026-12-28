@@ -426,6 +426,9 @@ class Order(Base):
     entry_exh_high_age_h = Column(Float, nullable=True)            # 🕯 (747) EXH_E2 input: hours since the 24 h high (5m bar open) at the signal
     entry_exh_btc_rally = Column(Float, nullable=True)             # 🐂 (DECISION_LOG 865) EXH_RALLY: 1 = BTC in a rally at the signal · 0 = not · NULL = unread / off / WIDE
     entry_exh_acct_chg30 = Column(Float, nullable=True)            # 🐂 (865) the 30-min change of the coin's top-trader ACCOUNT ratio (read only in a rally)
+    entry_exh_bear_chg60 = Column(Float, nullable=True)            # 🔄 (DECISION_LOG 868) EXH_REVERSAL: the bearish share at the signal − 60 min earlier, points (same scan, same coins)
+    entry_exh_btc_ret4h = Column(Float, nullable=True)             # 🔄 (868) BTC's change over its last 4 closed 1h bars, %
+    entry_exh_btc_atr1h = Column(Float, nullable=True)             # 🔄 (868) BTC's 1h ATR(14), % of price
     entry_nospot_gla = Column(Float, nullable=True)                # 🚫🔭 (DECISION_LOG 727) NOSPOT_SHORT: the global long/short ACCOUNT ratio at the decision (last 5m row ≤ T)
     entry_nospot_gla_chg1h = Column(Float, nullable=True)          # 🚫🔭 (727) its % change over 1 h (services.nospot.gla_read — the NOSPOT_CROWD gate input)
     entry_nospot_gla_ts_lag_s = Column(Float, nullable=True)       # 🚫🔭 (727 review) T − the crowd row used, s (0 = the study's T row; the 60-min window ends at that row)

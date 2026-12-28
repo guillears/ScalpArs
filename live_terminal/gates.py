@@ -31,7 +31,7 @@ def _ago(ms: Optional[float], now_s: float) -> str:
 def gate_wall(th: Any, crash_state: Optional[dict], btc_fs: Optional[tuple], bear_snap: Optional[tuple], ban_active: bool,
               now_s: Optional[float] = None, breadth_max_age_s: float = 1800.0) -> List[Dict[str, str]]:
     """th = config.trading_config.thresholds · crash_state = the engine's _market_crash_state ({on, why, at, …}) · btc_fs = the engine's
-    _btc_fs_cache (read_ms, rate, settled_ms) · bear_snap = the engine's _market_stamps_snap (at_s, bull %, bear %, gvol) — the SAME
+    _btc_fs_cache (read_ms, rate, settled_ms) · bear_snap = the engine's _market_stamps_snap (at_s, bull %, bear %, gvol, bear % 60 min ago) — the SAME
     snapshot EXH_BEAR80 reads, used only while ≤ breadth_max_age_s old · ban_active = Binance IP ban."""
     now_s = time.time() if now_s is None else float(now_s)
     rows: List[Dict[str, str]] = []

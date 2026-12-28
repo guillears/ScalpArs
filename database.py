@@ -354,7 +354,8 @@ async def init_db():
                         connection.execute(text(f"ALTER TABLE orders ADD COLUMN {_nsp_col} FLOAT"))
                 if 'entry_exh_btc_funding' not in columns:   # 🫂 (DECISION_LOG 694) EXH_CROWDED_SHORTS input
                     connection.execute(text("ALTER TABLE orders ADD COLUMN entry_exh_btc_funding FLOAT"))
-                for _e2_col in ('entry_exh_runup3h_pct', 'entry_exh_high_age_h', 'entry_exh_btc_rally', 'entry_exh_acct_chg30'):   # 🕯 (DECISION_LOG 747) EXH_E2 inputs · 🐂 (865) EXH_RALLY
+                for _e2_col in ('entry_exh_runup3h_pct', 'entry_exh_high_age_h', 'entry_exh_btc_rally', 'entry_exh_acct_chg30',
+                                'entry_exh_bear_chg60', 'entry_exh_btc_ret4h', 'entry_exh_btc_atr1h'):   # 🔄 (868) EXH_REVERSAL · 🕯 (DECISION_LOG 747) EXH_E2 inputs · 🐂 (865) EXH_RALLY
                     if _e2_col not in columns:
                         connection.execute(text(f"ALTER TABLE orders ADD COLUMN {_e2_col} FLOAT"))
                 for _mc_col in ('entry_mkt_crash', 'entry_mkt_crash_btc_off24_pct', 'entry_mkt_crash_eth_off24_pct', 'entry_mkt_crash_vol_ratio'):   # 🌋 (DECISION_LOG 693)

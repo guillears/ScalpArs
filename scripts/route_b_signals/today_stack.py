@@ -129,6 +129,10 @@ ENTRY_SNAPSHOT = {
     'exhaustion_rally_btc_7d_min_pct': 5.0,
     'exhaustion_rally_btc_off90_max_pct': 5.0,
     'exhaustion_rally_acct_chg_min': -0.05,
+    'exhaustion_reversal_block_enabled': True,   # 🔄 (DL 868, 12-28) ARMED (declared override) — no RECHECK, as DL 832 / 838 / 865
+    'exhaustion_reversal_bear_drop_min': 5.0,
+    'exhaustion_reversal_btc_4h_min_pct': 0.25,
+    'exhaustion_reversal_btc_atr1h_min_pct': 0.75,
     'exhaustion_bear_pct_max': 80.0,
     'exhaustion_early_spike_block_enabled': True,
     'exhaustion_min_hours_after_spike': 0.5,

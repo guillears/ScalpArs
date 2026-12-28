@@ -1894,6 +1894,19 @@ class SignalThresholds(BaseModel):
     exhaustion_squeeze_block_enabled: bool = False
     exhaustion_squeeze_funding_max_pct: float = -1.5   # % per settlement; at or below = crowded shorts
     exhaustion_squeeze_oivol_max: float = 0.075        # open interest ÷ 24 h volume; at or below
+    # 🐂 (DECISION_LOG 865, operator 2026-12-28 "yes, build the EXH rally filter", DECLARED OVERRIDE, LIVE) EXH_RALLY — no FRENZY-universe EXHAUSTION_SHORT
+    # entry while BTC is in a rally (7 days ≥ +5 % ∧ ≤ 5 % under its 90-day high ∧ 1h close > EMA50(1h) ∧ daily EMA50 > EMA200) UNLESS the coin's top
+    # traders turn against it (account long/short ratio down more than 0.05 in 30 min). Evidence (reports/ALL_MARKETS_READINESS_2026-12-28.md, re-priced with this
+    # code): skipped 142 · 39 % · −0.64 (2023-25 −0.44, 2025-26 −1.16) vs 110 kept in rallies · +1.37; EXH 2025-02 → 2026-11 1,005 · +1.21 → 966 · +1.31,
+    # 2023-07 → 2025-02 524 · +1.01 → 421 · +1.37; whole account +2.70 / −57 → +2.74 / −53 and +1.02 / −34 → +1.06 / −25; B28 and live: no trade in a
+    # rally. Weak points: luck 6.6 %, a small gap on refused signals, and the result depends on how old the ratio row is (row 5 min younger: skipped
+    # 188 · −0.10 vs +1.44) → the study's row age is kept.
+    # Unreadable → fail-open (EXH_RALLY_UNREAD); WIDE and NOSPOT never blocked.
+    # 🔒 Alert (scripts/scout_exh_rally_865.py): the first 5 priced skips, Σ > 0 (funding included) → tell the operator, who decides.
+    exhaustion_rally_block_enabled: bool = False
+    exhaustion_rally_btc_7d_min_pct: float = 5.0       # BTC's 7-day change, %; at or above
+    exhaustion_rally_btc_off90_max_pct: float = 5.0    # BTC at most this % under its 90-day high
+    exhaustion_rally_acct_chg_min: float = -0.05       # 30-min change of the top-trader account ratio; at or above = not turning
     # 🪫🌐 2026-11-18 EXHAUSTION WIDE universe (DECISION_LOG 585 — operator-approved PAPER run, DECLARED OVERRIDE: reports/LEADS_DEEP_2026-11-18.md
     # L4 stamped OBSERVE — it fails B1, 3 of 7 half-years < 0 after DL 582; the frozen cell is the plateau PEAK → 30–50 % haircut). An EXTENSION of
     # EXHAUSTION_SHORT, not a new sleeve: its own detector also tracks spikes by the SAME bar rule at a volume multiple ≥ this (15×, not 20×) on

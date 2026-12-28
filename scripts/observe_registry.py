@@ -87,6 +87,10 @@ EXIT = {
     "scout_exh_old_top_832.py": dict(dl="832", sleeves="EXHAUSTION_SHORT (blocked EXH_OLD_TOP signals)", walks={"exhaustion_tp_atr_mult": 20.0,
                                      "exhaustion_tp_cap_pct": 6.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,
                                      "exhaustion_max_hold_hours": 24.0}),
+    # 🐂 (865) EXH_RALLY alert: skipped signals priced on the live EXHAUSTION exit → STALE on an exit change
+    "scout_exh_rally_865.py": dict(dl="865", sleeves="EXHAUSTION_SHORT (blocked EXH_RALLY signals)", walks={"exhaustion_tp_atr_mult": 20.0,
+                                     "exhaustion_tp_cap_pct": 6.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,
+                                     "exhaustion_max_hold_hours": 24.0}),
     # 🧨 (838) EXH_SQUEEZE alert: skipped signals priced on the live EXHAUSTION exit → STALE on an exit change
     "scout_exh_squeeze_838.py": dict(dl="838", sleeves="EXHAUSTION_SHORT (blocked EXH_SQUEEZE signals)", walks={"exhaustion_tp_atr_mult": 20.0,
                                      "exhaustion_tp_cap_pct": 6.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,

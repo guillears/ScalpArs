@@ -11807,7 +11807,7 @@ class TradingEngine:
             await self._exh_journal(pair, T, _exh_rules.ST_BLOCKED, _ot_code, _ot_why, sp, f=f, sig=sig, tp=tp, sl=sl, oi_usd=_oi_usd,
                                     oi_vol=_oi_vol, model_slip=_exh_rules.model_slip_pct(_sh_not, f.get('q5')), shadow_notional=_sh_not)
             return
-        # 🧨 (DECISION_LOG 838, DECLARED OVERRIDE) EXH_SQUEEZE — FRENZY universe, the LAST rule gate: the coin's last SETTLED funding ≤ −1.5 % AND OI ÷
+        # 🧨 (DECISION_LOG 838, DECLARED OVERRIDE) EXH_SQUEEZE — FRENZY universe, after EXH_OLD_TOP: the coin's last SETTLED funding ≤ −1.5 % AND OI ÷
         # vol24 ≤ 0.075 AND the coin up over the last hour → BLOCKED, journaled with the shadow fields the alert scout prices
         # (scripts/scout_exh_squeeze_838.py). The funding history is read only when the other two legs do not already say no. Unreadable →
         # FAIL-OPEN (counted EXH_SQUEEZE_UNREAD). WIDE / NOSPOT never blocked.
@@ -11820,6 +11820,26 @@ class TradingEngine:
             self._exh_count(_sq_code, pair)
             _sh_not = await self._exh_shadow_notional(db)
             await self._exh_journal(pair, T, _exh_rules.ST_BLOCKED, _sq_code, _sq_why, sp, f=f, sig=sig, tp=tp, sl=sl, funding=_sq_f, oi_usd=_oi_usd,
+                                    oi_vol=_oi_vol, model_slip=_exh_rules.model_slip_pct(_sh_not, f.get('q5')), shadow_notional=_sh_not)
+            return
+        # 🐂 (DECISION_LOG 865, DECLARED OVERRIDE) EXH_RALLY — FRENZY universe, the LAST rule gate: BTC in a rally (services.exhaustion.rally_on) AND the
+        # top-trader account ratio of the coin not falling (30-min change ≥ −0.05) → BLOCKED, journaled with the shadow fields the alert scout prices
+        # (scripts/scout_exh_rally_865.py). BTC is read once per hour, the ratio only in a rally. Unreadable → FAIL-OPEN (EXH_RALLY_UNREAD).
+        _ry = await self._exh_btc_rally(T) if _exh_rules.rally_judged(universe, th) else None
+        _ry_on, _ry_chg = _exh_rules.rally_on(_ry, th), None
+        if _ry_on:
+            try:
+                _ry_chg = _exh_rules.acct_chg30(await asyncio.wait_for(binance_service.fetch_exh_top_acct_ratio(pair, int(T), _exh_rules.ACCT_LIMIT), 4.0), T)
+            except Exception:
+                _ry_chg = None
+        _ry_code, _ry_unread, _ry_why = _exh_rules.rally_block(_ry, _ry_chg, universe, th)
+        if _ry_unread:
+            self._exh_count(_exh_rules.B_RALLY_UNREAD, pair)
+            logger.warning(f"[EXHAUSTION_SHORT] {pair}: {_ry_why}")
+        if _ry_code:
+            self._exh_count(_ry_code, pair)
+            _sh_not = await self._exh_shadow_notional(db)
+            await self._exh_journal(pair, T, _exh_rules.ST_BLOCKED, _ry_code, _ry_why, sp, f=f, sig=sig, tp=tp, sl=sl, oi_usd=_oi_usd,
                                     oi_vol=_oi_vol, model_slip=_exh_rules.model_slip_pct(_sh_not, f.get('q5')), shadow_notional=_sh_not)
             return
         _sym = (info or {}).get('symbol') or pair.replace('USDT', '/USDT:USDT')
@@ -11852,7 +11872,9 @@ class TradingEngine:
             entry_exh_ret_1h_pct=(round(f['ret_1h'], 4) if f.get('ret_1h') is not None else None),   # 📉 (596) the hour before the signal (EXH_AFTER_DROP, observe)
             entry_exh_btc_funding=_btc_fs,   # 🫂 (694) BTC's last settled funding at the decision (None when unread)
             entry_exh_runup3h_pct=(round(f['runup3h'], 4) if f.get('runup3h') is not None else None),   # 🕯 (747) EXH_E2's inputs, filter on or off
-            entry_exh_high_age_h=(round(f['high_age_h'], 4) if f.get('high_age_h') is not None else None))
+            entry_exh_high_age_h=(round(f['high_age_h'], 4) if f.get('high_age_h') is not None else None),
+            entry_exh_btc_rally=(float(_ry_on) if _ry_on is not None else None),   # 🐂 (865) 1 = BTC rally · 0 = not · None = unread / off / WIDE
+            entry_exh_acct_chg30=(round(_ry_chg, 4) if _ry_chg is not None else None))   # read only in a rally
         if order:
             await self._exh_journal(pair, T, _exh_rules.ST_OPENED, None, f"opened #{order.id} — {why}", sp, f=f, sig=sig, tp=tp, sl=sl,
                                     order_id=order.id, funding=_fr, oi_usd=_oi_usd, oi_vol=_oi_vol, cap=self._depth_cap_for(pair))
@@ -13004,6 +13026,30 @@ class TradingEngine:
             return hit[1], hit[2]
         except Exception:
             return None, None
+
+    async def _exh_btc_rally(self, T) -> Optional[Dict]:
+        """🐂 (DECISION_LOG 865) EXH_RALLY's BTC readings (services.exhaustion.btc_rally_inputs) at the last full hour ≤ T — read once per hour (2,190 1h
+        bars in two pages + 1,000 days, ≤ 5 s together; a failed read is retried on the next signal). None = unreadable (the caller fails OPEN).
+        Never raises."""
+        try:
+            hc = int(T) // 3_600_000 * 3_600_000
+            hit = self.__dict__.get('_exh_rally1h')
+            if hit and hit[0] == hc:
+                return hit[1]
+            if _bs_ban_active():
+                return None
+            k = binance_service.fetch_exh_klines
+            n = _exh_rules.RALLY_1H_BARS + 30 - 1500
+            a, b, d = await asyncio.wait_for(asyncio.gather(k('BTCUSDT', '1h', 1500, end_ms=hc - 1), k('BTCUSDT', '1h', n, end_ms=hc - 1500 * 3_600_000 - 1),
+                                                            k('BTCUSDT', '1d', _exh_rules.RALLY_DAYS, end_ms=hc - 1)), 5.0)
+            x = _exh_rules.btc_rally_inputs(list(a or []) + list(b or []), d, hc)
+            if x:
+                self._exh_rally1h = (hc, x)
+                logger.info(f"[EXHAUSTION_SHORT] BTC rally readings: 7 days {x['r7']:+.1f} %, {x['off90']:+.1f} % from the 90-day high, above EMA50(1h) "
+                            f"{'yes' if x['up'] else 'no'}, daily EMA50 > EMA200 {'yes' if x['day_up'] else 'no'}")
+            return x
+        except Exception:
+            return None
 
     async def _dist_btc_dd30(self) -> Optional[float]:
         """📉🌡 (DECISION_LOG 651) BTC % below its 30-day high from the last CLOSED daily candle — read once per UTC day (cached; a failed read
@@ -16484,6 +16530,7 @@ class TradingEngine:
         entry_exh_btc_funding: Optional[float] = None,   # 🫂 (694) BTC's last settled funding (decimal) at the EXH decision (EXH_CROWDED_SHORTS)
         entry_exh_runup3h_pct: Optional[float] = None,   # 🕯 (747) the coin's 3 h run-up before the signal, % (EXH_E2)
         entry_exh_high_age_h: Optional[float] = None,    # 🕯 (747) hours since the 24 h high at the signal (EXH_E2)
+        entry_exh_btc_rally: Optional[float] = None, entry_exh_acct_chg30: Optional[float] = None,   # 🐂 (865) EXH_RALLY's inputs
         # 📉 2026-11-18 DISTRIBUTION_SHORT (DECISION_LOG 586): a SHORT from _distribution_judge (a red VSW 15m candle on a tracked FRENZY coin while
         # the top-trader position ratio fell ≥ 0.01097 over 4 h). Tagged DISTRIBUTION_SHORT; rides the SURGE open path exactly like EXHAUSTION
         # (alt entry filters / pattern cells bypassed, the book read + entry depth guard / capacity sizing, the funding guard, direct taker, NO
@@ -19132,7 +19179,8 @@ class TradingEngine:
                 entry_exh_spot_symbol=((str(entry_exh_spot_symbol)[:30] or None) if entry_exh_spot_symbol else None),   # 🌐 (585) · 🔤 (589)
                 entry_exh_ret_1h_pct=entry_exh_ret_1h_pct,   # 📉 (596) EXH_AFTER_DROP's input (observe)
                 entry_exh_btc_funding=entry_exh_btc_funding,   # 🫂 (694) BTC's last settled funding at the decision
-                entry_exh_runup3h_pct=entry_exh_runup3h_pct, entry_exh_high_age_h=entry_exh_high_age_h)),   # 🕯 (747) EXH_E2's inputs
+                entry_exh_runup3h_pct=entry_exh_runup3h_pct, entry_exh_high_age_h=entry_exh_high_age_h,   # 🕯 (747) EXH_E2's inputs
+                entry_exh_btc_rally=entry_exh_btc_rally, entry_exh_acct_chg30=entry_exh_acct_chg30)),   # 🐂 (865)
             entry_nospot_gla=(entry_nospot_gla if _nsp else None), entry_nospot_gla_chg1h=(entry_nospot_gla_chg1h if _nsp else None),   # 🚫🔭 (727) the crowd read
             entry_nospot_gla_ts_lag_s=(entry_nospot_gla_ts_lag_s if _nsp else None),
             entry_frenzy_stop_atr=(entry_frenzy_stop_atr if _frenzy else None),

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """🧨 Scout — EXH_SQUEEZE alert (DECISION_LOG 838, operator 2026-12-26 "yes, build it"; declared override, LIVE; ALERT-only — never changes config).
 
-RULE (engine)   services/exhaustion.squeeze_block, the last EXH rule gate: a FRENZY-universe EXHAUSTION_SHORT signal is skipped when the coin's last
+RULE (engine)   services/exhaustion.squeeze_block, judged before EXH_RALLY: a FRENZY-universe EXHAUSTION_SHORT signal is skipped when the coin's last
                 SETTLED funding ≤ −1.5 % AND its open interest ÷ 24 h volume ≤ 0.075 AND it rose over the last hour. Unreadable never blocks.
 EVIDENCE        reports/EXH_WATCH_COMBO_2026-12-26.md — 2024-06 → 2026-11 18 · 28 % · −3.14 vs +1.21 %/fill; 2020-09 → 2024-05 9 · 22 % · −2.69
                 vs +0.51; B28 2, both won at today's exit. About 7 a year.
@@ -32,6 +32,9 @@ CACHE = os.path.join(_R, "reports", ".exh_squeeze_838_cache.json")
 KEY = "FIRST5@838"
 SETTLE_LAG_MS = 5_000
 CUTS = dict(squeeze_fund_max=-1.5, squeeze_oivol_max=0.075)   # the study's cuts, frozen here
+SPEC = dict(dl=DL, line=LINE, key=KEY, cuts=CUTS, cuts_txt="−1.5 % / 0.075",
+            head="🧨 EXH_SQUEEZE alert (DECISION_LOG 838, declared override) — skipped = settled funding ≤ −1.5 % ∧ OI ÷ volume ≤ 0.075 ∧ coin up 1 h · evidence: "
+                 "2024–26 18 · 28 % · −3.14, 2020–24 9 · 22 % · −2.69, B28 2 winners")
 
 
 def price(entry, t_ms, tp, sl, slip, bars, funding):
@@ -69,24 +72,25 @@ def fetch(pair, t_ms, now_ms):
     return bars, [(int(q["fundingTime"]), float(q["fundingRate"]), float(q.get("markPrice") or 0)) for q in fr]
 
 
-def report(journal, now_ms=None, state_path=STATE, floor_ms="auto", fetch_fn=None, cache_path=CACHE):
+def report(journal, now_ms=None, state_path=STATE, floor_ms="auto", fetch_fn=None, cache_path=CACHE, spec=None):
+    """spec: another rule read the same way (scout_exh_rally_865.SPEC); None = EXH_SQUEEZE."""
     now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
-    out = [f"🧨 EXH_SQUEEZE alert (DECISION_LOG {DL}, declared override) — skipped = settled funding ≤ −1.5 % ∧ OI ÷ volume ≤ 0.075 ∧ coin up 1 h · evidence: "
-           "2024–26 18 · 28 % · −3.14, 2020–24 9 · 22 % · −2.69, B28 2 winners"]
+    sp = spec or SPEC
+    out = [sp["head"]]
     if floor_ms == "auto":
         import scout_gatekit as GK
-        floor_ms = GK.dl_deploy_ms(DL, lag_min=10, label=f"EXH_SQUEEZE (DECISION_LOG {DL})")
+        floor_ms = GK.dl_deploy_ms(sp["dl"], lag_min=10, label=f"{sp['line']} (DECISION_LOG {sp['dl']})")
     if floor_ms is None:
-        return "\n".join(out + [f"  ⚠ NOT EVALUABLE — the DECISION_LOG {DL} commit is not in git yet: nothing counted"])
+        return "\n".join(out + [f"  ⚠ NOT EVALUABLE — the DECISION_LOG {sp['dl']} commit is not in git yet: nothing counted"])
     try:
         from config import trading_config as _tc
         from services.exhaustion import exhaustion_params
         live = exhaustion_params(_tc.thresholds)
-        if any(abs(live[k] - v) > 1e-9 for k, v in CUTS.items()):
-            out.append("  ⚠ the live cuts are not −1.5 % / 0.075: skips made under different cuts are mixed here — read by hand")
+        if any(abs(live[k] - v) > 1e-9 for k, v in sp["cuts"].items()):
+            out.append(f"  ⚠ the live cuts are not {sp['cuts_txt']}: skips made under different cuts are mixed here — read by hand")
     except Exception:
         out.append("  ⚠ the live cuts could not be read")
-    full = OT.cohort(journal, floor_ms, line=LINE)
+    full = OT.cohort(journal, floor_ms, line=sp["line"])
     coh, rep = OT.one_per_coin(full)
     cache = (SO._load(cache_path) or {}) if cache_path else {}
     xs, nodata, halted = [], [], None
@@ -115,10 +119,10 @@ def report(journal, now_ms=None, state_path=STATE, floor_ms="auto", fetch_fn=Non
                + (f" · no data {len(nodata)}" if nodata else "") + (f" · pricing paused at {halted}" if halted else ""))
     v, txt = gate(xs)
     st = SO._load(state_path) if state_path else {}
-    rec = (st or {}).get(KEY)
+    rec = (st or {}).get(sp["key"])
     if rec is None and v != "COLLECTING" and st is not None and state_path:
         rec = dict(verdict=v, detail=txt, run_at=time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(now_ms / 1000)))
-        if not RG._save(dict(st, **{KEY: rec}), state_path):
+        if not RG._save(dict(st, **{sp["key"]: rec}), state_path):
             rec = None
             out.append("  ⚠ state not saved — not frozen, re-read next run")
     out.append(f"  FROZEN ({rec.get('run_at')}): {rec.get('verdict')} — {rec.get('detail')} (alert only · operator switches)" if rec else

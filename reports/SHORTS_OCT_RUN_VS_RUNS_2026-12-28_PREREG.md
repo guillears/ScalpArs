@@ -1,0 +1,9 @@
+# What was different in the 5-9 Oct 2025 run of new BTC highs? (2026-12-28, before the results)
+Operator: "you are telling me there was nothing different in the 5–9 Oct 2025 week ?" Seen: spikes faster / higher, small coins with volume about equal to market cap, BNB strong (not to be a rule).
+1. Every stored DIST and EXH entry variable: median in the October run vs each of the other new-high runs (new high within 3 days). Listed only if October lies outside ALL the others.
+2. One run against five: with many variables, several will be outside by chance (about 1 in 3 for each variable with 5 others). So each listed variable is then judged on ALL other dates: does the same side lose (DIST, EXH, both periods, without 1-8 Oct)? Count against shuffled results.
+3. A variable is a lead only if it is outside in October AND loses elsewhere in both periods. Otherwise it describes the week and predicts nothing.
+## Addendum 1 (after step 1-2, before its results; operator: "that might explain loosers")
+No single difference loses elsewhere. (a) Look-alikes: the trades of other dates closest to the October run on all differing variables together (closest 25 / 50 / 100 / 200): do they lose? (b) Two together, inside rallies only (new high 14 days; DL 859's rally): coin side x rally, without 1-8 Oct, both periods, against shuffled weeks.
+## Addendum 2 (seen: DIST in the rally, without the week, 24 h rise high 54 · -0.14 vs 115 · +1.98; six related measures agree; luck 12.5 %; DL 860 had push >= 40 % at luck 45 %) - before its results
+Rule: no DIST short in a rally when the coin is up >= X % over 24 h. X = 25 / 30 / 35 / 40 / 50, rally DL 859 + neighbours + new highs, both periods with and without the week, refused signals (never used), whole account; look-alike result against random groups of 17 trades. Lead only if neighbours agree, refused signals agree and the account improves in both periods.

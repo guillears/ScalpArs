@@ -126,6 +126,7 @@ class BinanceService:
         self.exh_exchange = None        # 🪫 (DECISION_LOG 578) EXHAUSTION_SHORT signal reads (perp 5m klines with quote volume): own public client (lazy)
         self.exh_spot_exchange = None   # 🪫 … spot 15m klines + spot exchangeInfo (the SPOT API's own weight budget): own public client (lazy)
         self.exh_limited_until = 0.0    # 🪫 a 429 / 418 on either EXH client → no EXH read until then (the signal fails closed: EXH_NO_DATA)
+        self.exh_acct_limited_until = 0.0  # 🐂 (865) a 429 on topLongShortAccountRatio → only the EXH_RALLY read stands down
         self.exh_pos_limited_until = 0.0  # 📉 (586 review I6) a 429 on topLongShortPositionRatio → only the DISTRIBUTION position read stands down
         self.exh_oi_limited_until = 0.0  # 🧯 (582) a 429 on the openInterestHist DATA endpoint (its own 1,000 / 5 min cap) → only the OI read stands down
         self.exh_gla_limited_until = 0.0  # 🚫🔭 (727) a 429 on globalLongShortAccountRatio → only the NOSPOT_SHORT crowd read stands down
@@ -1210,6 +1211,30 @@ class BinanceService:
                 if isinstance(e, (RateLimitExceeded, DDoSProtection)) or '429' in str(e) or 'Too many requests' in str(e):
                     self.exh_pos_limited_until = time.time() + 120.0
                 logger.warning(f"[BINANCE] DISTRIBUTION topLongShortPositionRatio {pair_id} failed: {str(e)[:120]}")
+            return None
+
+    async def fetch_exh_top_acct_ratio(self, pair_id: str, end_ms: int, limit: int = 24) -> Optional[List]:
+        """🐂 (DECISION_LOG 865) the 5m TOP-TRADER ACCOUNT long/short ratio history (GET /futures/data/topLongShortAccountRatio) on the EXH perp
+        client — rows {'longShortRatio', 'timestamp' (= the snapshot time)}. A data endpoint (weight 0, its own 1,000 / 5 min IP cap) with its OWN
+        back-off; one call per EXHAUSTION signal that reaches EXH_RALLY during a BTC rally. None on any error / ban / back-off (never sleeps, never
+        raises): the caller fails OPEN."""
+        try:
+            if time.time() < max(_ban_until, float(self.exh_limited_until or 0.0), float(self.exh_acct_limited_until or 0.0)):
+                return None
+            if self.exh_exchange is None:
+                self.exh_exchange = ccxt.binanceusdm({'enableRateLimit': True, 'options': {'defaultType': 'future'}})
+            sym = str(pair_id).replace('/USDT:USDT', 'USDT').replace('/', '')
+            return list(await self.exh_exchange.fapiDataGetTopLongShortAccountRatio({'symbol': sym, 'period': '5m', 'endTime': int(end_ms),
+                                                                                      'limit': max(1, min(int(limit), 500))}) or [])
+        except Exception as e:
+            _lim = '429' in str(e) or 'Too many requests' in str(e)   # this endpoint's own cap: never stops the shared EXH reads, whatever the body says
+            if '418' in str(e) or 'banned' in str(e) or ('-1003' in str(e) and not _lim):
+                self._exh_error(e, f"topLongShortAccountRatio {pair_id}")
+            else:
+                self._detect_ban(e)
+                if _lim or isinstance(e, (RateLimitExceeded, DDoSProtection)):
+                    self.exh_acct_limited_until = time.time() + 120.0
+                logger.warning(f"[BINANCE] EXHAUSTION topLongShortAccountRatio {pair_id} failed: {str(e)[:120]}")
             return None
 
     async def fetch_exh_spot_symbols(self) -> Optional[set]:

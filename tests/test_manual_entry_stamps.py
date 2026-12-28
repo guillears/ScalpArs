@@ -36,6 +36,7 @@ NOT_A_MOMENTUM_STAMP = {
     "entry_ht_premium_pct", "entry_ht_premium_read_ms",   # 🫧 (804) WILLY_HT_PREMIUM_GAP decision-time read (HT only)
     "entry_exh_spot_symbol",   # 🔤 (589)
     "entry_exh_btc_funding",   # 🫂 (DECISION_LOG 694) EXH sleeve stamp
+    "entry_exh_btc_rally", "entry_exh_acct_chg30",   # 🐂 (DECISION_LOG 865) EXH sleeve stamps (EXH_RALLY)
     "entry_exh_runup3h_pct", "entry_exh_high_age_h",   # 🕯 (DECISION_LOG 747) EXH sleeve stamps (EXH_E2)
     "entry_nospot_gla", "entry_nospot_gla_chg1h", "entry_nospot_gla_ts_lag_s",   # 🚫🔭 (DECISION_LOG 727) NOSPOT_SHORT sleeve stamps
     "entry_dist_bar_ret_pct", "entry_dist_vsw_mult", "entry_dist_pos_ratio", "entry_dist_pos_chg_4h", "entry_dist_atr_pct", "entry_dist_tp_pct",

@@ -1728,6 +1728,14 @@ def run():
     except Exception as _sq8_e:
         log(f"EXH_SQUEEZE alert failed: {_sq8_e}")
         _rg_sec += ["## 🧨 EXH_SQUEEZE (DL 838)", "", f"Unavailable this run ({str(_sq8_e)[:120]}).", ""]
+    try:                                               # 🐂 Dec-28 EXH_RALLY alert (DECISION_LOG 865; first 5 priced blocked signals with funding, frozen once)
+        if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import scout_exh_rally_865 as _ry8
+        _rg_sec += _ry8.run(now_ms)
+    except Exception as _ry8_e:
+        log(f"EXH_RALLY alert failed: {_ry8_e}")
+        _rg_sec += ["## 🐂 EXH_RALLY (DL 865)", "", f"Unavailable this run ({str(_ry8_e)[:120]}).", ""]
     try:                                               # 📉 Dec-14 NOSPOT_DD_BTCRSI revert alert (DECISION_LOG 761; the first 10 priced blocked signals, frozen once)
         if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

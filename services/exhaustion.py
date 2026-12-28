@@ -64,6 +64,7 @@ DEFAULTS = dict(rsi_period=14, rsi_level=70.0, vol_decay_min=0.6366, ssc_max=-0.
                 crowded_max=0.0,                          # 🫂 (DECISION_LOG 694) EXH_CROWDED_SHORTS: block while BTC's last SETTLED funding < this (decimal)
                 e2_runup_max=5.0, e2_age_min=1.0,         # 🕯 (DECISION_LOG 747) EXH_E2: block run-up 3 h ≤ this % ∧ 24 h high older than this many hours
                 old_top_max_age=0.75, fresh_mult=1.25,    # 🏔 (DECISION_LOG 832) EXH_OLD_TOP: block a 24 h high older than this many hours · the fresh-top size factor (off)
+                rally_r7_min=5.0, rally_off90_max=5.0, rally_acct_min=-0.05,   # 🐂 (DECISION_LOG 865) EXH_RALLY: BTC up ≥ this % in 7 days ∧ at most this % under its 90-day high (∧ the two EMA legs) ∧ the top-trader account ratio's 30-min change ≥ this
                 squeeze_fund_max=-1.5, squeeze_oivol_max=0.075,   # 🧨 (DECISION_LOG 838) EXH_SQUEEZE: block the coin's last settled funding ≤ this % ∧ OI ÷ vol24 ≤ this ∧ the coin up over the last hour
                 ddrsi_dd_max=-20.0, ddrsi_rsi_min=60.0)   # 📉 (DECISION_LOG 760) EXH_DD_BTCRSI: block BTC ≤ this % under its 30-day high ∧ BTC 5m RSI ≥ this
 FIELDS = dict(rsi_period='exhaustion_rsi_period', rsi_level='exhaustion_rsi_level', vol_decay_min='exhaustion_vol_decay_min',
@@ -76,6 +77,8 @@ FIELDS = dict(rsi_period='exhaustion_rsi_period', rsi_level='exhaustion_rsi_leve
               crowded_max='exhaustion_crowded_shorts_btc_funding_max',
               e2_runup_max='exhaustion_e2_runup_max_pct', e2_age_min='exhaustion_e2_high_age_min_h',
               old_top_max_age='exhaustion_old_top_max_age_h', fresh_mult='exhaustion_fresh_top_size_mult',
+              rally_r7_min='exhaustion_rally_btc_7d_min_pct', rally_off90_max='exhaustion_rally_btc_off90_max_pct',
+              rally_acct_min='exhaustion_rally_acct_chg_min',
               squeeze_fund_max='exhaustion_squeeze_funding_max_pct', squeeze_oivol_max='exhaustion_squeeze_oivol_max',
               ddrsi_dd_max='exhaustion_ddrsi_btc_dd_max_pct', ddrsi_rsi_min='exhaustion_ddrsi_btc_rsi_min')
 MAX_H_CAP = 100.0                          # the 1,500-bar window must hold the spike bar, 25 h of volume and the RSI warm-up
@@ -100,6 +103,9 @@ _RANGES = dict(rsi_period=("a whole number ≥ 2 and ≤ 50", lambda x: 2 <= x <
                e2_age_min=("a number ≥ 0 and ≤ 23 (hours since the 24 h high)", lambda x: 0 <= x <= 23.0),
                old_top_max_age=("a number ≥ 0.25 and ≤ 24 (hours since the 24 h high)", lambda x: 0.25 <= x <= 24.0),
                fresh_mult=("a number ≥ 1 and ≤ 1.5 (× the EXHAUSTION invest mult)", lambda x: 1.0 <= x <= 1.5),
+               rally_r7_min=("a number ≥ 0 and ≤ 50 (BTC's 7-day change, %)", lambda x: 0.0 <= x <= 50.0),
+               rally_off90_max=("a number ≥ 0 and ≤ 50 (BTC % under its 90-day high)", lambda x: 0.0 <= x <= 50.0),
+               rally_acct_min=("a number ≥ −1 and ≤ 1 (30-min change of the top-trader account ratio)", lambda x: -1.0 <= x <= 1.0),
                squeeze_fund_max=("a number ≥ −3 and ≤ −0.05 (the coin's last settled funding, % per settlement)", lambda x: -3.0 <= x <= -0.05),
                squeeze_oivol_max=("a number > 0 and ≤ 1 (open interest ÷ 24 h volume)", lambda x: 0 < x <= 1.0),
                ddrsi_dd_max=("a number ≥ −90 and ≤ 0 (BTC % under its 30-day high)", lambda x: -90.0 <= x <= 0.0),
@@ -118,6 +124,7 @@ B_E2, B_E2_UNREAD = "EXH_E2", "EXH_E2_UNREAD"   # 🕯 (DECISION_LOG 747) the bl
 B_DDRSI, B_DDRSI_UNREAD = "EXH_DD_BTCRSI", "EXH_DD_BTCRSI_UNREAD"   # 📉 (DECISION_LOG 760) the block · the fail-open counter
 B_OLD_TOP, B_OLD_TOP_UNREAD = "EXH_OLD_TOP", "EXH_OLD_TOP_UNREAD"   # 🏔 (DECISION_LOG 832) the block · the fail-open counter
 B_SQUEEZE, B_SQUEEZE_UNREAD = "EXH_SQUEEZE", "EXH_SQUEEZE_UNREAD"   # 🧨 (DECISION_LOG 838) the block · the fail-open counter
+B_RALLY, B_RALLY_UNREAD = "EXH_RALLY", "EXH_RALLY_UNREAD"   # 🐂 (DECISION_LOG 865) the block · the fail-open counter
 C_SPOT_MAPPED = "EXH_SPOT_MAPPED"   # 🔤 (DECISION_LOG 589) engine counter (NOT a filter block): a perp read against its prefix-stripped spot symbol
 B_SPOT_MISMATCH = "EXH_SPOT_MISMATCH"   # 🔤 (589 re-review 5) a mapped spot coin that does not price like the perp (or an unreadable close) → blocked
 B_SPOT_MISMATCH_TXT = "mapped spot price mismatch"
@@ -156,7 +163,7 @@ def exhaustion_config_errors(th, base_leverage=20.0) -> list:
               'exhaustion_ssc_oivol_block_enabled', 'exhaustion_wide_enabled', 'exhaustion_bear80_block_enabled',
               'exhaustion_early_spike_block_enabled', 'exhaustion_crowded_shorts_block_enabled', 'exhaustion_e2_block_enabled',
               'exhaustion_ddrsi_block_enabled', 'exhaustion_old_top_block_enabled', 'exhaustion_fresh_top_size_enabled',
-              'exhaustion_squeeze_block_enabled'):
+              'exhaustion_squeeze_block_enabled', 'exhaustion_rally_block_enabled'):
         if not isinstance(getattr(th, k, True), bool):
             errs.append(f"{k} must be true or false")
     vals = {}
@@ -770,6 +777,94 @@ def squeeze_block(funding, oi_vol, ret_1h, universe, th) -> Tuple[Optional[str],
                                   f"{r:+.1f} % in the last hour — a squeeze still running (DL 838 declared override, shadow-priced)")
     except Exception:
         return None, True, "EXH_SQUEEZE judge error (fail-open)"
+
+
+RALLY_1H_BARS, RALLY_DAYS = 2160, 1000   # 90 days of 1h highs · daily closes (the EMA200 needs ≥ 600 to settle)
+ACCT_LAG_MS, ACCT_WIN_MS, ACCT_TOL_MS, ACCT_MAX_AGE_MS, ACCT_LIMIT = 600_000, 1_800_000, 600_000, 1_800_000, 24
+
+
+def _ema_last(xs, n) -> float:
+    e, k = xs[0], 2.0 / (n + 1)
+    for x in xs[1:]:
+        e += k * (x - e)
+    return e
+
+
+def btc_rally_inputs(h1, d1, hc) -> Optional[Dict[str, float]]:
+    """🐂 (DECISION_LOG 865) BTC's readings at the full hour hc from its 1h klines (≥ 2,160, any order) and daily klines (≥ 600): r7 = 7-day change %,
+    off90 = % under its 90-day high (≤ 0), up = 1h close > EMA50(1h), day_up = EMA50 > EMA200 on closed days. None on gaps / stale / short. Pure."""
+    try:
+        hc = int(hc)
+        h = {int(r[0]): (float(r[2]), float(r[4])) for r in h1 or [] if int(r[0]) < hc}
+        ts = sorted(h)
+        d = {int(r[0]): float(r[4]) for r in d1 or [] if int(r[0]) + 86_400_000 <= hc}
+        ds = sorted(d)
+        if len(ts) < RALLY_1H_BARS or ts[-1] != hc - HOUR_MS or ts[-1] - ts[-RALLY_1H_BARS] != (RALLY_1H_BARS - 1) * HOUR_MS:
+            return None
+        if len(ds) < 600 or ds[-1] != hc // 86_400_000 * 86_400_000 - 86_400_000 or ds[-1] - ds[0] != (len(ds) - 1) * 86_400_000:
+            return None
+        c, dc = [h[t][1] for t in ts], [d[t] for t in ds]
+        out = dict(r7=(c[-1] / c[-169] - 1) * 100, off90=(c[-1] / max(h[t][0] for t in ts[-RALLY_1H_BARS:]) - 1) * 100,
+                   up=float(c[-1] > _ema_last(c, 50)), day_up=float(_ema_last(dc, 50) > _ema_last(dc, 200)))
+        return out if all(math.isfinite(v) for v in out.values()) else None
+    except Exception:
+        return None
+
+
+def acct_chg30(rows, T) -> Optional[float]:
+    """🐂 (865) the change over 30 min of the top-trader long/short ACCOUNT ratio, from topLongShortAccountRatio 5m rows. The newest row used is the
+    study's: its snapshot ≥ 10 min before T (≤ 30 min), minus the row nearest 30 min earlier (± 10 min). None when unreadable. Pure."""
+    try:
+        T = int(T)
+        p = sorted((int(r['timestamp']), float(r['longShortRatio'])) for r in rows or [])
+        p = [(t, v) for t, v in p if t <= T - ACCT_LAG_MS and math.isfinite(v) and v > 0]
+        if not p or T - p[-1][0] > ACCT_MAX_AGE_MS:
+            return None
+        tgt = p[-1][0] - ACCT_WIN_MS
+        t0, v0 = min(p, key=lambda x: (abs(x[0] - tgt), x[0]))
+        return p[-1][1] - v0 if abs(t0 - tgt) <= ACCT_TOL_MS else None
+    except Exception:
+        return None
+
+
+def rally_judged(universe, th) -> bool:
+    """🐂 (865) True when EXH_RALLY judges this signal: exhaustion_rally_block_enabled is True and the episode is FRENZY."""
+    return getattr(th, 'exhaustion_rally_block_enabled', False) is True and str(universe or UNIV_FRENZY).upper() == UNIV_FRENZY
+
+
+def rally_on(x, th) -> Optional[bool]:
+    """🐂 (865) BTC in a rally: 7 days ≥ +5 % ∧ ≤ 5 % under its 90-day high ∧ 1h close > EMA50(1h) ∧ daily EMA50 > EMA200. None = unread. Never raises."""
+    try:
+        if not x:
+            return None
+        p = exhaustion_params(th)
+        return bool(x['r7'] >= p['rally_r7_min'] and x['off90'] >= -p['rally_off90_max'] and x['up'] > 0 and x['day_up'] > 0)
+    except Exception:
+        return None
+
+
+def rally_block(x, chg, universe, th) -> Tuple[Optional[str], bool, str]:
+    """🐂 (DECISION_LOG 865, declared override) (block code or None, unread, reason). x = btc_rally_inputs · chg = acct_chg30. BLOCK iff BTC is in a
+    rally AND the top traders are not turning against the coin (chg ≥ exhaustion_rally_acct_chg_min): in a rally a strong coin keeps running unless
+    they do. Switch off / WIDE / no rally → (None, False, ""). Unreadable BTC, or an unreadable ratio in a rally → (None, True, why), FAIL-OPEN.
+    Never raises."""
+    try:
+        if not rally_judged(universe, th):
+            return None, False, ""
+        on = rally_on(x, th)
+        if on is None:
+            return None, True, "BTC 1h / daily candles unreadable — EXH_RALLY skipped (fail-open)"
+        if not on:
+            return None, False, ""
+        c, cut = _fin(chg), exhaustion_params(th)['rally_acct_min']
+        if c is None:
+            return None, True, "top-trader account ratio unreadable in a BTC rally — EXH_RALLY skipped (fail-open)"
+        if c >= cut - 1e-9:
+            return B_RALLY, False, (f"BTC rally ({x['r7']:+.1f} % in 7 days, {x['off90']:+.1f} % from its 90-day high) and top traders not turning against the "
+                                    f"coin (account ratio {c:+.3f} in 30 min ≥ {cut:g}) — DL 865 declared override, shadow-priced")
+        return None, False, ""
+    except Exception:
+        return None, True, "EXH_RALLY judge error (fail-open)"
 
 
 def fresh_top_mult(age, universe, th) -> float:

@@ -311,10 +311,10 @@ def test_exit_chains_treat_nospot_like_exh():
     assert old == getattr(_cfg.trading_config.thresholds, "resting_tp_exhaustion_enabled", None)
     eng = open(os.path.join(ROOT, "services", "trading_engine.py")).read()
     assert eng.count("in EXHAUSTION_CLASS") >= 9 and "== EXHAUSTION_SHORT:" not in eng                # every exit site keys on the class
-    assert "_exh = bool(exhaustion_short or nospot_short)" in eng and "_exh_es = NOSPOT_SHORT if _nsp else EXHAUSTION_SHORT" in eng
+    assert "_exh = bool(exhaustion_short or nospot_short or encore_short)" in eng and "_exh_es = NOSPOT_SHORT if _nsp else ENCORE_SHORT if _ens else EXHAUSTION_SHORT" in eng
     assert "EXHAUSTION_SHORT if _exh" not in eng                                                       # the tag always follows _exh_es
     rt = open(os.path.join(ROOT, "services", "resting_tp.py")).read()
-    assert rt.count('in ("EXHAUSTION_SHORT", "NOSPOT_SHORT")') == 2
+    assert rt.count('in ("EXHAUSTION_SHORT", "NOSPOT_SHORT"') == 2
     main = open(os.path.join(ROOT, "main.py")).read()
     assert "_PRICE_LEVEL_STOP_CLASS = tuple(_FB_CLS) + tuple(_EXH_CLS)" in main and 'if es in ("EXHAUSTION_SHORT", "NOSPOT_SHORT"):' in main
 
@@ -370,12 +370,12 @@ def test_config_defaults_json_ui_and_exports():
     assert "config.thresholds.nospot_short_enabled" in html and "nospot_short_enabled: document.getElementById('config-nsp-enabled')" in html
     assert 'data-ss="nsp"' in html and "S.nsp = {" in html and 'data-src="config-nsp-invest-mult"' in html and 'data-src="config-nsp-lev-mult"' in html
     assert '<option value="NOSPOT_SHORT">' in html and html.count("_stratRaw === 'NOSPOT_SHORT' ? 'NOSPOT-S'") == 2
-    assert html.count("EXHAUSTION_SHORT · DISTRIBUTION_SHORT · ENCORE_LONG · NOSPOT_SHORT)") == 2         # the FRENZY Fills header: UI + the shared export
+    assert html.count("EXHAUSTION_SHORT · DISTRIBUTION_SHORT · ENCORE_LONG · ENCORE_SHORT · NOSPOT_SHORT)") == 2         # the FRENZY Fills header: UI + the shared export
     assert html.count("..._buildConfigLines(cfg, changelog, hr, hr2, status)") == 2 and html.count("🚫🔭 NOSPOT_SHORT (DECISION_LOG 727") == 1
     assert html.count("lines.push(...frenzyReportLines(perf, hr2));") == 2 and "NSP: 'NOSPOT'" in html
     main = open(os.path.join(ROOT, "main.py")).read()
     assert '("NOSPOT_SHORT", "🚫🔭 NOSPOT_SHORT (' in main and "_fz_gate = _nrg(_ngp(" in main and "net of the modelled slippage" in main                  # its own FRENZY Fills row + gate
-    assert 'e="NOSPOT"' in main and "+ _enc_cols + _nsp_cols +" in main and '"nsp_gla", "nsp_gla_chg1h"' in main
+    assert 'e="NOSPOT"' in main and "+ _enc_cols + _ens_cols + _nsp_cols +" in main and '"nsp_gla", "nsp_gla_chg1h"' in main
     assert "'NOSPOT_SHORT': ('exhaustion_short_enabled', 'nospot_short_enabled')" in main and "return 'Nospot-Short'" in main
     assert "_cfg_errs.extend(_nsp_cfg_errors(new_config.thresholds, _sb_lev))" in main and "delete(NospotSignal)" in main
 

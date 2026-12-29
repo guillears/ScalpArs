@@ -49,5 +49,5 @@ def test_wiring_endpoint_poll_and_merge():
     js = open(os.path.join(ROOT, "static", "live_terminal.js")).read()
     assert '@app.get("/api/terminal/encore")' in main and "encore_armed(db, bool(trading_engine.is_paper_mode)" in main
     assert "setInterval(_loadEncore, 30000);" in js and "if (!_onScreen()) return;\n    fetch('/api/terminal/encore')" in js
-    assert "r.chips.push({ sleeve: 'ENCORE' + (e.level != null ? ' ≥ ' + Number(e.level).toPrecision(5) : ''), state: 'armed'," in js
+    assert "r.chips.push({ sleeve: _enNm, state: 'armed'," in js
     assert "_loadEncore();        // 🔁💰 (708)" in js

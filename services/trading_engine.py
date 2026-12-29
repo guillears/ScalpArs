@@ -20,7 +20,7 @@ from sqlalchemy.orm.attributes import set_committed_value   # ➕ (324 R5)
 from sqlalchemy import inspect as sa_inspect   # ➕ (324 round-3 #5)
 from sqlalchemy.orm.base import NO_VALUE   # ➕ (324 round-4)
 
-from models import Order, Transaction, BotState, PairData, BnbSwapLog, FundExpense, PhantomFlip, MonitorPeriod, BearMonitorPeriod, SurgeTrigger, FrenzyBreak, FrenzyFlag, WillyHoldBlock, FlatbaseEpisode, EncoreSetup, ExhaustionEpisode, ExhaustionSignal, NospotSignal, DistributionSignal, MatchedLongRefusal, BlockedSignal
+from models import Order, Transaction, BotState, PairData, BnbSwapLog, FundExpense, PhantomFlip, MonitorPeriod, BearMonitorPeriod, SurgeTrigger, FrenzyBreak, FrenzyFlag, WillyHoldBlock, FlatbaseEpisode, EncoreSetup, EncoreShortSetup, ExhaustionEpisode, ExhaustionSignal, NospotSignal, DistributionSignal, MatchedLongRefusal, BlockedSignal
 from database import AsyncSessionLocal, locked_commit, locked_execute_commit, locked_write_commit
 import config
 from config import save_trading_config, TradingConfig
@@ -69,6 +69,8 @@ from services.distribution import distribution_trail_k_for   # 🪢 (DECISION_LO
 from services.distribution import (DISTRIBUTION_SHORT, DISTRIBUTION_CLASS, distribution_enabled, distribution_params, distribution_exit_for,   # 📉 (586)
                                    max_hold_minutes as distribution_max_hold_minutes, ENTRY_MAX_LATE_S as DIST_ENTRY_MAX_LATE_S)
 from services import sleeve_exits as _slx   # 🎯 (DECISION_LOG 817) the active sleeves' exits on manual / imported trades
+from services import encore_short as _ens_rules   # 🔁🩳 (DECISION_LOG 870) ENCORE_SHORT pure rules (EXHAUSTION's exit machinery, its own levels)
+from services.encore_short import ENCORE_SHORT, encore_short_enabled, encore_short_params, ENTRY_MAX_LATE_S as ENS_ENTRY_MAX_LATE_S
 from services import encore as _enc_rules   # 🔁💰 (DECISION_LOG 677) ENCORE_LONG pure rules
 from services import nospot as _nsp_rules   # 🚫🔭 (DECISION_LOG 727) NOSPOT_SHORT pure rules (EXACTLY the EXHAUSTION exit: EXHAUSTION_CLASS)
 from services.nospot import NOSPOT_SHORT, nospot_enabled, nospot_params   # 🚫🔭 (727)
@@ -329,7 +331,7 @@ _fade_lag_ndi_cache: Dict[str, tuple] = {}   # symbol → (read_at, −DI) — d
 PAIR_REASON_PLACEHOLDER = "No EMA Stack"
 PAIR_REASON_AWAITING = "Awaiting scan (no pair data yet)"   # what the Top Pairs row shows when nothing was ever stamped
 _PAIR_REASON_EXCLUDED_PREFIXES = ("FLIP_", "OPEN_", "BACKSTOP_", "BULL_LONG", "BULLRUN_", "BR_", "SPIKE_", "BOUNCE_", "REDEPLOY", "PASS:", "SURGE_", "FRENZY_",
-                                  "BOOKING_FAILED", "FLATBASE_", "EXH_", "DIST_", "ENC_", "NOSPOT_")   # 🩳 (348) the FLATBASE_SHORT sleeve's own counters · 🪫 (578) EXHAUSTION_SHORT's   # 🛡 (292 ③) a live booking failure is an event, not a gate
+                                  "BOOKING_FAILED", "FLATBASE_", "EXH_", "DIST_", "ENC_", "ENS_", "NOSPOT_")   # 🩳 (348) the FLATBASE_SHORT sleeve's own counters · 🪫 (578) EXHAUSTION_SHORT's   # 🛡 (292 ③) a live booking failure is an event, not a gate
 _PAIR_REASON_ALLOWED = ("SPIKE_GUARD",)                 # momentum-ladder gates that happen to share an excluded prefix
 _PAIR_REASON_NOT_A_BLOCK = ("LONG_HEAT_FAILOPEN", "UNTRACKED_POSITION", "UNTRACKED_FLATTENED")   # counters that do not refuse the trade (🛡 292 ②: the detection events; UNTRACKED_POSITION_BLOCK IS the pair's refusal)
 
@@ -788,6 +790,8 @@ def bot_own_stop_pct(th, entry_strategy):
             return v if v > 0 else None
         if es == FLATBASE_SHORT:   # 🩳 (348) the PRICE stop (+10 % since DL 408) → its backstop rests at stop + MANUAL_BACKSTOP_MARGIN_PCT (liquidation-capped)
             return flatbase_params(th)['stop']
+        if es == ENCORE_SHORT:   # 🔁🩳 (870) its own net stop
+            return encore_short_params(th)['stop']
         if es in EXHAUSTION_CLASS:   # 🚫🔭 (727) NOSPOT runs EXH's exit · 🪫 (578) the WIDEST price stop the rule allows (exhaustion_sl_cap_pct; a row's own stop is ≤ it)
             return exhaustion_params(th)['sl_cap']
         if es == DISTRIBUTION_SHORT:   # 📉 (586) the WIDEST price stop the rule allows (distribution_sl_cap_pct)
@@ -883,7 +887,7 @@ def compose_leverage(base_leverage, cell_lev_multiplier=1.0, apply_lev=True, bas
     return max(1, int(round(base_leverage * m)))
 
 
-def order_backstop_pct(th, entry_strategy, manual_exit_mode=None, fixed_sl_pct=None, leverage=None) -> float:
+def order_backstop_pct(th, entry_strategy, manual_exit_mode=None, fixed_sl_pct=None, leverage=None, own_stop=None) -> float:
     """🛡 Distance (price %, positive) of the resting exchange safety stop for an order. A bot trade whose own stop sits inside
     broker_backstop_pct (momentum, fades, flips …): broker_backstop_pct. FRENZY / WIDE / LITE / WILLY (DECISION_LOG 271) and a MANUAL
     trade (live, Oct-2): their stops may be wider than that (Floor / Frenzy −3 % / WILLY −4 %), so the safety stop moves to its own stop
@@ -899,7 +903,7 @@ def order_backstop_pct(th, entry_strategy, manual_exit_mode=None, fixed_sl_pct=N
         # broker_backstop_pct and never past MANUAL_BACKSTOP_LIQ_SHARE of the liquidation distance, so the exchange stop only fires
         # when the bot cannot act and paper (no exchange stop) behaves like live
         own = (manual_own_stop_pct(th, manual_exit_mode, fixed_sl_pct) if (entry_strategy or "") == "MANUAL"
-               else bot_own_stop_pct(th, entry_strategy))
+               else own_stop if own_stop is not None else bot_own_stop_pct(th, entry_strategy))   # own_stop = the row's own stop (870)
         want = base if own is None else max(base, own + MANUAL_BACKSTOP_MARGIN_PCT)
     except (TypeError, ValueError):
         return base
@@ -935,7 +939,11 @@ def row_backstop_pct(th, row) -> Optional[float]:
     es = g('entry_strategy')
     if (es or "") == "MANUAL" and str(g('manual_exit_mode') or "").upper() == MANUAL_NOSTOP_MODE:
         return manual_backstop_pct_for(th, MANUAL_NOSTOP_MODE, None, g('leverage'), g('manual_emergency_stop_pct'))
-    return order_backstop_pct(th, es, g('manual_exit_mode'), g('pattern_fixed_sl_pct'), g('leverage'))
+    pct = order_backstop_pct(th, es, g('manual_exit_mode'), g('pattern_fixed_sl_pct'), g('leverage'))
+    if es == ENCORE_SHORT:   # 🔁🩳 (870) an open row keeps its stamped stop when the setting is lowered → its safety stop stays beyond THAT stop
+        from services.exhaustion import row_levels as _rl
+        pct = max(pct, order_backstop_pct(th, es, leverage=g('leverage'), own_stop=_rl(row, th)[1]))
+    return pct
 
 
 def manual_backstop_stop_floor(is_paper, th, exit_mode, fixed_sl_pct, leverage):
@@ -4973,9 +4981,9 @@ class TradingEngine:
     # data"): the sleeve paths each passed their own subset (FLATBASE_SHORT ≈ 60 of the shared columns empty; FRENZY no funding / rank / signed
     # gaps; SPIKE_FADE no BTC slopes; the fade-laggard pair pair only on fades). After the fill + commit, ONE background pass fills the shared
     # columns that are still NULL — never overwrites a sleeve's own value (COALESCE in the UPDATE), never delays or resizes the trade.
-    STAMP_BACKFILL_FRENZY = ("FLATBASE_SHORT", "EXHAUSTION_SHORT", "DISTRIBUTION_SHORT", "ENCORE_LONG", "NOSPOT_SHORT")   # the FRENZY trend stamps — FLATBASE only: FRENZY_* compute them at their own signal bar (a later
+    STAMP_BACKFILL_FRENZY = ("FLATBASE_SHORT", "EXHAUSTION_SHORT", "DISTRIBUTION_SHORT", "ENCORE_LONG", "ENCORE_SHORT", "NOSPOT_SHORT")   # the FRENZY trend stamps — FLATBASE only: FRENZY_* compute them at their own signal bar (a later
     # value could read as the DL 197 strong-size condition on a fill that was not strong-sized)
-    STAMP_BACKFILL_NO_RANK = ("FRENZY_", "FLATBASE_SHORT", "EXHAUSTION_SHORT", "DISTRIBUTION_SHORT", "ENCORE_LONG", "NOSPOT_SHORT")   # these pass entry_pair_rank=None on purpose (NULL = outside the momentum universe)
+    STAMP_BACKFILL_NO_RANK = ("FRENZY_", "FLATBASE_SHORT", "EXHAUSTION_SHORT", "DISTRIBUTION_SHORT", "ENCORE_LONG", "ENCORE_SHORT", "NOSPOT_SHORT")   # these pass entry_pair_rank=None on purpose (NULL = outside the momentum universe)
     # never backfilled: the entry columns an OPEN position's exit / hold logic reads (entry_atr_pct = stop widening + runner floor ·
     # entry_btc_rsi_closed = the recovery-hold ruler · entry_btc_regime = exit-time regime · entry_br_door = the Bull-Run trail) — a value
     # appearing mid-trade would change how a live position exits — plus the open-path long-heat journal readings (eff72 / r72, kept as
@@ -5010,7 +5018,7 @@ class TradingEngine:
         'entry_pattern_w1_match', 'entry_pattern_w2_match', 'entry_pattern_w3_match', 'entry_pattern_w4_match', 'entry_pattern_w5_match',
         'entry_pattern_w6_match', 'entry_pattern_w_any_match', 'entry_slippage_pct', 'entry_desired_notional', 'entry_liquidity_cap_notional',
         'entry_bracket_max_leverage', 'entry_bracket_cap_notional')
-    STAMP_SLEEVE_PREFIXES = ('entry_frenzy_', 'entry_flatbase_', 'entry_surge_', 'entry_br_', 'entry_bear_', 'entry_willy_', 'entry_book_', 'entry_exh_', 'entry_dist_', 'entry_enc_', 'entry_nospot_')   # 🚫🔭 (727) · 🪫 (578) · 📉 (586; entry_dist_from_ema13_pct stays UNIVERSAL — checked first)
+    STAMP_SLEEVE_PREFIXES = ('entry_frenzy_', 'entry_flatbase_', 'entry_surge_', 'entry_br_', 'entry_bear_', 'entry_willy_', 'entry_book_', 'entry_exh_', 'entry_dist_', 'entry_enc_', 'entry_ens_', 'entry_nospot_')   # 🚫🔭 (727) · 🪫 (578) · 📉 (586; entry_dist_from_ema13_pct stays UNIVERSAL — checked first)
     STAMP_SLEEVE_ONLY = ('entry_order_lag_s', 'entry_fill_vs_book_pct', 'entry_chop_burst_prior_fill_s', 'entry_long_heat_flags',
                          'entry_pair_rank', 'entry_macro_trend', 'entry_ml_risk_open_pct', 'entry_ml_risk_shrunk_from',
                          'entry_depth_fillable_usd', 'entry_depth_shrunk_from', 'entry_depth_exit_fillable_usd', 'entry_cap_price', 'entry_cap_fill_frac', 'entry_cap_immediate_frac',
@@ -12906,6 +12914,222 @@ class TradingEngine:
             except Exception as e:
                 logger.warning(f"[ENCORE_LONG] {o.pair} #{o.id}: position upkeep failed ({str(e)[:120]}) — the last ATR and the stop stay")
 
+    # ── 🔁🩳 ENCORE_SHORT (DECISION_LOG 870 — operator "yes, build Short ENCORE") ─────────────────────────────────────────────────────────
+    # Pure rules: services/encore_short.py. One ledger row per EXHAUSTION_SHORT the bot closed at its take profit (models.EncoreShortSetup, restart-proof).
+    # ens_pass runs ~2 s after every 5m close beside encore_pass (main.encore_loop, its own task): setups → the first −10 % candle → the rule → the order.
+    # The open position runs EXHAUSTION's exit machinery on its own row levels (EXHAUSTION_CLASS), so nothing here touches an open trade.
+    ENS_LOOKBACK_H = 25
+
+    async def _ens_end(self, r, status, block, reason, **v) -> None:
+        """a setup's last state (one try per setup): ledger + counter + journal line. A failed write is retried every pass and never judged again. Never raises."""
+        w = dict(status=status, block=block, reason=(str(reason)[:240] if reason else None), **v)
+        if not await self._ens_update(r.id, **w):
+            self.__dict__.setdefault('_ens_todo', {})[r.id] = w
+        self.__dict__.setdefault('_ens_cur', {}).pop(r.id, None)
+        try:
+            self._journal_pair = r.pair
+            if block and status in (_ens_rules.ST_BLOCKED, _ens_rules.ST_REFUSED):   # the open path counts its own refusals (block None there)
+                self._record_filter_block(block, "SHORT")
+            _djournal.note('ENCORE_SHORT', gate=(block or status), dir="SHORT", pair=r.pair, reason=(str(reason)[:120] if reason else None))
+        except Exception:
+            pass
+        logger.info(f"[ENCORE_SHORT] {r.pair} setup {r.setup_at:%m-%d %H:%M} UTC: {status}" + (f" ({block})" if block else "") + (f" — {reason}" if reason else ""))
+
+    async def _ens_update(self, rid, **v) -> bool:
+        try:
+            async with AsyncSessionLocal() as _s:
+                await locked_execute_commit(_s, update(EncoreShortSetup).where(EncoreShortSetup.id == rid).values(updated_at=datetime.utcnow(), **v).execution_options(synchronize_session=False))
+            return True
+        except Exception as e:
+            logger.warning(f"[ENCORE_SHORT] setup {rid}: ledger update failed ({str(e)[:100]}) — retried next pass")
+            return False
+
+    async def _ens_sync(self) -> list:
+        """new EXHAUSTION take profits → ledger rows; returns the waiting rows of this mode (detached)."""
+        now = datetime.utcnow()
+        since = now - timedelta(hours=self.ENS_LOOKBACK_H)
+        naive = lambda d: d.replace(tzinfo=None) if d is not None and getattr(d, 'tzinfo', None) is not None else d
+        todo = self.__dict__.setdefault('_ens_todo', {})
+        for rid, w in list(todo.items()):   # decided setups whose write failed — before the read, so a re-written one is never listed as waiting
+            if await self._ens_update(rid, **w):
+                todo.pop(rid, None)
+        async with AsyncSessionLocal() as _s:
+            rows = list((await _s.execute(select(EncoreShortSetup).where(and_(EncoreShortSetup.is_paper == bool(self.is_paper_mode), or_(
+                EncoreShortSetup.setup_at >= since - timedelta(minutes=1), EncoreShortSetup.status == _ens_rules.WAIT_DOWN))))).scalars().all())
+            have = {(r.pair, naive(r.setup_at).replace(microsecond=0)) for r in rows}
+            new = []
+            for o in (await _s.execute(select(Order).where(and_(Order.entry_strategy == EXHAUSTION_SHORT, Order.status == "CLOSED", Order.is_paper == self.is_paper_mode,
+                                                                Order.closed_at >= since)))).scalars().all():
+                at = naive(o.closed_at).replace(microsecond=0)
+                if o.entry_price and _ens_rules.is_setup(o.entry_strategy, o.close_reason) and (o.pair, at) not in have:
+                    have.add((o.pair, at))
+                    new.append(EncoreShortSetup(pair=o.pair, setup_at=at, is_paper=bool(self.is_paper_mode), entry_price=float(o.entry_price), exh_order_id=o.id,
+                                                status=_ens_rules.WAIT_DOWN, created_at=now, updated_at=now))
+            if new:
+                _s.add_all(new)
+                await locked_commit(_s)
+                for r in new:
+                    await _s.refresh(r)
+                rows += new
+            act = [r for r in rows if r.status == _ens_rules.WAIT_DOWN and r.id not in todo]
+            _s.expunge_all()
+        out = []
+        for r in act:
+            if naive(r.setup_at) < since - timedelta(minutes=1):
+                await self._ens_end(r, _ens_rules.ST_ENDED, _ens_rules.E_OLD, "its 24 h window passed while the bot was not reading")
+            else:
+                out.append(r)
+        return sorted(out, key=lambda r: r.id)
+
+    async def ens_pass(self, now_ms=None) -> None:
+        """🔁🩳 one 5m close. Opens only while the sleeve is on and the bot runs. Never raises; never two at once."""
+        if self.__dict__.get('_ens_busy'):
+            return
+        self._ens_busy = True
+        try:
+            T = int(now_ms if now_ms is not None else _leash_time.time() * 1000) // 300_000 * 300_000
+            th = config.trading_config.thresholds
+            if not (encore_short_enabled(th) and self.is_running):
+                return
+            lane = asyncio.Lock()   # the setups are read side by side (a slow coin never delays another), judged one at a time
+
+            async def one(r):   # its own task → its own refusal text / capacity read (_ENC_OPEN_CV)
+                try:
+                    u = await self._ens_advance(r, T, th)
+                except Exception as e:
+                    logger.warning(f"[ENCORE_SHORT] {r.pair}: setup not advanced ({str(e)[:120]}) — retried next pass")
+                    return
+                if u is None:
+                    return
+                async with lane:
+                    _ENC_OPEN_CV.set({})
+                    try:
+                        await self._ens_judge(r, u, th)
+                    except Exception as e:
+                        logger.error(f"[ENCORE_SHORT] {r.pair}: decision failed ({str(e)[:160]})")
+                        await self._ens_end(r, _ens_rules.ST_BLOCKED, _ens_rules.B_NO_DATA, f"decision failed: {str(e)[:120]}")
+            await asyncio.gather(*(asyncio.ensure_future(one(r)) for r in await self._ens_sync()))
+        except Exception as e:
+            logger.error(f"[ENCORE_SHORT] pass failed ({str(e)[:160]})")
+        finally:
+            self._ens_busy = False
+
+    async def _ens_advance(self, r, T, th):
+        """one setup up to T → the close (ms) of its −10 % candle, else None (cursor moved / setup ended as needed)."""
+        cur = self.__dict__.setdefault('_ens_cur', {})
+        t0 = int(calendar.timegm(r.setup_at.timetuple()) * 1000)
+        frm = max(t0 // 300_000 * 300_000 + 300_000, int(cur.get(r.id, 0)))
+        n = int((int(T) - frm) // 300_000)
+        if n <= 0:
+            return None
+        bars = None
+        for wait in (1.0, 4.0, 10.0, 15.0, 20.0, 25.0, 0.0):   # the next pass is 5 min away and past the lateness limit → keep trying inside this one
+            try:
+                raw = None if _bs_ban_active() else await asyncio.wait_for(binance_service.fetch_exh_klines(r.pair, '5m', min(1500, n), end_ms=int(T) - 1), 8.0)
+            except Exception:
+                raw = None
+            b = [(int(x[0]), float(x[1]), float(x[2]), float(x[3]), float(x[4])) for x in (raw or []) if frm <= int(x[0]) <= int(T) - 300_000]
+            if b and b[0][0] - frm <= 600_000 and b[-1][0] == int(T) - 300_000:   # from the cursor (≤ 2 candles the exchange never made) to T — a truncated read is never judged
+                bars = b
+                break
+            if not wait or _leash_time.time() - T / 1000.0 > 110:
+                break
+            await asyncio.sleep(wait)
+        if bars is None:
+            logger.warning(f"[ENCORE_SHORT] {r.pair}: the 5m candles up to {datetime.utcfromtimestamp(T / 1000):%H:%M} UTC could not be read — retried next pass")
+            return None
+        s, u = _ens_rules.walk_down(bars, t0, float(r.entry_price), th)
+        if s == "DOWN":
+            return u
+        if s == _ens_rules.E_NO_DOWN:
+            await self._ens_end(r, _ens_rules.ST_ENDED, s, f"no 5m close ≥ {encore_short_params(th)['down']:g} % below EXHAUSTION's entry within 24 h")
+        else:
+            cur[r.id] = int(T)
+        return None
+
+    async def _ens_read(self, pair, u):
+        """17 days of 5m klines (4 reads) and BTC's 1h candles up to u → (features, BTC 4 h %). Unreadable parts stay unreadable (the rule fails closed)."""
+        pg = 1500 * _ens_rules.M5_MS
+        k = lambda p, iv, n, end: asyncio.wait_for(binance_service.fetch_exh_klines(p, iv, n, end_ms=int(end)), 10.0)
+        try:
+            got = await asyncio.gather(k(pair, '5m', 1500, u - 1), k(pair, '5m', 1500, u - pg - 1), k(pair, '5m', 1500, u - 2 * pg - 1),
+                                       k(pair, '5m', _ens_rules.HISTORY_BARS - 4500, u - 3 * pg - 1),
+                                       k('BTCUSDT', '1h', 6, u // 3_600_000 * 3_600_000 - 1))
+        except Exception:
+            got = [None] * 5
+        if any(x is None for x in got[:4]):   # a failed page must never look like a young coin (an empty page is one)
+            return dict(ok=False, why="a price-history read failed"), None, []
+        raw = [x for part in got[:4][::-1] for x in part]
+        return _ens_rules.features(raw, u), _ens_rules.btc_ret4h(got[4], u), raw[-301:]
+
+    async def _ens_judge(self, r, u, th) -> None:
+        """one −10 % candle (closed at u): lateness → pair held → data → the rule → the order. One try per setup."""
+        R = _ens_rules
+        pair, late = r.pair, (lambda: _leash_time.time() - u / 1000.0)
+        self._journal_pair = pair
+        _v = dict(down_at=datetime.utcfromtimestamp(u / 1000))
+        if late() > ENS_ENTRY_MAX_LATE_S:
+            await self._ens_end(r, R.ST_REFUSED, R.B_LATE, f"the −10 % candle closed {late():.0f}s ago (max {ENS_ENTRY_MAX_LATE_S}s — restart or missed read)", **_v)
+            return
+        f, btc, tail = dict(ok=False, why="not read"), None, []
+        for i in range(3):
+            if not _bs_ban_active() and float(getattr(binance_service, 'exh_used_weight', 0) or 0) <= EXH_WEIGHT_STOP or i == 2:
+                f, btc, tail = await self._ens_read(pair, u)
+                if f.get('ok') and btc is not None:
+                    break
+            if i < 2 and late() < ENS_ENTRY_MAX_LATE_S - 60:
+                await asyncio.sleep(10.0)
+        _v.update(decision_price=f.get('close'), vol24=f.get('vol24'), btc4h=btc, base=R.flat_base(f, th), pump_h=f.get('pump_h'),
+                  **{k: f.get(k) for k in ('a_range', 'a_above', 'b_range', 'b_above')})
+        ok, code, why = R.decide(f, btc, th)
+        if not ok:
+            await self._ens_end(r, R.ST_BLOCKED, code, why, **_v)
+            return
+        try:
+            _fr = await asyncio.wait_for(binance_service.fetch_funding_rate(pair.replace('USDT', '/USDT:USDT'), max_age_s=300), 4.0)
+        except Exception:
+            _fr = None
+        try:
+            _atr5 = wilder_atr_pct([(int(x[0]), float(x[1]), float(x[2]), float(x[3]), float(x[4]), float(x[5])) for x in tail][-300:])
+        except Exception:
+            _atr5 = None
+        E, px = float(r.entry_price), float(f['close'])
+        _fee = config.trading_config
+        tp, sl = R.exit_levels(th, getattr(_fee, 'taker_fee', _fee.trading_fee), getattr(_fee, 'maker_fee', 0.00018))
+        p = encore_short_params(th)
+        _rd = lambda v, d=4: round(v, d) if v is not None else None
+        async with AsyncSessionLocal() as db:
+            try:
+                held = (await db.execute(select(Order.entry_strategy, Order.direction).where(and_(
+                    Order.pair == pair, Order.status == "OPEN", Order.is_paper == self.is_paper_mode)))).first()
+            except Exception:
+                held = ("unreadable", "?")               # fail-closed
+            if held is not None:
+                await self._ens_end(r, R.ST_BLOCKED, R.B_PAIR_HELD, f"pair held ({held[0] or 'MOMENTUM'} {held[1]} open) — one position per coin", **_v)
+                return
+            self._frenzy_open_refusal = None
+            self._depth_cap_last = None
+            logger.warning(f"[ENCORE_SHORT] {pair}: {(px / E - 1) * 100:.1f} % from EXHAUSTION's {E:g} · {why} · take profit +{p['tp']:g} % / stop −{p['stop']:g} % net / "
+                           f"{p['max_hold_h']:g} h → opening SHORT")
+            order = await self.open_position(
+                db=db, pair=pair, direction="SHORT", confidence="STRONG_BUY", current_price=px,
+                entry_atr_pct=_rd(_atr5), entry_pair_volume_24h_usd=f.get('vol24'), entry_funding_rate=_fr,
+                entry_bull_pct=globals().get('_market_bull_pct'), entry_bear_pct=globals().get('_market_bear_pct'),
+                encore_short=True, exhaustion_bar_close_ms=int(u), entry_exh_tp_pct=tp, entry_exh_sl_pct=sl, entry_exh_decision_price=px, entry_exh_q5_usd=f.get('q5'),
+                entry_ens_base=_v['base'], entry_ens_exh_price=E, entry_ens_down_pct=_rd((1 - px / E) * 100),
+                entry_ens_touch_min=round((u / 1000.0 - calendar.timegm(r.setup_at.timetuple())) / 60.0, 1),
+                entry_ens_a_range_pct=_rd(f.get('a_range')), entry_ens_a_above_pct=_rd(f.get('a_above')), entry_ens_b_range_pct=_rd(f.get('b_range')),
+                entry_ens_b_above_pct=_rd(f.get('b_above')), entry_ens_pump_h=_rd(f.get('pump_h'), 2), entry_ens_btc4h_pct=_rd(btc), entry_ens_vol24_usd=f.get('vol24'))
+        try:   # a journal read must never relabel a trade that is open
+            _cap = {k: v for k, v in (self._depth_cap_for(pair) or {}).items() if k in self.DEPTH_CAP_JOURNAL_KEYS}
+        except Exception:
+            _cap = {}
+        if order:
+            await self._ens_end(r, R.ST_OPENED, None, f"opened #{order.id} — {why}", order_id=order.id, **_v, **_cap)
+            return
+        _ref = getattr(self, '_frenzy_open_refusal', None)
+        await self._ens_end(r, R.ST_REFUSED, (None if _ref else R.B_OPEN_REFUSED), (_ref or "refused by the open path (balance / cooldown / bracket / liquidity)"), **_v, **_cap)
+
     async def _btc_settled_funding(self) -> Optional[float]:
         """🫂 (DECISION_LOG 694) the EXH_CROWDED_SHORTS input — the cached reader below (the test suite stubs this one; the reader keeps its own tests)."""
         return await self._btc_settled_funding_read()
@@ -16595,6 +16819,20 @@ class TradingEngine:
         entry_dist_pos_span_min: Optional[float] = None,
         # 🔁💰 2026-12-01 ENCORE_LONG (DECISION_LOG 677): a LONG from _encore_judge (an HT setup that kept running to +10 %). Own tag, size, exit (services/encore.py).
         encore_long: bool = False,
+        # 🔁🩳 2026-12-29 ENCORE_SHORT (DECISION_LOG 870): a SHORT from _ens_judge (an EXHAUSTION take profit whose coin kept collapsing to −10 %). Rides the
+        # EXHAUSTION open path (_exh: depth guard, row TP / SL stamps, resting TP, backstop, bot slot) with its own tag, size, lateness and counters.
+        encore_short: bool = False,
+        entry_ens_base: Optional[str] = None,
+        entry_ens_exh_price: Optional[float] = None,
+        entry_ens_down_pct: Optional[float] = None,
+        entry_ens_touch_min: Optional[float] = None,
+        entry_ens_a_range_pct: Optional[float] = None,
+        entry_ens_a_above_pct: Optional[float] = None,
+        entry_ens_b_range_pct: Optional[float] = None,
+        entry_ens_b_above_pct: Optional[float] = None,
+        entry_ens_pump_h: Optional[float] = None,
+        entry_ens_btc4h_pct: Optional[float] = None,
+        entry_ens_vol24_usd: Optional[float] = None,
         encore_bar_close_ms: Optional[int] = None,
         entry_enc_kind: Optional[str] = None,
         entry_enc_ht_price: Optional[float] = None,
@@ -16675,9 +16913,10 @@ class TradingEngine:
             _fz_es = FRENZY_WILLY_HT   # 🎲¼ (DECISION_LOG 341) the quarter-size WILLY: own tag / slot; WILLY's size fields × frenzy_willy_ht_size_frac, WILLY's exit
         _fz_bk = "FRENZY" if _fz_es == "FRENZY_LONG" else _fz_es                  # its filter-block prefix (FRENZY_LATE / FRENZY_WIDE_LATE / FRENZY_LITE_LATE …)
         _fbs = bool(flatbase_short) and direction == "SHORT" and not _frenzy   # 🩳 (348) FLATBASE_SHORT fill (SHORT only)
-        _exh = bool(exhaustion_short or nospot_short) and direction == "SHORT" and not _frenzy and not _fbs   # 🪫 (578) EXHAUSTION_SHORT fill (SHORT only) · 🚫🔭 (727) NOSPOT rides it
+        _exh = bool(exhaustion_short or nospot_short or encore_short) and direction == "SHORT" and not _frenzy and not _fbs   # 🪫 (578) EXHAUSTION_SHORT fill (SHORT only) · 🚫🔭 (727) NOSPOT rides it
         _nsp = _exh and bool(nospot_short)   # 🚫🔭 (727) NOSPOT_SHORT: the EXH path, its own tag / size / counters
-        _exh_es = NOSPOT_SHORT if _nsp else EXHAUSTION_SHORT   # the tag an _exh fill books
+        _ens = _exh and bool(encore_short) and not _nsp   # 🔁🩳 (870) ENCORE_SHORT: the EXH path, its own tag / size / counters
+        _exh_es = NOSPOT_SHORT if _nsp else ENCORE_SHORT if _ens else EXHAUSTION_SHORT   # the tag an _exh fill books
         _dsh = bool(distribution_short) and direction == "SHORT" and not _frenzy and not _fbs and not _exh   # 📉 (586) DISTRIBUTION_SHORT fill (SHORT only)
         _enc = bool(encore_long) and direction == "LONG" and not _frenzy   # 🔁💰 (677) ENCORE_LONG fill (LONG only)
         _surge = (surge_dir in ("LONG", "SHORT") and surge_dir == direction) or _frenzy or _fbs or _exh or _dsh or _enc   # 📉 (586) + ⚡ SURGE fill (a mismatched direction is never one); FRENZY / 🩳 FLATBASE / 🪫 EXHAUSTION ride the same open path
@@ -16770,7 +17009,7 @@ class TradingEngine:
                 self._record_filter_block("FLATBASE_BOOK_FULL", direction)
                 self._frenzy_open_refusal = f"bot slots full ({_open_count_now} open, max {_eff_max_pos})"
             if _exh:   # 🪫 (578) a bot slot like every sleeve — only the shared book binds (no slot cap of its own); the journal row records it
-                self._record_filter_block("NOSPOT_BOOK_FULL" if _nsp else "EXH_BOOK_FULL", direction)   # 🚫🔭 (727) its own counter
+                self._record_filter_block("NOSPOT_BOOK_FULL" if _nsp else _ens_rules.B_BOOK_FULL if _ens else "EXH_BOOK_FULL", direction)   # 🚫🔭 (727) its own counter
                 self._frenzy_open_refusal = f"bot slots full ({_open_count_now} open, max {_eff_max_pos})"
             # Jun 18: the REAL cap-cost — a fully-qualified signal we couldn't open because full.
             if _dsh:   # 📉 (586) a bot slot like every sleeve — only the shared book binds
@@ -17118,12 +17357,18 @@ class TradingEngine:
                 logger.info(f"[ENCORE_LONG] {pair}: the last trade is HT #{recent_close.id}, sold at its target {(datetime.utcnow() - recent_close.closed_at).total_seconds() / 60:.1f} min ago "
                             f"— no re-entry wait (DECISION_LOG 843)")
                 recent_close, _after_ht_tp = None, True
+            if recent_close and _ens and _ens_rules.is_setup(recent_close.entry_strategy, recent_close.close_reason):   # 🔁🩳 (870) it is built to short again right after that close
+                logger.info(f"[ENCORE_SHORT] {pair}: the last trade is EXHAUSTION_SHORT #{recent_close.id}, closed at its take profit — no re-entry wait")
+                recent_close, _after_ht_tp = None, "EXH"
             if recent_close:
                 time_since_close = (datetime.utcnow() - recent_close.closed_at).total_seconds() / 60
                 outcome = "loss" if recent_close.pnl < 0 else "win"
                 if _enc:   # 🔁💰 (677 review) named: the one try of this setup is spent
                     self._frenzy_open_refusal = f"re-entry cooldown ({time_since_close:.1f} of {cooldown_minutes} min since the last close on {pair})"
                     self._record_filter_block("ENC_COOLDOWN", direction)
+                if _ens:   # 🔁🩳 (870) named: the one try of this setup is spent
+                    self._frenzy_open_refusal = f"re-entry cooldown ({time_since_close:.1f} of {cooldown_minutes} min since the last close on {pair})"
+                    self._record_filter_block(_ens_rules.B_COOLDOWN, direction)
                 logger.info(f"[COOLDOWN] {pair}: Recent {outcome} {time_since_close:.1f} mins ago (pnl={recent_close.pnl:.2f}), waiting {cooldown_minutes} mins")
                 try:
                     # Jul 15 visibility fix (audit B8): re-entry suppression, previously uncounted.
@@ -17903,7 +18148,7 @@ class TradingEngine:
         # keep bar reads; the mults are UI fields.
         if _surge:
             _th_sg = config.trading_config.thresholds
-            _sg_pref = _fz_es.lower() if _frenzy else ('flatbase' if _fbs else ((('nospot' if _nsp else 'exhaustion')) if _exh else ('distribution' if _dsh else 'encore' if _enc else f'surge_{direction.lower()}')))   # 🔥 FRENZY: its own size fields (frenzy_long_* / frenzy_wide_* / frenzy_lite_* / frenzy_willy_*) · 🩳 flatbase_invest_mult / flatbase_lev_mult
+            _sg_pref = _fz_es.lower() if _frenzy else ('flatbase' if _fbs else ((('nospot' if _nsp else 'encore_short' if _ens else 'exhaustion')) if _exh else ('distribution' if _dsh else 'encore' if _enc else f'surge_{direction.lower()}')))   # 🔥 FRENZY: its own size fields (frenzy_long_* / frenzy_wide_* / frenzy_lite_* / frenzy_willy_*) · 🩳 flatbase_invest_mult / flatbase_lev_mult
             if _frenzy and _fz_es == FRENZY_WILLY_HT:
                 _sg_pref = "frenzy_willy"   # 🎲¼ (341) HT sizes off WILLY's fields, then × frenzy_willy_ht_size_frac (below)
             # an explicit 0 means "as small as allowed" (the floors), never the 1× default — the mult is this sleeve's risk control (Oct-3 review)
@@ -17930,9 +18175,9 @@ class TradingEngine:
                 _fbp = flatbase_params(_th_sg)
                 _sg_inv, _sg_lev = _fbp['invest'], _fbp['lev']
             if _exh:   # 🪫 (578) the values the engine USES (a bad value → the study's 0.5 / 0.25, never a wider size)
-                _exp = nospot_params(_th_sg) if _nsp else exhaustion_params(_th_sg)   # 🚫🔭 (727) NOSPOT: its own nospot_invest_mult / nospot_lev_mult (0.2 / 0.25; a bad value → 0.2 / 0.25, DL 770)
+                _exp = nospot_params(_th_sg) if _nsp else encore_short_params(_th_sg) if _ens else exhaustion_params(_th_sg)   # 🚫🔭 (727) NOSPOT: its own nospot_invest_mult / nospot_lev_mult (0.2 / 0.25; a bad value → 0.2 / 0.25, DL 770)
                 _sg_inv, _sg_lev = _exp['invest'], _exp['lev']
-                _ft_mult = 1.0 if _nsp else _exh_rules.fresh_top_mult(entry_exh_high_age_h, entry_exh_universe, _th_sg)   # 🏔 (832) off = exactly 1.0
+                _ft_mult = 1.0 if (_nsp or _ens) else _exh_rules.fresh_top_mult(entry_exh_high_age_h, entry_exh_universe, _th_sg)   # 🏔 (832) off = exactly 1.0
                 if _ft_mult != 1.0:
                     logger.info(f"[EXHAUSTION_SHORT] {pair}: fresh 24 h top ({entry_exh_high_age_h} h) → invest mult {_sg_inv:g} × {_ft_mult:g} (DL 832)")
                     _sg_inv = _sg_inv * _ft_mult
@@ -18326,13 +18571,18 @@ class TradingEngine:
                 self._exec_refusal(_wh_es, direction, pair, "LATE", current_price, live_px=_lt_px, stage="order", late_s=_fz_late2, max_v=FRENZY_ENTRY_MAX_LATE_S,
                                    fields={k: v for k, v in locals().items() if k.startswith('entry_') and not callable(v)}, bar_ms=int(frenzy_bar_open_ms))   # 🚦 (660)
                 return None
+        if _ens and order_backstop_pct(config.trading_config.thresholds, ENCORE_SHORT, leverage=leverage) < encore_short_params(config.trading_config.thresholds)['stop'] + 0.3 - 1e-9:
+            self._record_filter_block(_ens_rules.B_BACKSTOP, direction)   # 🔁🩳 (870) a hand-edited size whose safety stop would sit inside the net stop
+            self._frenzy_open_refusal = f"the exchange backstop at {leverage}× sits inside the net stop"
+            return None
         if _exh and exhaustion_bar_close_ms is not None:   # 🪫 (578) the study filled at the next 5m open: the order must start inside that 5m bar
             _ex_late = (_leash_time.time() * 1000 - int(exhaustion_bar_close_ms)) / 1000.0
-            if _ex_late > EXH_ENTRY_MAX_LATE_S:
-                self._record_filter_block("NOSPOT_LATE" if _nsp else "EXH_LATE", direction)   # 🚫🔭 (727) its own counter
-                self._frenzy_open_refusal = f"reached the order {_ex_late:.0f}s after the 15m signal bar closed (max {EXH_ENTRY_MAX_LATE_S}s)"
+            _ex_max, _ex_bar = (ENS_ENTRY_MAX_LATE_S, "−10 % candle") if _ens else (EXH_ENTRY_MAX_LATE_S, "15m signal bar")   # 🔁🩳 (870)
+            if _ex_late > _ex_max:
+                self._record_filter_block("NOSPOT_LATE" if _nsp else _ens_rules.B_LATE if _ens else "EXH_LATE", direction)   # 🚫🔭 (727) its own counter
+                self._frenzy_open_refusal = f"reached the order {_ex_late:.0f}s after the {_ex_bar} closed (max {_ex_max}s)"
                 logger.warning(f"[{_exh_es}] {pair}: {self._frenzy_open_refusal} — skipped")
-                self._exec_refusal(_wh_es, direction, pair, "LATE", current_price, stage="order", late_s=_ex_late, max_v=EXH_ENTRY_MAX_LATE_S,
+                self._exec_refusal(_wh_es, direction, pair, "LATE", current_price, stage="order", late_s=_ex_late, max_v=_ex_max,
                                    fields={k: v for k, v in locals().items() if k.startswith('entry_') and not callable(v)}, bar_ms=int(exhaustion_bar_close_ms))   # 🚦 (660) counted (the pricer has no EXH exit)
                 return None
         if _dsh and distribution_bar_close_ms is not None:   # 📉 (586) the study filled at the next 5m open: the order must start inside that 5m bar
@@ -18372,7 +18622,7 @@ class TradingEngine:
         # block (fail-open). Runs BEFORE the FRENZY / SURGE / FLATBASE book read (565 review: no extra lag between that book and the order). services/funding_guard.py · Binance premiumIndex (lastFundingRate + nextFundingTime), cached ≤ 60 s per pair.
         _fg_th = config.trading_config.thresholds
         _fg_exempt = bool(_frenzy and direction == "LONG" and getattr(_fg_th, 'funding_guard_exempt_frenzy_long', False) is True)   # 🔓 (662 / 663) FRENZY longs skip the guard only when the switch is exactly True
-        _fg_exempt = _fg_exempt or _enc   # 🔁💰 (677) ENCORE was tested without a funding guard (funding is paid and counted)
+        _fg_exempt = _fg_exempt or _enc or _ens   # 🔁💰 (677) ENCORE and 🔁🩳 (870) ENCORE_SHORT were tested without a funding guard (funding is paid and counted)
         if bool(getattr(_fg_th, 'funding_guard_enabled', False)) and not _fg_exempt:
             _fg_rate = _fg_next = None
             try:
@@ -19213,13 +19463,15 @@ class TradingEngine:
                 entry_exh_sl_pct=entry_exh_sl_pct, entry_exh_decision_price=entry_exh_decision_price, entry_exh_q5_usd=entry_exh_q5_usd,
                 entry_exh_model_slip_pct=_exh_rules.model_slip_pct(notional_value, entry_exh_q5_usd),
                 entry_exh_oi_usd=entry_exh_oi_usd, entry_exh_oi_vol=entry_exh_oi_vol,   # 🧯 (582)
-                entry_exh_universe=(entry_exh_universe if entry_exh_universe in (_exh_rules.UNIV_FRENZY, _exh_rules.UNIV_WIDE) else _exh_rules.UNIV_FRENZY),
+                entry_exh_universe=(None if _ens else entry_exh_universe if entry_exh_universe in (_exh_rules.UNIV_FRENZY, _exh_rules.UNIV_WIDE) else _exh_rules.UNIV_FRENZY),
                 entry_exh_spot_symbol=((str(entry_exh_spot_symbol)[:30] or None) if entry_exh_spot_symbol else None),   # 🌐 (585) · 🔤 (589)
                 entry_exh_ret_1h_pct=entry_exh_ret_1h_pct,   # 📉 (596) EXH_AFTER_DROP's input (observe)
                 entry_exh_btc_funding=entry_exh_btc_funding,   # 🫂 (694) BTC's last settled funding at the decision
                 entry_exh_runup3h_pct=entry_exh_runup3h_pct, entry_exh_high_age_h=entry_exh_high_age_h,   # 🕯 (747) EXH_E2's inputs
                 entry_exh_btc_rally=entry_exh_btc_rally, entry_exh_acct_chg30=entry_exh_acct_chg30,   # 🐂 (865)
                 entry_exh_bear_chg60=entry_exh_bear_chg60, entry_exh_btc_ret4h=entry_exh_btc_ret4h, entry_exh_btc_atr1h=entry_exh_btc_atr1h)),   # 🔄 (868)
+            **({} if not _ens else dict(entry_ens_base=entry_ens_base,   # 🔁🩳 (870)
+                entry_ens_exh_price=entry_ens_exh_price, entry_ens_down_pct=entry_ens_down_pct, entry_ens_touch_min=entry_ens_touch_min, entry_ens_a_range_pct=entry_ens_a_range_pct, entry_ens_a_above_pct=entry_ens_a_above_pct, entry_ens_b_range_pct=entry_ens_b_range_pct, entry_ens_b_above_pct=entry_ens_b_above_pct, entry_ens_pump_h=entry_ens_pump_h, entry_ens_btc4h_pct=entry_ens_btc4h_pct, entry_ens_vol24_usd=entry_ens_vol24_usd)),
             entry_nospot_gla=(entry_nospot_gla if _nsp else None), entry_nospot_gla_chg1h=(entry_nospot_gla_chg1h if _nsp else None),   # 🚫🔭 (727) the crowd read
             entry_nospot_gla_ts_lag_s=(entry_nospot_gla_ts_lag_s if _nsp else None),
             entry_frenzy_stop_atr=(entry_frenzy_stop_atr if _frenzy else None),
@@ -20969,7 +21221,7 @@ class TradingEngine:
         Binance still holds on it (an app add not adopted before the close, an app re-entry) as a refusal text, or None = flat / no such close.
         The untracked check needs two passes; this read covers the gap. Unreadable → refused. Own session, never raises.
         ⏳ (843) after_ht_tp = ENCORE buys without the re-entry wait right after HT's sale → always read (a close can book while coins are left)."""
-        what = "HT's sale" if after_ht_tp else "a manual close"
+        what = ("EXHAUSTION's close" if after_ht_tp == "EXH" else "HT's sale") if after_ht_tp else "a manual close"
         try:
             if not after_ht_tp:
                 async with AsyncSessionLocal() as s:
@@ -24608,7 +24860,7 @@ class TradingEngine:
             elif (order.entry_strategy or "") in FLATBASE_CLASS:   # 🩳 (348) its OWN 72 h time exit (flatbase_max_hold_hours) — never the global 20 h cap
                 max_hold = flatbase_max_hold_minutes(config.trading_config.thresholds)
             elif (order.entry_strategy or "") in EXHAUSTION_CLASS:   # 🪫 (578) its OWN 24 h time exit (exhaustion_max_hold_hours)
-                max_hold = exhaustion_max_hold_minutes(config.trading_config.thresholds)
+                max_hold = exhaustion_max_hold_minutes(config.trading_config.thresholds, order.entry_strategy)
             elif (order.entry_strategy or "") in DISTRIBUTION_CLASS:   # 📉 (586) its OWN 24 h time exit (distribution_max_hold_hours)
                 max_hold = distribution_max_hold_minutes(config.trading_config.thresholds)
             elif (order.entry_strategy or "") in ENCORE_CLASS:   # 🔁💰 (677) its OWN 5-day time exit (encore_max_hold_hours)

@@ -16,7 +16,7 @@ from typing import Dict, Iterable, List, Optional
 
 HOUR_MS = 3_600_000
 
-SLEEVE_OF_STRATEGY = {"EXHAUSTION_SHORT": "EXH", "NOSPOT_SHORT": "NSP", "DISTRIBUTION_SHORT": "DIST", "ENCORE_LONG": "ENC", "FLATBASE_SHORT": "FB", "FRENZY_WILLY_HT": "HT",
+SLEEVE_OF_STRATEGY = {"EXHAUSTION_SHORT": "EXH", "NOSPOT_SHORT": "NSP", "DISTRIBUTION_SHORT": "DIST", "ENCORE_LONG": "ENC", "ENCORE_SHORT": "ENS", "FLATBASE_SHORT": "FB", "FRENZY_WILLY_HT": "HT",
                       "FRENZY_WILLY": "WILLY", "FRENZY_LONG": "LONG"}
 PLAIN_OFF_TXT = "plain WILLY entries OFF"   # 🎲 (DECISION_LOG 587) the engine's WILLY_PLAIN_OFF outcome text (willy_last)
 # 🎲 (DECISION_LOG 646, operator: "HT: WILLY A opened" read as an HT block) a PLAIN FRENZY_WILLY open-path outcome in willy_last — the
@@ -24,7 +24,7 @@ PLAIN_OFF_TXT = "plain WILLY entries OFF"   # 🎲 (DECISION_LOG 587) the engine
 # texts that DO concern HT ("WILLY A armed · …", "… red bar refused: turnover …", "(R_NOMISS) refused") never match. HT's own texts
 # ("WILLY HT A …") live in willy_ht_last.
 PLAIN_OUTCOME_RE = _re.compile(r"\bWILLY [AB] (?:opened\b|refused: |already entered)")
-ICON = {"NSP": "🚫", "ENC": "🔁", "EXH": "🪫", "WIDE": "🌐", "DIST": "📉", "FB": "🩳", "HT": "🎲", "WILLY": "🎲", "LONG": "🔥"}
+ICON = {"NSP": "🚫", "ENC": "🔁", "ENS": "🔁", "EXH": "🪫", "WIDE": "🌐", "DIST": "📉", "FB": "🩳", "HT": "🎲", "WILLY": "🎲", "LONG": "🔥"}
 RSI_MAX_AGE_MS = 30 * 60_000
 FB_STATE_TEXT = {"SHADOW": "shadow · turnover ≤ 1, no order", "MISSED": "missed · the S4 close was not judged",
                  "EXPIRED": "expired · no S4 signal in the window", "SKIPPED": "skipped", "REFUSED": "refused"}
@@ -51,6 +51,9 @@ ENC_SHOW_MS = 24 * HOUR_MS
 ENC_WINDOW_MS = 24 * HOUR_MS                 # encore.HT_HOLD_MS (the +6 / −4 walk) = encore.WAIT_MAX_MS (the +10 % wait after the touch)
 ENC_REASON = {"ENC_PAIR_HELD": "pair held", "ENC_LATE": "late", "ENC_NO_DATA": "no data", "ENC_BOOK_FULL": "book full",
               "ENC_OPEN_REFUSED": "open refused"}
+# 🔁🩳 (DECISION_LOG 870) ENCORE_SHORT
+ENS_REASON = {"ENS_NO_BASE": "no flat base", "ENS_BTC_UP": "BTC up over 4 h", "ENS_VOL24_LOW": "24 h volume", "ENS_NO_DATA": "no data", "ENS_PAIR_HELD": "pair held",
+              "ENS_LATE": "late", "ENS_BOOK_FULL": "book full", "ENS_OPEN_REFUSED": "open refused"}
 DIST_REASON = {"DIST_POS_CHG": "top traders not cutting", "DIST_POS_UNREAD": "positions unread", "DIST_NOT_VSW": "volume < 5×",
                "DIST_VOL24_LOW": "24 h volume", "DIST_PAIR_HELD": "pair held", "DIST_NO_DATA": "no data", "DIST_LATE": "late",
                "DIST_BOOK_FULL": "book full", "DIST_RSI1H_UNREAD": "RSI1h unread", "DIST_FAILED": "error", "DIST_OPEN_REFUSED": "open refused",
@@ -77,7 +80,7 @@ def active_sleeves(th) -> Dict[str, bool]:
     return dict(EXH=exh, WIDE=exh and _on(th, 'exhaustion_wide_enabled'), DIST=_on(th, 'distribution_short_enabled'),
                 FB=_on(th, 'flatbase_short_enabled'),
                 HT=_on(th, 'frenzy_willy_enabled') and getattr(th, 'frenzy_willy_ht_enabled', True) is not False,
-                LONG=_on(th, 'frenzy_long_enabled'), ENC=_on(th, 'encore_long_enabled'),
+                LONG=_on(th, 'frenzy_long_enabled'), ENC=_on(th, 'encore_long_enabled'), ENS=_on(th, 'encore_short_enabled'),
                 NSP=exh and _on(th, 'nospot_short_enabled'))   # 🚫🔭 (727) rides EXH's signal → only while EXH is on too
 
 
@@ -187,8 +190,31 @@ def enc_line(rows, now_ms, th) -> Optional[dict]:
         return None
 
 
+def ens_line(rows, now_ms, th) -> Optional[dict]:
+    """🔁🩳 (DECISION_LOG 870) ENCORE_SHORT on one coin: the waiting setup, else its newest decision of the last 24 h; an ENDED setup shows nothing. Never raises."""
+    try:
+        rs = [r for r in (rows or ()) if r and _f(r.get('setup_ms')) is not None]
+        act = [r for r in rs if r.get('status') == "WAIT_DOWN"]
+        if act:
+            r = max(act, key=lambda r: _f(r['setup_ms']))
+            dn = _f(getattr(th, 'encore_short_down_pct', None)) or 10.0
+            return dict(sleeve="ENS", icon=ICON["ENS"], state="waiting", rank=3, at_ms=None,
+                        reason=f"waits 5m close ≥ {dn:g} % below EXH · {_left(_f(r['setup_ms']) + ENC_WINDOW_MS, now_ms)}",
+                        detail=f"EXHAUSTION closed at its target — shorts again at the first 5-minute close ≥ {dn:g} % below EXHAUSTION's entry (24 h window), if the coin pumped off a flat base")
+        dec = [r for r in rs if r.get('status') in ("OPENED", "BLOCKED", "REFUSED") and _f(r.get('at_ms')) is not None and now_ms - _f(r['at_ms']) <= ENC_SHOW_MS]
+        if not dec:
+            return None
+        r = max(dec, key=lambda r: _f(r['at_ms']))
+        at, det = _f(r['at_ms']), str(r.get('reason') or '')
+        op = r['status'] == "OPENED"
+        return dict(sleeve="ENS", icon=ICON["ENS"], state="signal" if op else "blocked", rank=1 if now_ms - at <= HOUR_MS else 2, at_ms=at,
+                    reason="opened" if op else (ENS_REASON.get(str(r.get('block') or '')) or det.split(' — ')[0][:40] or str(r['status']).lower()), detail=det)
+    except Exception:
+        return None
+
+
 def build(pair, now_ms, th, *, open_es=None, flag=None, exh_eps: Iterable = (), exh_rsi=None, exh_last=None, dist_last=None,
-          fb_rec=None, fb_last=None, willy_pend=None, enc_rows: Iterable = (), nsp_last=None) -> List[dict]:
+          fb_rec=None, fb_last=None, willy_pend=None, enc_rows: Iterable = (), nsp_last=None, ens_rows: Iterable = ()) -> List[dict]:
     """→ the sorted lines for ONE pair (module doc). exh_eps = [(spike_ms, universe)] TRACKING · exh_rsi = (T_ms, rsi) the last 15m read ·
     exh_last / dist_last = the newest journal row as dict(at_ms, status, block, reason[, rsi1h]) · fb_rec = the in-memory FLATBASE record
     (status, confirm) · fb_last = dict(at_ms, status, reason) the ledger row · willy_pend = the WILLY pending entry (trig, armed, exp).
@@ -277,6 +303,10 @@ def build(pair, now_ms, th, *, open_es=None, flag=None, exh_eps: Iterable = (), 
         # 🔁 ENC — an active setup first (newest), else the newest decision of the last 24 h; an ENDED setup shows nothing
         if act["ENC"] and sl_open != "ENC":
             ln = enc_line(enc_rows, now_ms, th)
+            if ln is not None:
+                out.append(ln)
+        if act["ENS"] and sl_open != "ENS":   # 🔁🩳 (870)
+            ln = ens_line(ens_rows, now_ms, th)
             if ln is not None:
                 out.append(ln)
         # 🔥 FRENZY_LONG — only while it is enabled

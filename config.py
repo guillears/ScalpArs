@@ -1998,6 +1998,24 @@ class SignalThresholds(BaseModel):
     market_crash_eth_drop_pct: float = 5.0
     encore_invest_mult: float = 0.5                 # 📉 DL 853 operator 12-27 (LIVE; 0.75 from DL 783, 0.5 from DL 751, 0.3 from DL 681, 0.2 from DL 677): 0.5 × 5× (notional ≈ 61 % of the account, a −10 stop ≈ 6.1 %; 0.75: 9.1 %); on the DL 848 exit, 151 backtest re-buys: 0.75 +0.57 %/day, max DD −52 % → 0.5 +0.43 / −38. DL 783: backtest 2025–26 at 0.75 × 5×: +0.99 %/day, max DD −54 %, worst day −18.5 % (0.5: +0.77 / −39 / −12); leverage kept at 5× (8× puts liquidation ≈ 1.5 pts past the −10 stop, DL 716 cap 7.7×)
     encore_lev_mult: float = 0.25
+    # 🔁🩳 2026-12-29 ENCORE_SHORT (DECISION_LOG 870 — operator "yes, build Short ENCORE", LIVE). Pure rules: services/encore_short.py. After an EXHAUSTION_SHORT
+    # closed at its take profit: the first 5m candle within 24 h that closes ≥ down % below EXHAUSTION's entry → SHORT again when the coin pumped off a FLAT base
+    # (5m closes 10 to 4 days before, or the 3 days before the pump: range ≤ 25 % and the price still ≥ 30 % above the median), BTC is not up over 4 closed hours
+    # and the 24 h volume is ≥ $20M. +10 % net take profit (resting maker limit, switch resting_tp_exhaustion_enabled) / −10 % net stop / 5 days.
+    # Evidence reports/SHORT_ENCORE2_2026-12-29.md (1m exits, all costs): 132 · 64 % · +2.56 (2020–mid 23 +4.41 · mid 23–24 +2.50 · 2025–26 +2.10); whole account
+    # 2025–26 +2.76 → +2.90 %/day, 2023–25 +1.10 → +1.16, same drawdowns. In-sample candle / base / exit → plan on +1.5–2 %.
+    # 🔒 Alert only: the first 10 closed trades average < 0 → full review (scripts/scout_encore_short_870.py).
+    encore_short_enabled: bool = False
+    encore_short_down_pct: float = 10.0             # the 5m close below EXHAUSTION's entry that sells (= 4 points past its 6 % target)
+    encore_short_base_range_max_pct: float = 25.0   # flat base: highest ÷ lowest 5m close of the window
+    encore_short_base_above_min_pct: float = 30.0   # the price is still at least this far above the base's median
+    encore_short_btc4h_max_pct: float = 0.0         # BTC change over the last 4 closed hours ≤ this (unreadable → no trade)
+    encore_short_min_vol_usd: float = 20e6          # 24 h quote volume floor
+    encore_short_tp_pct: float = 10.0               # net take profit
+    encore_short_stop_pct: float = 10.0             # net stop
+    encore_short_max_hold_hours: float = 120.0
+    encore_short_invest_mult: float = 0.5           # 0.5 × 5×, as ENCORE_LONG: a stop ≈ 6.1 % of the account (Kelly at the WR floor 57 % vs breakeven 51 %)
+    encore_short_lev_mult: float = 0.25
     # 📉 2026-11-18 DISTRIBUTION_SHORT (DECISION_LOG 586 — operator-approved PAPER run, DECLARED OVERRIDE: reports/LEADS_DEEP_2026-11-18.md L1
     # stamped OBSERVE — fails B1 (26-H1 −0.01), B2 best-5 %-out −0.08 and B4 Kelly −0.010 at T5A). Pure rules: services/distribution.py.
     # On a FRENZY-universe coin tracked by EXHAUSTION (≤ 72 h after the spike, 24 h quote volume ≥ $20M): a CLOSED red 15m candle whose quote

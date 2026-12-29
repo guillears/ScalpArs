@@ -505,8 +505,9 @@
       // 💲 (operator 12-20) the last price and how far it sits from the level, when the server could read it
       const _pxTxt = (e.price > 0 && e.price_vs_level_pct != null)
         ? ` · now ${Number(e.price).toPrecision(5)} (${e.price_vs_level_pct >= 0 ? '+' : '−'}${Math.abs(e.price_vs_level_pct).toFixed(1)} %)` : '';
-      r.chips.push({ sleeve: 'ENCORE' + (e.level != null ? ' ≥ ' + Number(e.level).toPrecision(5) : ''), state: 'armed', until_ms: e.until_ms,
-                     label: 'ENCORE' + (e.level != null ? ' ≥ ' + Number(e.level).toPrecision(5) : '') + ' armed' + _pxTxt,
+      const _enNm = (e.side === 'SHORT' ? 'ENCORE-S' : 'ENCORE') + (e.level != null ? (e.side === 'SHORT' ? ' ≤ ' : ' ≥ ') + Number(e.level).toPrecision(5) : '');   // 🔁🩳 (870) the short waits BELOW its level
+      r.chips.push({ sleeve: _enNm, state: 'armed', until_ms: e.until_ms,
+                     label: _enNm + ' armed' + _pxTxt,
                      text: e.text + (_pxTxt ? ` — last price ${Number(e.price).toPrecision(6)}, ${Math.abs(e.price_vs_level_pct).toFixed(1)} % ${e.price_vs_level_pct >= 0 ? 'above' : 'below'} the level (read ≤ 1 min ago)` : '') });
       r.folded = false;                                   // (709) an armed ENCORE always gets a full row
     }

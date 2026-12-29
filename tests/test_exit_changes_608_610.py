@@ -319,6 +319,6 @@ def test_open_orders_send_the_rows_own_exh_dist_levels_615():
     assert SE.FIELDS['sl_cap'] == 'exhaustion_sl_cap_pct' and SE.FIELDS['tp_cap'] == 'exhaustion_tp_cap_pct'
     assert SD.FIELDS['sl_cap'] == 'distribution_sl_cap_pct' and SD.FIELDS['tp_cap'] == 'distribution_tp_cap_pct'
     h = (root / "templates" / "index.html").read_text()
-    assert h.count("Number(o.exit_tp_pct) > 0 ? Number(o.exit_tp_pct)") == 2 and h.count("Number(o.exit_sl_pct) > 0 ? Number(o.exit_sl_pct)") == 2
+    assert h.count("Number(o.exit_tp_pct) > 0 ? Number(o.exit_tp_pct)") == 3 and h.count("Number(o.exit_sl_pct) > 0 ? Number(o.exit_sl_pct)") == 3
     assert "Number(o.entry_exh_sl_pct) <= _exSlCap + 1e-9" in h
     assert "Number(o.entry_dist_tp_pct) <= _dsTpCap + 1e-9" in h and "Number(o.entry_dist_sl_pct) <= _dsSlCap + 1e-9" in h

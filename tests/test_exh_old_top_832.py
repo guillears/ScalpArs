@@ -110,7 +110,7 @@ def test_wiring_order_and_size():
     dr, ot = src.index("_exh_rules.ddrsi_block(_dr_dd, _dr_rsi, universe, th)"), src.index("_exh_rules.old_top_block(f.get('high_age_h'), universe, th)")
     assert dr < ot < src.index('logger.warning(f"[EXHAUSTION_SHORT] {pair}: {why} · TP {tp:.2f} % / SL {sl:.2f} %')
     assert src.count("_exh_rules.old_top_block(") == 1                                  # EXH's judge only — never NOSPOT's
-    sz = src.index("_ft_mult = 1.0 if _nsp else _exh_rules.fresh_top_mult(entry_exh_high_age_h, entry_exh_universe, _th_sg)")
+    sz = src.index("_ft_mult = 1.0 if (_nsp or _ens) else _exh_rules.fresh_top_mult(entry_exh_high_age_h, entry_exh_universe, _th_sg)")
     assert src.rindex("_sg_inv, _sg_lev = _exp['invest'], _exp['lev']", 0, sz) < sz < src.index("cell_mult = max(0.1, min(1.0 if _sg_inv is None", sz)
 
 

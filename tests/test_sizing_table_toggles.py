@@ -93,7 +93,7 @@ def test_inv_lev_editable_or_gray_mirror(key):
 
 def test_proxies_add_no_id_and_no_config_key():
     proxies = re.findall(r"<input[^>]*\bss-proxy\b[^>]*>", HTML)
-    assert len(proxies) == 19                                                         # 5 toggles + 3 × (inv, lev) + HT's own Lev (DL 717) + Inv (DL 718) + 🚫🔭 NOSPOT toggle / inv / lev (DL 727)
+    assert len(proxies) == 22   # + ENCORE_SHORT toggle / inv / lev (870) ·                                                         # 5 toggles + 3 × (inv, lev) + HT's own Lev (DL 717) + Inv (DL 718) + 🚫🔭 NOSPOT toggle / inv / lev (DL 727)
     assert all(" id=" not in p for p in proxies)                                      # invisible to load / save (they walk ids)
     for tok in ("ss-proxy", "ss-hide-inactive", "ss_hide_inactive", "data-src"):
         assert tok not in SAVE and tok not in LOAD

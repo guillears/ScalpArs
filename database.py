@@ -349,6 +349,12 @@ async def init_db():
                                 'entry_enc_atr1h', 'entry_enc_decision_price', 'encore_atr1h', 'encore_oi_shadow_pnl'):
                     if _en_col not in columns:
                         connection.execute(text(f"ALTER TABLE orders ADD COLUMN {_en_col} FLOAT"))
+                if 'entry_ens_base' not in columns:   # 🔁🩳 (DECISION_LOG 870) ENCORE_SHORT
+                    connection.execute(text("ALTER TABLE orders ADD COLUMN entry_ens_base VARCHAR(2)"))
+                for _ens_col in ('entry_ens_exh_price', 'entry_ens_down_pct', 'entry_ens_touch_min', 'entry_ens_a_range_pct', 'entry_ens_a_above_pct', 'entry_ens_b_range_pct',
+                                 'entry_ens_b_above_pct', 'entry_ens_pump_h', 'entry_ens_btc4h_pct', 'entry_ens_vol24_usd'):
+                    if _ens_col not in columns:
+                        connection.execute(text(f"ALTER TABLE orders ADD COLUMN {_ens_col} FLOAT"))
                 for _nsp_col in ('entry_nospot_gla', 'entry_nospot_gla_chg1h', 'entry_nospot_gla_ts_lag_s'):   # 🚫🔭 (DECISION_LOG 727) NOSPOT_SHORT's crowd read
                     if _nsp_col not in columns:
                         connection.execute(text(f"ALTER TABLE orders ADD COLUMN {_nsp_col} FLOAT"))

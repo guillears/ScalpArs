@@ -256,6 +256,9 @@ BOOKED = {   # booked P&L — `era` = drops fills by WILLY exit era (registered 
     # 🫗 (689) re-based 2026-12-03 on the buyers-fade exit: the revert alert counts fills from the DL 689 deploy; the FADE gate walks today's trail vs each fade sale
     "scout_encore_long_677.py": {"encore_stop_pct": 10.0, "encore_atr_trail_mult": 5.0, "encore_oi_exit_min_gain_pct": 100.0, "encore_oi_exit_drop_pct": 0.0,
                                  "encore_max_hold_hours": 120.0, "encore_fade_exit_min_gain_pct": 30.0, "encore_ema_exit_hours": 20.0},   # 🕐 (848) its own gate; the 15-fill alert keeps counting from 12-03 (never restarted by a loss-side change)
+    # 🔁🩳 (870) ENCORE_SHORT's review alert judges booked fills → pinned to its rule and exit
+    "scout_encore_short_870.py": {"encore_short_down_pct": 10.0, "encore_short_base_range_max_pct": 25.0, "encore_short_base_above_min_pct": 30.0, "encore_short_btc4h_max_pct": 0.0,
+                                  "encore_short_tp_pct": 10.0, "encore_short_stop_pct": 10.0, "encore_short_max_hold_hours": 120.0},
     # 🚫🔭 (727) NOSPOT_SHORT's revert alert + go-live read judge booked fills → pinned to the exit it runs (EXHAUSTION's) AND its frozen filters
     # (a filter / entry / exit change restarts the go-live count — protocol ①; a size change does not)
     "scout_nospot_short_727.py": {"exhaustion_tp_atr_mult": 20.0, "exhaustion_tp_cap_pct": 6.0, "exhaustion_sl_atr_mult": 1.5,

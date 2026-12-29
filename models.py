@@ -432,6 +432,18 @@ class Order(Base):
     entry_nospot_gla = Column(Float, nullable=True)                # 🚫🔭 (DECISION_LOG 727) NOSPOT_SHORT: the global long/short ACCOUNT ratio at the decision (last 5m row ≤ T)
     entry_nospot_gla_chg1h = Column(Float, nullable=True)          # 🚫🔭 (727) its % change over 1 h (services.nospot.gla_read — the NOSPOT_CROWD gate input)
     entry_nospot_gla_ts_lag_s = Column(Float, nullable=True)       # 🚫🔭 (727 review) T − the crowd row used, s (0 = the study's T row; the 60-min window ends at that row)
+    # 🔁🩳 (DECISION_LOG 870) ENCORE_SHORT — the setup and the rule's readings (its exit levels ride entry_exh_tp_pct / entry_exh_sl_pct)
+    entry_ens_base = Column(String(2), nullable=True)               # which flat base matched: A (10 to 4 days before) · B (3 days before the pump) · AB
+    entry_ens_exh_price = Column(Float, nullable=True)   # EXHAUSTION's entry price the −10 % is measured from
+    entry_ens_down_pct = Column(Float, nullable=True)   # decision price below it, %
+    entry_ens_touch_min = Column(Float, nullable=True)   # minutes from EXHAUSTION's take profit to the candle's close
+    entry_ens_a_range_pct = Column(Float, nullable=True)   # 5m-close range of the window 10 to 4 days before, %
+    entry_ens_a_above_pct = Column(Float, nullable=True)   # decision price above that window's median, %
+    entry_ens_b_range_pct = Column(Float, nullable=True)   # the same over the 3 days before the pump, %
+    entry_ens_b_above_pct = Column(Float, nullable=True)   # decision price above its median, %
+    entry_ens_pump_h = Column(Float, nullable=True)   # hours since the pump started
+    entry_ens_btc4h_pct = Column(Float, nullable=True)   # BTC over the last 4 closed hours, %
+    entry_ens_vol24_usd = Column(Float, nullable=True)   # 24 h quote volume
     entry_exh_universe = Column(String(8), nullable=True)          # 🌐 (DECISION_LOG 585) the episode's universe: FRENZY (the FRENZY flag, 20× / $20M) · WIDE (15× / $5M)
     # 📉 (DECISION_LOG 586) DISTRIBUTION_SHORT entry stamps (services/distribution.py) — the episode rides entry_frenzy_spike_at / entry_frenzy_hours,
     # the 24 h volume entry_pair_volume_24h_usd, the funding entry_funding_rate
@@ -1906,6 +1918,46 @@ class EncoreSetup(Base):
     taker24 = Column(Float, nullable=True)
     vol24_7d = Column(Float, nullable=True)
     atr1h = Column(Float, nullable=True)
+    order_id = Column(Integer, nullable=True)
+    cap_action = Column(String(8), nullable=True)                  # 📖📊 (584) the depth guard's capacity read (NULL = it did not run)
+    cap_mode = Column(String(8), nullable=True)
+    cap_planned_usd = Column(Float, nullable=True)
+    cap_entry_side_usd = Column(Float, nullable=True)
+    cap_exit_side_usd = Column(Float, nullable=True)
+    cap_binding_side = Column(String(5), nullable=True)
+    cap_final_usd = Column(Float, nullable=True)
+    cap_frac = Column(Float, nullable=True)
+    cap_walk_pct = Column(Float, nullable=True)
+    created_at = Column(DateTime, nullable=True)
+    updated_at = Column(DateTime, nullable=True)
+
+
+class EncoreShortSetup(Base):
+    """🔁🩳 2026-12-29 (DECISION_LOG 870) ENCORE_SHORT — one row per EXHAUSTION_SHORT order the bot closed at its take profit: the restart-proof tracker AND the
+    decision journal. status WAIT_DOWN → OPENED · BLOCKED (block ENS_*) · REFUSED (late or the open path) · ENDED (NO_DOWN10 / EXPIRED). Rides the decisions
+    export as e=ENCORE_SHORT rows (ens_* columns)."""
+    __tablename__ = "encore_short_setups"
+    __table_args__ = (UniqueConstraint("pair", "setup_at", "is_paper", name="uq_encore_short_setup"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    pair = Column(String(30), nullable=False, index=True)
+    setup_at = Column(DateTime, nullable=False, index=True)        # EXHAUSTION's close at its take profit (naive UTC, whole second)
+    is_paper = Column(Boolean, nullable=False, default=True)
+    entry_price = Column(Float, nullable=False)                    # EXHAUSTION's fill
+    exh_order_id = Column(Integer, nullable=True)
+    status = Column(String(12), nullable=False, index=True)
+    block = Column(String(24), nullable=True)
+    reason = Column(String(240), nullable=True)
+    down_at = Column(DateTime, nullable=True)                      # close of the first −10 % 5m candle
+    decision_price = Column(Float, nullable=True)
+    base = Column(String(2), nullable=True)
+    a_range = Column(Float, nullable=True)
+    a_above = Column(Float, nullable=True)
+    b_range = Column(Float, nullable=True)
+    b_above = Column(Float, nullable=True)
+    pump_h = Column(Float, nullable=True)
+    btc4h = Column(Float, nullable=True)
+    vol24 = Column(Float, nullable=True)
     order_id = Column(Integer, nullable=True)
     cap_action = Column(String(8), nullable=True)                  # 📖📊 (584) the depth guard's capacity read (NULL = it did not run)
     cap_mode = Column(String(8), nullable=True)

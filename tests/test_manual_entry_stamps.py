@@ -44,6 +44,8 @@ NOT_A_MOMENTUM_STAMP = {
     "entry_dist_sl_pct", "entry_dist_decision_price", "entry_dist_q5_usd", "entry_dist_model_slip_pct",
     "entry_enc_kind", "entry_enc_ht_price", "entry_enc_touch_min", "entry_enc_up_pct", "entry_enc_vol24_usd", "entry_enc_taker24", "entry_enc_vol24_7d",
     "entry_enc_atr1h", "entry_enc_decision_price",   # 🔁💰 (DECISION_LOG 677) ENCORE_LONG stamps
+    "entry_ens_base", "entry_ens_exh_price", "entry_ens_down_pct", "entry_ens_touch_min", "entry_ens_a_range_pct", "entry_ens_a_above_pct", "entry_ens_b_range_pct",
+    "entry_ens_b_above_pct", "entry_ens_pump_h", "entry_ens_btc4h_pct", "entry_ens_vol24_usd",   # 🔁🩳 (DECISION_LOG 870) ENCORE_SHORT stamps
     "entry_dist_rsi1h", "entry_dist_di_diff1h", "entry_dist_gap15", "entry_dist_floor24", "entry_dist_btc_adx1h", "entry_dist_eth_ret24h", "entry_dist_pos_lag_min", "entry_dist_pos_span_min",   # 📉 (DECISION_LOG 586) DISTRIBUTION_SHORT stamps (sleeve-only)
     "entry_flatbase_flat14_pct", "entry_flatbase_flat_cov_pct", "entry_flatbase_off_peak_pct", "entry_flatbase_peak_age_h", "entry_flatbase_base_vol_pct",   # 🩳 (348) · 🤫 (654) FLATBASE_SHORT episode stamps (sleeve-only)
 }

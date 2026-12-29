@@ -73,6 +73,7 @@ def sleeve(r):
     if (r.get('entry_strategy') or '').upper() == 'DISTRIBUTION_SHORT': return None   # 📉 (DECISION_LOG 586): its own SHORT sleeve — never MOM_SHORT / FLIP
     if (r.get('entry_strategy') or '').upper() == 'NOSPOT_SHORT': return None   # 🚫🔭 (DECISION_LOG 727): its own SHORT sleeve — never MOM_SHORT / FLIP
     if (r.get('entry_strategy') or '').upper() == 'ENCORE_LONG': return None   # 🔁💰 (DECISION_LOG 677): its own LONG sleeve — never MOM_LONG
+    if (r.get('entry_strategy') or '').upper() == 'ENCORE_SHORT': return None   # 🔁🩳 (DECISION_LOG 870): its own SHORT sleeve — never MOM_SHORT / FLIP
     if (r.get('entry_strategy') or '').upper() == 'FLATBASE_SHORT': return None   # 🩳 (DECISION_LOG 348): its own SHORT sleeve (FRENZY flat-base episode) — never MOM_SHORT / FLIP
     d = r['direction']
     # --- MOM-long: keep only unmatched longs (long_unmatched_only) ---

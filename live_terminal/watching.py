@@ -213,3 +213,26 @@ async def encore_armed(db, is_paper: bool, th: Any, now_ms: int) -> List[Dict]:
         return out[:MAX_ROWS]
     except Exception:
         return []
+
+
+async def encore_short_armed(db, is_paper: bool, th: Any, now_ms: int) -> List[Dict]:
+    """🔁🩳 (DECISION_LOG 870) ENCORE_SHORT setups that can sell now: EXHAUSTION closed at its target, waiting ≤ 24 h for a 5m close ≥ down % below its entry.
+    Same row shape as encore_armed + side SHORT. [] when the sleeve is off. Never raises."""
+    try:
+        from sqlalchemy import and_, select
+        from models import EncoreShortSetup
+        from services import encore_short as ens
+        if not ens.encore_short_enabled(th):
+            return []
+        out = []
+        for pair, entry, at in (await db.execute(select(EncoreShortSetup.pair, EncoreShortSetup.entry_price, EncoreShortSetup.setup_at).where(and_(
+                EncoreShortSetup.is_paper == is_paper, EncoreShortSetup.status == ens.WAIT_DOWN)))).all():
+            until = int(calendar.timegm(at.timetuple()) * 1000) + int(ens.WAIT_MAX_MS)
+            if not entry or until < now_ms:
+                continue
+            level = float(ens.down_level(float(entry), th))
+            out.append({"pair": pair, "until_ms": until, "level": level, "kind": "REAL", "side": "SHORT",
+                        "text": f"armed — shorts on the first 5m close ≤ {level:.6g} ({ens.encore_short_params(th)['down']:g} % below EXHAUSTION's entry), if it pumped off a flat base and BTC is not up"})
+        return sorted(out, key=lambda r: r["until_ms"])[:MAX_ROWS]
+    except Exception:
+        return []

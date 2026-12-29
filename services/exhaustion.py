@@ -43,7 +43,8 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 EXHAUSTION_SHORT = "EXHAUSTION_SHORT"
 NOSPOT_SHORT = "NOSPOT_SHORT"   # 🚫🔭 (DECISION_LOG 727) services.nospot — the no-spot short runs EXACTLY this exit (TP / SL / hold / resting TP / backstop)
-EXHAUSTION_CLASS = (EXHAUSTION_SHORT, NOSPOT_SHORT)   # every exit / protection site: run the EXHAUSTION exit (EXH + 🚫🔭 NOSPOT, 727)
+ENCORE_SHORT = "ENCORE_SHORT"   # 🔁🩳 (DECISION_LOG 870) services.encore_short — the same exit machinery (row TP resting limit / SL / time) on ITS OWN levels and hold
+EXHAUSTION_CLASS = (EXHAUSTION_SHORT, NOSPOT_SHORT, ENCORE_SHORT)   # every exit / protection site: run the EXHAUSTION exit (EXH + 🚫🔭 NOSPOT, 727 + 🔁🩳 870)
 
 BAR_MS = 300_000
 M15_MS = 900_000
@@ -1002,6 +1003,9 @@ def row_levels(row, th) -> Tuple[float, float]:
     """the (TP %, SL %) THIS row runs — its stamps (entry_exh_tp_pct / entry_exh_sl_pct), restart-proof; a missing / bad stamp → the cap
     (the widest level the rule allows: the study's cap, never wider). Works on an Order or a cache dict."""
     g = (lambda k: row.get(k)) if isinstance(row, dict) else (lambda k: getattr(row, k, None))
+    if g('entry_strategy') == ENCORE_SHORT:   # 🔁🩳 (870) its own levels — never clamped to EXHAUSTION's caps
+        from services.encore_short import row_levels as _ens_levels
+        return _ens_levels(row, th)
     p = exhaustion_params(th)
     tp, sl = _fin(g('entry_exh_tp_pct')), _fin(g('entry_exh_sl_pct'))
     tp = tp if (tp is not None and 0 < tp <= p['tp_cap'] + 1e-9) else p['tp_cap']
@@ -1020,22 +1024,25 @@ def exhaustion_exit_for(entry_px, price, held_minutes, th, row=None, resting_tp=
     """EXHAUSTION_SHORT's own exit → (close, reason, line) on PRICE levels from the fill (ssd_capped: stop first): price ≥ fill × (1 + SL %)
     → STOP_LOSS · price ≤ fill × (1 − TP %) → FRENZY_TP (resting_tp=True → the resting maker limit books it; the engine's resting-TP gate is
     the safety net) · held ≥ max hold → MAX_HOLD_TIME. The levels come from the row (row_levels)."""
-    p = exhaustion_params(th)
     tp, sl = row_levels(row or {}, th)
+    _hold = max_hold_minutes(th, (row.get('entry_strategy') if isinstance(row, dict) else getattr(row, 'entry_strategy', None)) if row is not None else None)
     try:
         mv = short_move_pct(entry_px, price)
         if mv is not None and mv <= -sl + 1e-9:
             return True, "STOP_LOSS", -sl
         if mv is not None and mv >= tp - 1e-9 and not resting_tp:
             return True, TP_REASON, tp
-        if held_minutes is not None and float(held_minutes) >= p['max_hold_h'] * 60.0:
+        if held_minutes is not None and float(held_minutes) >= _hold:
             return True, "MAX_HOLD_TIME", (mv if mv is not None else -sl)
         return False, "MAX_HOLD_TIME", -sl
     except (TypeError, ValueError):
         return False, "MAX_HOLD_TIME", None
 
 
-def max_hold_minutes(th) -> int:
+def max_hold_minutes(th, strategy=None) -> int:
+    if strategy == ENCORE_SHORT:   # 🔁🩳 (870) its own 5 days
+        from services.encore_short import max_hold_minutes as _ens_hold
+        return _ens_hold(th)
     return int(round(exhaustion_params(th)['max_hold_h'] * 60))
 
 

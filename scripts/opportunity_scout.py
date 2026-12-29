@@ -1801,6 +1801,14 @@ def run():
     except Exception as _ens_e:
         log(f"DL 870 ENCORE_SHORT line failed: {_ens_e}")
         _rg_sec += ["## 🔁🩳 DL 870 ENCORE_SHORT", "", f"Unavailable this run ({str(_ens_e)[:120]}).", ""]
+    try:                                               # 🔁🩳👁 Dec-29 DL 871 Short ENCORE after a losing EXH, 4-hour check (tracking only; read once at 15)
+        _sd = os.path.dirname(os.path.abspath(__file__))
+        _sd in sys.path or sys.path.insert(0, _sd)
+        import scout_encore_short_loss_871 as _esl
+        _rg_sec += _esl.report(now_ms=now_ms)
+    except Exception as _esl_e:
+        log(f"DL 871 Short ENCORE after a loss line failed: {_esl_e}")
+        _rg_sec += ["## 🔁🩳👁 DL 871 Short ENCORE after a loss", "", f"Unavailable this run ({str(_esl_e)[:120]}).", ""]
     try:                                               # 🚫🔭 Dec-11 DL 727 NOSPOT_SHORT booked fills: the revert alert + the go-live read (frozen once, alert only)
         _sd = os.path.dirname(os.path.abspath(__file__))
         _sd in sys.path or sys.path.insert(0, _sd)

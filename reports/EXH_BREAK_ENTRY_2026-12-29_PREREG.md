@@ -1,0 +1,10 @@
+# EXH — enter only after the price breaks a low — pre-registered 2026-12-29, before computing
+Study record (research only). Operator: "yes, test entering EXH after the price breaks the low".
+**Prior (not repeated):** entry nearer the top (12-24, C1/C2) · waiting a fixed time (DL 861: worse in normal markets) · late signal (757) · 12 signs of exhaustion at the signal (12-29: no filter). No price-break entry was found in the log.
+**Theory.** EXH shorts a pump whose buyers ran out. RSI falling back under 70 says the push paused; a broken low says the people who defended it are gone and the late buyers are trapped. If the pump goes on instead, the low never breaks and the losing trade is never opened. Cost: a lower entry (less room, same 6 % target) and winners that fall without coming back.
+**Levels, fixed (push = as in EXH_WL_RECENT Addendum 1):**
+- B1 low of the 15m signal candle · B2 lowest low between the push's high and the signal (first low after the top) · B3 half of the last push given back · B4 the push's starting low (the whole push erased; the literal "low of the last push").
+**Trigger:** first 5m CLOSE under the level after the signal; short at the next 5m open. Cancelled if a 5m high first goes above the push's high. Window 4 h = main; 1, 2, 8, 24 h = neighbours. A signal already under the level enters at once. Exits as today, from the new entry: +6 %, stop min(1.5 × ATR at the signal, 6 %), 24 h; same fees, slip and funding; one position per coin; filters judged at the signal.
+**Baseline:** today's immediate entry re-priced by the SAME code.
+**Read:** all signals before → after, split into never triggered (what today earned on them) and triggered (today's entry vs the later one); B28 and live beside the backtest; whole account.
+**Pass:** %/day up in 2025-26 AND 2023-25, max DD not deeper by > 1 pt, paired gain per signal with family p ≤ 0.05 (day sign-flip, max over the 20 cells), better in ≥ 2 of 3 periods, neighbours agree, B28 + live together not worse.

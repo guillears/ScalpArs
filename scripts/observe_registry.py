@@ -95,6 +95,9 @@ EXIT = {
     "scout_exh_reversal_868.py": dict(dl="868", sleeves="EXHAUSTION_SHORT (blocked EXH_REVERSAL signals)", walks={"exhaustion_tp_atr_mult": 20.0,
                                      "exhaustion_tp_cap_pct": 6.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,
                                      "exhaustion_max_hold_hours": 24.0}),
+    # 🔁🩳👁 (871) Short ENCORE after a losing EXH: paper shorts priced on Short ENCORE's exit; the cases = EXH's own stops → STALE on a change of either
+    "scout_encore_short_loss_871.py": dict(dl="871", sleeves="EXHAUSTION_SHORT (after its stop)", walks={"encore_short_tp_pct": 10.0, "encore_short_stop_pct": 10.0,
+                                     "encore_short_max_hold_hours": 120.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0}),
     # 🧨 (838) EXH_SQUEEZE alert: skipped signals priced on the live EXHAUSTION exit → STALE on an exit change
     "scout_exh_squeeze_838.py": dict(dl="838", sleeves="EXHAUSTION_SHORT (blocked EXH_SQUEEZE signals)", walks={"exhaustion_tp_atr_mult": 20.0,
                                      "exhaustion_tp_cap_pct": 6.0, "exhaustion_sl_atr_mult": 1.5, "exhaustion_sl_cap_pct": 6.0,

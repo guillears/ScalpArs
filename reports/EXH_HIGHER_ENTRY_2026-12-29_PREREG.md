@@ -1,0 +1,7 @@
+# EXH — sell into the bounce, above the signal price — pre-registered 2026-12-29, before computing
+Study record (research only). Operator: "yes, test placing the EXH short above the signal price".
+**Prior:** EXH_TOP 12-24 pre-registered a sell order halfway to the top for 4 h (cells C1 / C2); no saved result found, so that cell is run again here. EXH_BREAK_ENTRY 12-29: entering lower fails because of the bounce.
+**Theory.** After the first turn late buyers buy the dip, so price often bounces before it falls. Selling into that bounce gives a better price and puts the stop further above the crowd. The danger is adverse selection: every signal that keeps rising to the stop fills, while those whose buyers are truly gone fall at once and never fill.
+**Entry:** a resting sell at signal price × (1 + d), d = 0.5 / 1 / 2 / 3 %, and H = halfway to the push's high. Filled only if a 5m high trades ≥ 0.05 % through it; maker fee, no slip. Window 4 h = main; 1, 8, 24 h neighbours. **A** = no fill, no trade. **B** = no fill, short at market when the window ends (only if price is still above the +6 % target of the signal price).
+Exits as today from the fill: +6 %, stop min(1.5 × ATR, 6 %), 24 h; stop counted on the fill candle, target only from the next candle; real funding; one position per coin.
+**Read / pass:** same baseline, tables and bar as EXH_BREAK_ENTRY (account %/day up in both spans, max DD not deeper by > 1 pt, paired gain with family p ≤ 0.05 over all 40 cells, ≥ 2 of 3 periods, neighbours agree, B28 + live not worse).

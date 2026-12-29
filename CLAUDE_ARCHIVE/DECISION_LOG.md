@@ -13766,3 +13766,11 @@ DCR +0.356 → +0.399 %/day. Blocked per half-year (N · WR · avg): 2023-H2 50 
 - **Input:** the bearish share 60 min ago is computed from the candles of the same scan (same coins, no history to lose on a restart, no extra request). Difference of two live [BREADTH] log lines 60 min apart vs the study's rebuild on 393 quarter hours (12-24 → 12-28): correlation 0.96, "easing" agrees 92 %.
 - New stamps: entry_exh_bear_chg60 · entry_exh_btc_ret4h · entry_exh_btc_atr1h. New settings: exhaustion_reversal_block_enabled / _bear_drop_min / _btc_4h_min_pct / _btc_atr1h_min_pct.
 - 🔒 Alert (scripts/scout_exh_reversal_868.py, alert only): first 5 priced skips, funding included, Σ > 0 → tell the operator.
+
+## 869 · 2026-12-28 · 📐 Max drawdown + Sharpe on the Sleeve and Strategy tables, and a running-return line per sleeve — DASHBOARD ONLY (operator: "do you think we should add any of this missing and important indicators …" → "yes, build it, reviews, commit and push")
+- **Max DD:** deepest fall from a peak of the row's closed trades, each counted as net $ ÷ the realised account balance just before it closed, compounded alone (as the backtest books are); deposits / withdrawals and, on the Bot / Manual views, the other side's P&L are in that balance. On the All view the Total row = the real account. Against the starting balance instead, a loss made after the account has grown would look several times too big.
+- **Sharpe:** daily returns, UTC-3 days, 0 % on a day with no close, × √365; shown from 30 running days (below that the error is above ±3.5).
+- **Chart "Running Return by Sleeve":** realised $ so far ÷ the starting balance, one fixed colour per sleeve, dashed Total (the lines add up to it). Both text exports carry the columns and a summary line; the orders CSV already holds the raw data. New equity-curve field `sleeve`, new payload key `sleeve_curve_base`.
+- Blank when any filter other than All / Bot / Manual is on (its starting balance is unknown). Sharpe colours: green ≥ 1 · amber 0–1 · red < 0 · grey under 5 trades.
+- **Left out on purpose:** Sortino and Calmar (they repeat Sharpe and Max DD), and a separate track-record page (later, when there are months of live history).
+- No entry, exit, size or setting changes. Cost: under 0.1 ms per table on today's 38 trades, about 4 ms on 2,660. Tests: tests/test_sleeve_risk_869.py.

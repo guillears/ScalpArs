@@ -4727,6 +4727,7 @@ async def get_performance(regime: str = None, window_hours: int = None,
             "pnl_distribution_stats": None,
             "mae_mfe": [],
             "sleeve_performance": [],
+            "sleeve_curve_base": None,
             "strategy_performance": [],
             "hourly_performance": [],
             "daily_performance": [],
@@ -5131,6 +5132,7 @@ def _compute_equity_curve(orders):
             "cum_long": round(cum_long, 2),
             "cum_short": round(cum_short, 2),
             "direction": o.direction,
+            "sleeve": _sleeve_label(getattr(o, 'entry_strategy', None), o.direction, getattr(o, 'import_source', None)),   # 📐 (869) the per-sleeve chart
             "timestamp": local_time.strftime("%m/%d %H:%M"),
             "ts": int(ct.timestamp() * 1000),   # 📊 (DECISION_LOG 494) the chart's real-time x axis
         })
@@ -5808,7 +5810,59 @@ def _sleeve_label(entry_strategy, direction, import_source=None) -> str:
     return 'Mom-Long' if direction == 'LONG' else 'Mom-Short'
 
 
-def _compute_sleeve_performance(orders, start_balance=None, window_days=None):
+SHARPE_MIN_DAYS = 30   # 📐 (DECISION_LOG 869) under 30 running days the error of an annualised Sharpe is above ±3.5 — not shown
+
+
+def _account_returns(orders, base, flows=()):
+    """📐 (DECISION_LOG 869) {id(order): its net $ ÷ the realised account balance just before it closed}, floor −1. Balance = base + every earlier
+    close + every earlier deposit / withdrawal (`flows` [(ms, $)]). Give it the WHOLE closed book: on the 🤖 / 🖐 views the other side's P&L is
+    in the account too. base None / ≤ 0 → {}. Never raises (an exception would blank the whole dashboard) → {}."""
+    try:
+        if not base or base <= 0:
+            return {}
+        ev = [(int((o.closed_at if o.closed_at.tzinfo else o.closed_at.replace(tzinfo=timezone.utc)).timestamp() * 1000), 1, o.pnl or 0.0, o)
+              for o in orders if getattr(o, 'closed_at', None) is not None] + [(int(t), 0, float(a), None) for t, a in flows]
+        eq, out = float(base), {}
+        for _, _, usd, o in sorted(ev, key=lambda x: x[:2]):
+            if o is not None:
+                out[id(o)] = max(usd / eq, -1.0) if eq > 0 else 0.0
+            eq += usd
+        return out
+    except Exception as e:
+        logger.warning(f"[PERF] account returns skipped: {e!r}")
+        return {}
+
+
+def _row_risk(g, acct, window_days=None):
+    """📐 (DECISION_LOG 869) max drawdown % + Sharpe of one sleeve / strategy row: its closed trades' account returns (_account_returns) compounded
+    alone, so a loss counts against the account it was sized on — never against the smaller starting balance; the Total row = the real account.
+    max_dd_pct = the deepest fall from a peak (the start counts as one). sharpe = mean ÷ st.dev of the daily returns × √365, UTC-3 days, 0 % on
+    every running day without a close; None under SHARPE_MIN_DAYS of running time. No account returns → both None. Pure."""
+    out = {'max_dd_pct': None, 'sharpe': None}
+    t = sorted(((o.closed_at.astimezone(timezone.utc).replace(tzinfo=None) if o.closed_at.tzinfo else o.closed_at, acct[id(o)])
+                for o in g if id(o) in acct), key=lambda x: x[0])
+    if not t:
+        return out
+    eq = peak = 1.0
+    dd, days = 0.0, {}
+    for ts, r in t:
+        d = (ts - timedelta(hours=3)).date()
+        days[d] = days.get(d, 1.0) * (1 + r)
+        eq *= 1 + r
+        peak = max(peak, eq)
+        dd = min(dd, (eq / peak - 1) * 100.0)
+    out['max_dd_pct'] = round(dd, 2)
+    if window_days and window_days >= SHARPE_MIN_DAYS:
+        rs = [v - 1 for v in days.values()]
+        n = max(math.ceil(window_days), len(rs))
+        m = sum(rs) / n
+        var = (sum((x - m) ** 2 for x in rs) + (n - len(rs)) * m * m) / (n - 1)
+        if var > 0:
+            out['sharpe'] = round(m / math.sqrt(var) * math.sqrt(365), 2)
+    return out
+
+
+def _compute_sleeve_performance(orders, start_balance=None, window_days=None, acct=None):
     """Per-sleeve performance rollup (Jul 1, 2026, operator-requested) — the exact split used in
     every batch analysis: MOM-long / MOM-short / FLIP-short (+ Total). Sleeve is derived from
     existing columns (entry_strategy + direction), so the orders CSV already carries the raw data.
@@ -5847,6 +5901,7 @@ def _compute_sleeve_performance(orders, start_balance=None, window_days=None):
             'pct_day': (round(((1 + sum(o.pnl or 0 for o in g) / start_balance) ** (1 / window_days) - 1) * 100, 3)
                         if start_balance and start_balance > 0 and window_days and window_days >= 0.5
                         and sum(o.pnl or 0 for o in g) / start_balance > -1 else None),
+            **_row_risk(g, acct or {}, window_days),   # 📐 (869) max_dd_pct · sharpe
         }
     order = ['Mom-Long', 'Mom-Short', 'Flip-Short', 'Flip-Long', 'BullRun-Long', 'BearRun-Short', 'Surge-Long', 'Surge-Short', 'Frenzy-Long', 'Frenzy-Wide', 'Frenzy-Lite', 'Frenzy-Lite-Retry', 'Frenzy-Willy', 'Frenzy-Willy-HT', 'Flatbase-Short', 'Exhaustion-Short', 'Distribution-Short', 'Encore-Long', 'Nospot-Short', 'Manual']   # 🩳 (348) Flatbase-Short   # 🖐 Sep-29: own row · 🔁 (316) Frenzy-Lite-Retry · 🎲¼ (341) HT
     order.append('App')   # 🧾 (DECISION_LOG 329) 📱 Binance-app trades, after 🖐 Manual
@@ -5859,7 +5914,7 @@ def _compute_sleeve_performance(orders, start_balance=None, window_days=None):
     return rows
 
 
-def _compute_strategy_performance(orders, start_balance=None, window_days=None):
+def _compute_strategy_performance(orders, start_balance=None, window_days=None, acct=None):
     """Per-strategy×direction rollup (Aug 2, 2026, operator-requested) — same columns/math as the
     sleeve table but split by entry_strategy, because the sleeve rows lump the spike species into
     Mom-Long/Mom-Short (program ② hides inside program ①'s rows). Row label = STRATEGY · L/S.
@@ -5899,6 +5954,7 @@ def _compute_strategy_performance(orders, start_balance=None, window_days=None):
             'pct_day': (round(((1 + sum(o.pnl or 0 for o in g) / start_balance) ** (1 / window_days) - 1) * 100, 3)
                         if start_balance and start_balance > 0 and window_days and window_days >= 0.5
                         and sum(o.pnl or 0 for o in g) / start_balance > -1 else None),
+            **_row_risk(g, acct or {}, window_days),   # 📐 (869) max_dd_pct · sharpe
         }
 
     _pref = ['MOMENTUM', 'FAN_RATIO_GATE', 'BULL_LONG', 'PAIR_RSI_OB', 'BOUNCE_LONG',
@@ -7118,6 +7174,7 @@ async def _compute_performance(db: AsyncSession, regime: str = None, window_hour
     _origin = norm_origin(origin)
     # 📊 (494) captured HERE: `regime` / `direction` are re-used as loop variables further down, so the request's filters must be read now
     _unfiltered_view = (not any((regime, window_hours, from_date, to_date, flip_source, direction, cell_source, alpha))) and _origin == 'ALL'
+    _whole_batch = not any((regime, window_hours, from_date, to_date, flip_source, direction, cell_source, alpha))   # 📐 (869) All / 🤖 / 🖐, no other filter
     result = await db.execute(
         select(Order)
         .where(and_(Order.status == "CLOSED", Order.is_paper == trading_engine.is_paper_mode))
@@ -7452,6 +7509,7 @@ async def _compute_performance(db: AsyncSession, regime: str = None, window_hour
             "pnl_distribution_stats": None,
             "mae_mfe": [],
             "sleeve_performance": [],
+            "sleeve_curve_base": None,
             "strategy_performance": [],
             "hourly_performance": [],
             "daily_performance": [],
@@ -7570,6 +7628,7 @@ async def _compute_performance(db: AsyncSession, regime: str = None, window_hour
         current_balance = balance['usdt_total'] + bnb_usd
         initial_balance = current_balance - total_pnl - _origin_out_pnl   # (323)
 
+    _flow_rows = []   # 📐 (869)
     # Aug-27 (operator-caught): the reverse-derived initial (current − pnl) assumes NO external
     # flows — a live withdrawal shrinks 'initial' and fabricates return (observed: $3k out →
     # 1.42× / +48.2%/day / $116M projection on +$256 of real P&L). Flow-aware: subtract net
@@ -7588,7 +7647,8 @@ async def _compute_performance(db: AsyncSession, regime: str = None, window_hour
             # ARE the initial capital by definition. Anchor is exact and era-stable (cacheable).
             _era_start = _era_row or (datetime.utcnow() - timedelta(days=runtime_days))
             _flow_start_ms = int(_era_start.replace(tzinfo=timezone.utc).timestamp() * 1000)
-            _net_flows = sum(a2 for _, a2 in await _external_flow_rows(db, _flow_start_ms))
+            _flow_rows = await _external_flow_rows(db, _flow_start_ms)
+            _net_flows = sum(a2 for _, a2 in _flow_rows)
             initial_balance = current_balance - total_pnl - _origin_out_pnl - _net_flows
         except Exception as _fl_err:
             logger.warning(f"[PERF] net-transfer fetch failed ({str(_fl_err)[:60]}) — return multiple uses legacy (flow-blind) derivation")
@@ -11746,6 +11806,8 @@ async def _compute_performance(db: AsyncSession, regime: str = None, window_hour
                         "blocked_short": 0, "opened_normal": 0, "opened_normal_long": 0, "opened_normal_short": 0,
                         "opened_flip": 0, "opened_flip_long": 0, "opened_flip_short": 0, "top_blockers": []}
 
+    _risk_base = float(initial_balance) if _whole_batch and initial_balance and initial_balance > 0 else None   # 📐 (869)
+    _acct_rets = _account_returns(_book_all, _risk_base, _flow_rows)
     return {
         "total_trades": total_trades,
         "entry_funnel": entry_funnel,
@@ -11885,8 +11947,9 @@ async def _compute_performance(db: AsyncSession, regime: str = None, window_hour
         "pnl_distribution": _compute_pnl_distribution(orders),
         "pnl_distribution_stats": _compute_pnl_distribution_stats(orders),
         "mae_mfe": _compute_mae_mfe(orders),
-        "sleeve_performance": _compute_sleeve_performance(_all_orders, initial_balance, runtime_days),
-        "strategy_performance": _compute_strategy_performance(_all_orders, initial_balance, runtime_days),
+        "sleeve_performance": _compute_sleeve_performance(_all_orders, initial_balance, runtime_days, _acct_rets),
+        "sleeve_curve_base": _risk_base,   # 📐 (869) the per-sleeve running-return chart: % of this balance (None → no chart)
+        "strategy_performance": _compute_strategy_performance(_all_orders, initial_balance, runtime_days, _acct_rets),
         "hourly_performance": _compute_hourly_performance(_all_orders),
         "daily_performance": _compute_daily_performance(_all_orders),
         "day_time_heatmap": _compute_day_time_heatmap(_all_orders),

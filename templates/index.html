@@ -1375,11 +1375,13 @@
                                         <th class="px-3 py-2 font-medium text-right" title="Standalone daily compound: (1 + row net$ ÷ batch-start balance)^(1/batch days) − 1 — as if this row alone traded the account. Rows do NOT sum; the Total row is the real compound. Grey = N&lt;5 (noise).">%/day</th>
                                         <th class="px-3 py-2 font-medium text-right">PF</th>
                                         <th class="px-3 py-2 font-medium text-right">Worst %</th>
+                                        <th class="px-3 py-2 font-medium text-right" title="Deepest fall from a peak if this row had traded alone, each trade counted as % of the whole account when it closed (deposits and withdrawals included). On the All view the Total row is the real account. Closed trades only: the open loss inside a trade is not counted. Grey = N&lt;5 (noise). Blank when a filter other than All / Bot / Manual is on.">Max DD</th>
+                                        <th class="px-3 py-2 font-medium text-right" title="Sharpe ratio: average daily return ÷ how much it swings, per year (× √365), 0 % on days without a close. Shown from 30 running days; before that the margin of error is above ±3.5. Green ≥ 1, amber 0 to 1, red below 0, grey = N&lt;5. Blank when a filter other than All / Bot / Manual is on.">Sharpe</th>
                                         <th class="px-3 py-2 font-medium text-right">AvgDur</th>
                                     </tr>
                                 </thead>
                                 <tbody id="sleeve-perf-body" class="divide-y divide-white/5">
-                                    <tr><td colspan="10" class="px-3 py-4 text-center text-gray-500">No data</td></tr>
+                                    <tr><td colspan="12" class="px-3 py-4 text-center text-gray-500">No data</td></tr>
                                 </tbody>
                             </table>
                         </div>
@@ -1402,11 +1404,13 @@
                                         <th class="px-3 py-2 font-medium text-right" title="Standalone daily compound: (1 + row net$ ÷ batch-start balance)^(1/batch days) − 1 — as if this row alone traded the account. Rows do NOT sum; the Total row is the real compound. Grey = N&lt;5 (noise).">%/day</th>
                                         <th class="px-3 py-2 font-medium text-right">PF</th>
                                         <th class="px-3 py-2 font-medium text-right">Worst %</th>
+                                        <th class="px-3 py-2 font-medium text-right" title="Deepest fall from a peak if this row had traded alone, each trade counted as % of the whole account when it closed (deposits and withdrawals included). On the All view the Total row is the real account. Closed trades only: the open loss inside a trade is not counted. Grey = N&lt;5 (noise). Blank when a filter other than All / Bot / Manual is on.">Max DD</th>
+                                        <th class="px-3 py-2 font-medium text-right" title="Sharpe ratio: average daily return ÷ how much it swings, per year (× √365), 0 % on days without a close. Shown from 30 running days; before that the margin of error is above ±3.5. Green ≥ 1, amber 0 to 1, red below 0, grey = N&lt;5. Blank when a filter other than All / Bot / Manual is on.">Sharpe</th>
                                         <th class="px-3 py-2 font-medium text-right">AvgDur</th>
                                     </tr>
                                 </thead>
                                 <tbody id="strategy-perf-body" class="divide-y divide-white/5">
-                                    <tr><td colspan="10" class="px-3 py-4 text-center text-gray-500">No data</td></tr>
+                                    <tr><td colspan="12" class="px-3 py-4 text-center text-gray-500">No data</td></tr>
                                 </tbody>
                             </table>
                         </div>
@@ -4594,6 +4598,17 @@
                             <canvas id="equity-curve-chart"></canvas>
                         </div>
                         <p id="equity-curve-empty" class="text-center text-gray-500 text-sm py-8">No data</p>
+                    </div>
+
+                    <!-- 📐 Running return by sleeve (DECISION_LOG 869) -->
+                    <div class="mt-6 pt-6 border-t border-white/10">
+                        <h3 class="text-sm font-semibold text-gray-300 mb-2">Running Return by Sleeve</h3>
+                        <p class="text-xs text-gray-500 mb-2">Each sleeve's realised P&amp;L so far as % of the batch's starting balance (each step = a closed trade): which sleeve carries the bot, which one is slipping, and since when. The dashed line is the total. After a large deposit the lines move more than the account does.</p>
+                        <p id="sleeve-curve-stats" class="text-xs mb-3 text-gray-300" style="display:none;"></p>
+                        <div style="height: 320px; position: relative;">
+                            <canvas id="sleeve-curve-chart"></canvas>
+                        </div>
+                        <p id="sleeve-curve-empty" class="text-center text-gray-500 text-sm py-8">No data</p>
                     </div>
 
                     <!-- 📈 Daily Compound Return over time (DECISION_LOG 493) -->
@@ -9821,6 +9836,81 @@
             });
         }
 
+        // 📐 (DECISION_LOG 869) max drawdown + Sharpe cells of the Sleeve / Strategy tables, and the same two for BOTH text exports
+        function riskCells(s) {
+            const dd = s.max_dd_pct, sh = s.sharpe;
+            return `<td class="px-3 py-2 text-right ${dd == null ? 'text-gray-600' : (s.n < 5 ? 'text-gray-500' : 'text-red-300')}">${dd == null ? '—' : dd.toFixed(1) + '%'}</td>` +
+                `<td class="px-3 py-2 text-right ${sh == null ? 'text-gray-600' : s.n < 5 ? 'text-gray-500' : (sh >= 1 ? 'text-emerald-400' : (sh >= 0 ? 'text-amber-400' : 'text-red-400'))}"${sh == null ? ` title="${dd == null ? 'Not available on this view' : 'Shown from 30 running days'}"` : ''}>${sh == null ? '—' : sh.toFixed(1)}</td>`;
+        }
+        const riskText = s => `${(s.max_dd_pct == null ? '—' : s.max_dd_pct.toFixed(1) + '%').padStart(8)} ${(s.sharpe == null ? '—' : s.sharpe.toFixed(1)).padStart(7)}`;
+
+        // 📐 (869) one line per sleeve: its realised net $ so far ÷ the batch-start balance. FIXED colour per sleeve (as the P&L histogram); the rest folds into Other
+        const SLEEVE_LINES = [
+            ['Exhaustion-Short', 'EXH', '#4e79a7'], ['Distribution-Short', 'DIST', '#f28e2b'], ['Flatbase-Short', 'Flatbase', '#e15759'], ['Nospot-Short', 'NOSPOT', '#76b7b2'],
+            ['Frenzy-Willy-HT', 'HT', '#59a14f'], ['Frenzy-Willy', 'WILLY', '#edc948'], ['Encore-Long', 'Encore', '#b07aa1'], ['Manual', 'Manual + App', '#ff9da7'], ['Other', 'Other', '#9ca3af'],
+        ];
+        function sleeveCurves(curve, base) {   // pure: equity_curve points {ts, pnl, sleeve} → {x, lines: [{label, color, y, last, n}], total} · y in %, x[0] = the start at 0
+            if (!base || !curve || !curve.length || !curve.every(p => p.ts != null)) return null;
+            const known = new Set(SLEEVE_LINES.map(l => l[0])), key = p => p.sleeve === 'App' ? 'Manual' : (known.has(p.sleeve) ? p.sleeve : 'Other');
+            const run = {}, cnt = {}, ys = {}, total = [0];
+            for (const p of curve) { const k = key(p); if (!(k in ys)) { ys[k] = [0]; run[k] = 0; cnt[k] = 0; } }
+            let sum = 0;
+            for (const p of curve) {
+                const k = key(p);
+                run[k] += p.pnl || 0; sum += p.pnl || 0; cnt[k] += 1;
+                for (const q in ys) ys[q].push(run[q] / base * 100);
+                total.push(sum / base * 100);
+            }
+            return { x: [curve[0].ts, ...curve.map(p => p.ts)], total,
+                     lines: SLEEVE_LINES.filter(l => l[0] in ys).map(([k, label, color]) => ({ label, color, y: ys[k], last: ys[k][ys[k].length - 1], n: cnt[k] })) };
+        }
+        function renderSleeveCurve(data) {
+            const canvas = document.getElementById('sleeve-curve-chart'), empty = document.getElementById('sleeve-curve-empty'), stats = document.getElementById('sleeve-curve-stats');
+            if (!canvas || !empty || typeof Chart === 'undefined') return;
+            const base = data.sleeve_curve_base, hash = JSON.stringify(data.equity_curve || []), drawn = window._sleeveCurveBase;
+            // live: the base moves by cents on every poll (BNB price) → redraw only on a new / changed close, or when the base moved ≥ 1 % (e.g. a transfer just read)
+            if (hash === window._sleeveCurveHash && !base === !drawn && (!base || Math.abs(base / drawn - 1) < 0.01)) return;
+            window._sleeveCurveHash = null;   // set only after a good draw, so a failed one is retried on the next poll
+            const done = () => { window._sleeveCurveHash = hash; window._sleeveCurveBase = base; };
+            const c = sleeveCurves(data.equity_curve, base);
+            if (window._sleeveCurveChart) { window._sleeveCurveChart.destroy(); window._sleeveCurveChart = null; }
+            const sg = v => `${v >= 0 ? '+' : ''}${v.toFixed(1)}%`;
+            if (!c) {
+                empty.textContent = (data.equity_curve && data.equity_curve.length) ? 'Not available on this view (it needs the starting balance: clear the filters)' : 'No data';
+                empty.style.display = 'block'; canvas.style.display = 'none'; if (stats) stats.style.display = 'none';
+                done(); return;
+            }
+            empty.style.display = 'none'; canvas.style.display = 'block';
+            if (stats) {
+                const cls = v => v >= 0 ? 'text-emerald-400' : 'text-red-400';
+                stats.innerHTML = [...c.lines].sort((a, b) => b.last - a.last).map(l => `<span style="color:${l.color}">●</span> ${l.label} <span class="${cls(l.last)}">${sg(l.last)}</span>`).join(' · ') +
+                    ` · <span class="text-gray-500">Total</span> <span class="${cls(c.total[c.total.length - 1])} font-semibold">${sg(c.total[c.total.length - 1])}</span>`;
+                stats.style.display = '';
+            }
+            const fmt = ms => { const t = new Date(ms - 3 * 3600e3), z = n => String(n).padStart(2, '0'); return `${z(t.getUTCMonth() + 1)}/${z(t.getUTCDate())} ${z(t.getUTCHours())}:${z(t.getUTCMinutes())}`; };
+            const xy = y => y.map((v, i) => ({ x: c.x[i], y: v })), x1 = c.x[c.x.length - 1];
+            const line = (label, y, color, extra) => ({ label, data: xy(y), borderColor: color, backgroundColor: color, borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, fill: false, stepped: 'before', ...extra });
+            window._sleeveCurveChart = new Chart(canvas, {
+                type: 'line',
+                data: { datasets: [...c.lines.map(l => line(l.label, l.y, l.color)), line('Total', c.total, '#e5e7eb', { borderDash: [5, 4], borderWidth: 1.5 })] },
+                options: {
+                    responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { labels: { color: '#9ca3af', font: { size: 11 }, boxHeight: 2 } },
+                        tooltip: { backgroundColor: 'rgba(17, 24, 39, 0.95)', titleColor: '#e5e7eb', bodyColor: '#d1d5db', borderColor: 'rgba(255,255,255,0.1)', borderWidth: 1,
+                            itemSort: (a, b) => b.parsed.y - a.parsed.y,
+                            callbacks: { title: t => t.length ? fmt(t[0].parsed.x) : '', label: t => `${t.dataset.label}: ${sg(t.parsed.y)}` } }
+                    },
+                    scales: {
+                        x: { type: 'linear', ...(x1 > c.x[0] ? { min: c.x[0], max: x1 + (x1 - c.x[0]) * 0.015 } : {}), ticks: { color: '#6b7280', font: { size: 9 }, maxRotation: 45, maxTicksLimit: 12, callback: v => fmt(v) }, grid: { color: 'rgba(255,255,255,0.05)' } },
+                        y: { title: { display: true, text: 'Return, % of the starting balance', color: '#9ca3af', font: { size: 11 } }, ticks: { color: '#9ca3af', callback: v => `${v > 0 ? '+' : ''}${v}%` },
+                             grid: { color: g => g.tick && g.tick.value === 0 ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.05)' } }
+                    }
+                }
+            });
+            done();
+        }
+
         function chartSummaryReportLines(perf, hr2) {   // 📊 (DECISION_LOG 494) — the chart strips' numbers, called by BOTH text exports
             const out = [`\n${hr2}`, '## 📊 Chart summaries (DECISION_LOG 494 — the numbers printed above the charts)\n'];
             const ds = perf && perf.pnl_distribution_stats;
@@ -9846,6 +9936,8 @@
             const es = perf && perf.equity_curve_stats;
             if (es) out.push(`  Equity curve: peak ${_usd(es.peak)} · max drawdown ${_usd(es.max_dd)}` +
                              (es.max_dd_pct != null ? ` (${es.max_dd_pct.toFixed(1)}% of the account at that peak)` : ' (% only on the unfiltered view)') + ` · final ${_usd(es.final)}`);
+            const sc = perf && sleeveCurves(perf.equity_curve, perf.sleeve_curve_base);   // 📐 (869)
+            if (sc) out.push(`  Running return by sleeve (% of the starting balance): ${sc.lines.map(l => `${l.label} ${l.last >= 0 ? '+' : ''}${l.last.toFixed(1)}% (peak ${Math.max(...l.y).toFixed(1)}%, ${l.n} trade${l.n === 1 ? '' : 's'})`).join(' · ')} · Total ${sc.total[sc.total.length - 1] >= 0 ? '+' : ''}${sc.total[sc.total.length - 1].toFixed(1)}%`);
             const hp = ((perf && perf.hourly_performance) || []).filter(h => h.trades > 0);
             if (hp.length) {
                 out.push('  Hour of day (UTC-3): ' + hp.map(h => `${h.label} ${h.trades}t/${h.days || 0}d ${h.win_rate.toFixed(0)}%W ${(h.avg_pnl_pct >= 0 ? '+' : '') + h.avg_pnl_pct.toFixed(2)}%${h.trades < 10 ? '·n<10' : ''}`).join(' | '));
@@ -11422,20 +11514,20 @@
             if (perf.sleeve_performance && perf.sleeve_performance.length > 0) {
                 lines.push(`\n${hr2}`);
                 lines.push('## Performance by Sleeve\n');
-                lines.push(`${'Sleeve'.padEnd(12)} ${'N'.padStart(4)} ${'WR%'.padStart(7)} ${'AvgP&L%'.padStart(9)} ${'TotP&L%'.padStart(9)} ${'Net$'.padStart(10)} ${'%/day'.padStart(8)} ${'PF'.padStart(6)} ${'Worst%'.padStart(8)} ${'AvgDur'.padStart(10)}`);
+                lines.push(`${'Sleeve'.padEnd(12)} ${'N'.padStart(4)} ${'WR%'.padStart(7)} ${'AvgP&L%'.padStart(9)} ${'TotP&L%'.padStart(9)} ${'Net$'.padStart(10)} ${'%/day'.padStart(8)} ${'PF'.padStart(6)} ${'Worst%'.padStart(8)} ${'MaxDD%'.padStart(8)} ${'Sharpe'.padStart(7)} ${'AvgDur'.padStart(10)}`);
                 for (const s of perf.sleeve_performance) {
                     const pfStr = s.pf >= 999 ? '∞' : s.pf.toFixed(2);
-                    lines.push(`${s.sleeve.padEnd(12)} ${String(s.n).padStart(4)} ${(s.wr.toFixed(1)+'%').padStart(7)} ${((s.avg_pct>=0?'+':'')+s.avg_pct.toFixed(3)+'%').padStart(9)} ${((s.total_pct>=0?'+':'')+s.total_pct.toFixed(2)+'%').padStart(9)} ${('$'+s.net_usd.toFixed(0)).padStart(10)} ${(s.pct_day == null ? '—' : (s.pct_day>=0?'+':'')+s.pct_day.toFixed(2)+'%').padStart(8)} ${pfStr.padStart(6)} ${(s.worst_pct.toFixed(2)+'%').padStart(8)} ${(s.avg_dur || '-').padStart(10)}`);
+                    lines.push(`${s.sleeve.padEnd(12)} ${String(s.n).padStart(4)} ${(s.wr.toFixed(1)+'%').padStart(7)} ${((s.avg_pct>=0?'+':'')+s.avg_pct.toFixed(3)+'%').padStart(9)} ${((s.total_pct>=0?'+':'')+s.total_pct.toFixed(2)+'%').padStart(9)} ${('$'+s.net_usd.toFixed(0)).padStart(10)} ${(s.pct_day == null ? '—' : (s.pct_day>=0?'+':'')+s.pct_day.toFixed(2)+'%').padStart(8)} ${pfStr.padStart(6)} ${(s.worst_pct.toFixed(2)+'%').padStart(8)} ${riskText(s)} ${(s.avg_dur || '-').padStart(10)}`);
                 }
             }
 
             if (perf.strategy_performance && perf.strategy_performance.length > 0) {
                 lines.push(`\n${hr2}`);
                 lines.push('## Performance by Strategy\n');
-                lines.push(`${'Strategy'.padEnd(20)} ${'N'.padStart(4)} ${'WR%'.padStart(7)} ${'AvgP&L%'.padStart(9)} ${'TotP&L%'.padStart(9)} ${'Net$'.padStart(10)} ${'%/day'.padStart(8)} ${'PF'.padStart(6)} ${'Worst%'.padStart(8)} ${'AvgDur'.padStart(10)}`);
+                lines.push(`${'Strategy'.padEnd(20)} ${'N'.padStart(4)} ${'WR%'.padStart(7)} ${'AvgP&L%'.padStart(9)} ${'TotP&L%'.padStart(9)} ${'Net$'.padStart(10)} ${'%/day'.padStart(8)} ${'PF'.padStart(6)} ${'Worst%'.padStart(8)} ${'MaxDD%'.padStart(8)} ${'Sharpe'.padStart(7)} ${'AvgDur'.padStart(10)}`);
                 for (const s of perf.strategy_performance) {
                     const pfStr = s.pf >= 999 ? '∞' : s.pf.toFixed(2);
-                    lines.push(`${s.strategy.padEnd(20)} ${String(s.n).padStart(4)} ${(s.wr.toFixed(1)+'%').padStart(7)} ${((s.avg_pct>=0?'+':'')+s.avg_pct.toFixed(3)+'%').padStart(9)} ${((s.total_pct>=0?'+':'')+s.total_pct.toFixed(2)+'%').padStart(9)} ${('$'+s.net_usd.toFixed(0)).padStart(10)} ${(s.pct_day == null ? '—' : (s.pct_day>=0?'+':'')+s.pct_day.toFixed(2)+'%').padStart(8)} ${pfStr.padStart(6)} ${(s.worst_pct.toFixed(2)+'%').padStart(8)} ${(s.avg_dur || '-').padStart(10)}`);
+                    lines.push(`${s.strategy.padEnd(20)} ${String(s.n).padStart(4)} ${(s.wr.toFixed(1)+'%').padStart(7)} ${((s.avg_pct>=0?'+':'')+s.avg_pct.toFixed(3)+'%').padStart(9)} ${((s.total_pct>=0?'+':'')+s.total_pct.toFixed(2)+'%').padStart(9)} ${('$'+s.net_usd.toFixed(0)).padStart(10)} ${(s.pct_day == null ? '—' : (s.pct_day>=0?'+':'')+s.pct_day.toFixed(2)+'%').padStart(8)} ${pfStr.padStart(6)} ${(s.worst_pct.toFixed(2)+'%').padStart(8)} ${riskText(s)} ${(s.avg_dur || '-').padStart(10)}`);
                 }
             }
 
@@ -13359,10 +13451,10 @@
                 if (perf.sleeve_performance && perf.sleeve_performance.length > 0) {
                     lines.push(`\n${hr2}`);
                     lines.push('## Performance by Sleeve\n');
-                    lines.push(`${'Sleeve'.padEnd(12)} ${'N'.padStart(4)} ${'WR%'.padStart(7)} ${'AvgP&L%'.padStart(9)} ${'TotP&L%'.padStart(9)} ${'Net$'.padStart(10)} ${'%/day'.padStart(8)} ${'PF'.padStart(6)} ${'Worst%'.padStart(8)} ${'AvgDur'.padStart(10)}`);
+                    lines.push(`${'Sleeve'.padEnd(12)} ${'N'.padStart(4)} ${'WR%'.padStart(7)} ${'AvgP&L%'.padStart(9)} ${'TotP&L%'.padStart(9)} ${'Net$'.padStart(10)} ${'%/day'.padStart(8)} ${'PF'.padStart(6)} ${'Worst%'.padStart(8)} ${'MaxDD%'.padStart(8)} ${'Sharpe'.padStart(7)} ${'AvgDur'.padStart(10)}`);
                     for (const s of perf.sleeve_performance) {
                         const pfStr = s.pf >= 999 ? '∞' : s.pf.toFixed(2);
-                        lines.push(`${s.sleeve.padEnd(12)} ${String(s.n).padStart(4)} ${(s.wr.toFixed(1)+'%').padStart(7)} ${((s.avg_pct>=0?'+':'')+s.avg_pct.toFixed(3)+'%').padStart(9)} ${((s.total_pct>=0?'+':'')+s.total_pct.toFixed(2)+'%').padStart(9)} ${('$'+s.net_usd.toFixed(0)).padStart(10)} ${(s.pct_day == null ? '—' : (s.pct_day>=0?'+':'')+s.pct_day.toFixed(2)+'%').padStart(8)} ${pfStr.padStart(6)} ${(s.worst_pct.toFixed(2)+'%').padStart(8)} ${(s.avg_dur || '-').padStart(10)}`);
+                        lines.push(`${s.sleeve.padEnd(12)} ${String(s.n).padStart(4)} ${(s.wr.toFixed(1)+'%').padStart(7)} ${((s.avg_pct>=0?'+':'')+s.avg_pct.toFixed(3)+'%').padStart(9)} ${((s.total_pct>=0?'+':'')+s.total_pct.toFixed(2)+'%').padStart(9)} ${('$'+s.net_usd.toFixed(0)).padStart(10)} ${(s.pct_day == null ? '—' : (s.pct_day>=0?'+':'')+s.pct_day.toFixed(2)+'%').padStart(8)} ${pfStr.padStart(6)} ${(s.worst_pct.toFixed(2)+'%').padStart(8)} ${riskText(s)} ${(s.avg_dur || '-').padStart(10)}`);
                     }
                 }
 
@@ -13370,10 +13462,10 @@
                 if (perf.strategy_performance && perf.strategy_performance.length > 0) {
                     lines.push(`\n${hr2}`);
                     lines.push('## Performance by Strategy\n');
-                    lines.push(`${'Strategy'.padEnd(20)} ${'N'.padStart(4)} ${'WR%'.padStart(7)} ${'AvgP&L%'.padStart(9)} ${'TotP&L%'.padStart(9)} ${'Net$'.padStart(10)} ${'%/day'.padStart(8)} ${'PF'.padStart(6)} ${'Worst%'.padStart(8)} ${'AvgDur'.padStart(10)}`);
+                    lines.push(`${'Strategy'.padEnd(20)} ${'N'.padStart(4)} ${'WR%'.padStart(7)} ${'AvgP&L%'.padStart(9)} ${'TotP&L%'.padStart(9)} ${'Net$'.padStart(10)} ${'%/day'.padStart(8)} ${'PF'.padStart(6)} ${'Worst%'.padStart(8)} ${'MaxDD%'.padStart(8)} ${'Sharpe'.padStart(7)} ${'AvgDur'.padStart(10)}`);
                     for (const s of perf.strategy_performance) {
                         const pfStr = s.pf >= 999 ? '∞' : s.pf.toFixed(2);
-                        lines.push(`${s.strategy.padEnd(20)} ${String(s.n).padStart(4)} ${(s.wr.toFixed(1)+'%').padStart(7)} ${((s.avg_pct>=0?'+':'')+s.avg_pct.toFixed(3)+'%').padStart(9)} ${((s.total_pct>=0?'+':'')+s.total_pct.toFixed(2)+'%').padStart(9)} ${('$'+s.net_usd.toFixed(0)).padStart(10)} ${(s.pct_day == null ? '—' : (s.pct_day>=0?'+':'')+s.pct_day.toFixed(2)+'%').padStart(8)} ${pfStr.padStart(6)} ${(s.worst_pct.toFixed(2)+'%').padStart(8)} ${(s.avg_dur || '-').padStart(10)}`);
+                        lines.push(`${s.strategy.padEnd(20)} ${String(s.n).padStart(4)} ${(s.wr.toFixed(1)+'%').padStart(7)} ${((s.avg_pct>=0?'+':'')+s.avg_pct.toFixed(3)+'%').padStart(9)} ${((s.total_pct>=0?'+':'')+s.total_pct.toFixed(2)+'%').padStart(9)} ${('$'+s.net_usd.toFixed(0)).padStart(10)} ${(s.pct_day == null ? '—' : (s.pct_day>=0?'+':'')+s.pct_day.toFixed(2)+'%').padStart(8)} ${pfStr.padStart(6)} ${(s.worst_pct.toFixed(2)+'%').padStart(8)} ${riskText(s)} ${(s.avg_dur || '-').padStart(10)}`);
                     }
                 }
 
@@ -15344,11 +15436,12 @@
                                     <td class="px-3 py-2 text-right ${s.pct_day == null ? 'text-gray-600' : (s.n < 5 ? 'text-gray-500' : (s.pct_day >= 0 ? 'text-emerald-400' : 'text-red-400'))}">${s.pct_day == null ? '—' : (s.pct_day >= 0 ? '+' : '') + s.pct_day.toFixed(2) + '%'}</td>
                                     <td class="px-3 py-2 text-right ${pfCls}">${s.pf >= 999 ? '∞' : s.pf.toFixed(2)}</td>
                                     <td class="px-3 py-2 text-right text-red-300">${s.worst_pct.toFixed(2)}%</td>
+                                    ${riskCells(s)}
                                     <td class="px-3 py-2 text-right text-gray-400">${s.avg_dur || '-'}</td>
                                 </tr>`;
                         }).join('');
                     } else {
-                        sleeveBody.innerHTML = '<tr><td colspan="10" class="px-3 py-4 text-center text-gray-500">No data</td></tr>';
+                        sleeveBody.innerHTML = '<tr><td colspan="12" class="px-3 py-4 text-center text-gray-500">No data</td></tr>';
                     }
                 }
 
@@ -15376,11 +15469,12 @@
                                     <td class="px-3 py-2 text-right ${s.pct_day == null ? 'text-gray-600' : (s.n < 5 ? 'text-gray-500' : (s.pct_day >= 0 ? 'text-emerald-400' : 'text-red-400'))}">${s.pct_day == null ? '—' : (s.pct_day >= 0 ? '+' : '') + s.pct_day.toFixed(2) + '%'}</td>
                                     <td class="px-3 py-2 text-right ${pfCls}">${s.pf >= 999 ? '∞' : s.pf.toFixed(2)}</td>
                                     <td class="px-3 py-2 text-right text-red-300">${s.worst_pct.toFixed(2)}%</td>
+                                    ${riskCells(s)}
                                     <td class="px-3 py-2 text-right text-gray-400">${s.avg_dur || '-'}</td>
                                 </tr>`;
                         }).join('');
                     } else {
-                        stratPerfBody.innerHTML = '<tr><td colspan="10" class="px-3 py-4 text-center text-gray-500">No data</td></tr>';
+                        stratPerfBody.innerHTML = '<tr><td colspan="12" class="px-3 py-4 text-center text-gray-500">No data</td></tr>';
                     }
                 }
 
@@ -18590,6 +18684,8 @@
                         eqCanvas.style.display = 'none';
                     }
                 }
+
+                try { renderSleeveCurve(data); } catch (e) { console.error('sleeve curve', e); }   // 📐 (869) its failure never stops the page
 
                 // P&L Distribution Chart
                 const distCanvas = document.getElementById('pnl-distribution-chart');

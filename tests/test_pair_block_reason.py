@@ -119,7 +119,8 @@ def test_dashboard_analytics_never_include_manual_rows():
                      "avg_duration_short", "avg_leverage", "return_multiple", "daily_compound_return", "runtime_days",
                      "avg_win_pct", "avg_win_long_pct", "avg_win_short_pct", "avg_loss_pct", "avg_loss_long_pct", "avg_loss_short_pct", "expectancy",
                      "period_performance", "equity_curve", "equity_curve_stats", "sleeve_performance", "strategy_performance", "hourly_performance", "daily_performance",
-                     "day_time_heatmap", "performance_over_time", "pair_performance"}
+                     "day_time_heatmap", "performance_over_time", "pair_performance",
+                     "sleeve_curve_base"}   # (869) the batch-start balance itself
 
     def order(i, strat, direction, pnl_pct, **kw):
         t0 = dt.datetime(2026, 9, 20, 10, 0, 0) + dt.timedelta(hours=3 * i)

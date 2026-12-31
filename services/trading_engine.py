@@ -20203,21 +20203,22 @@ class TradingEngine:
                         _clamped = emergency_clamp_to_liq(actual_price, direction, emergency, _liq, MANUAL_BACKSTOP_LIQ_SHARE)
                         if _clamped is not None:
                             _ctrig = backstop_trigger_price(actual_price, direction, _clamped)
-                            _st, _nid = (("lost", None) if not _bk_algo_id else
+                            _mv, _nid = (("lost", None) if not _bk_algo_id else   # never `_st`: that name holds the entry stamps (872)
                                          await self._backstop_replace_one(pair, direction, _bk_algo_id, _clamped, _ctrig))
-                            if _st == "replaced" or (_st == "lost" and not _bk_algo_id):
+                            if _mv == "replaced" or (_mv == "lost" and not _bk_algo_id):
                                 _bk_algo_id = _nid
                                 _open_warning = (f"the {emergency:g} % emergency stop was at or beyond the liquidation price {float(_liq):.6g} — it was "
-                                                 f"moved inside it, to {_clamped:g} %")
+                                                 + (f"moved inside it, to {_clamped:g} %" if _bk_algo_id else   # (872) nothing rests: never say it moved
+                                                    f"NOT placed yet; the sweep places it inside, at {_clamped:g} %"))
                                 emergency = _clamped   # the record (and the heal sweep, when nothing rests) follow the moved stop
-                            elif _st == "lost":
+                            elif _mv == "lost":
                                 _bk_algo_id = None     # the heal sweep re-places it at the moved distance
                                 emergency = _clamped
                                 _open_warning = (f"the emergency stop was beyond liquidation {float(_liq):.6g}; moving it to {_clamped:g} % failed and "
                                                  f"the old stop is gone — the sweep re-places it within seconds")
                             else:   # kept_old / crossed: the requested stop still rests — say so, it stays recorded as placed
                                 _open_warning = (f"the {emergency:g} % emergency stop is at or beyond the liquidation price {float(_liq):.6g} and could "
-                                                 f"NOT be moved inside it ({_st}) — move or close it")
+                                                 f"NOT be moved inside it ({_mv}) — move or close it")
                             logger.critical(f"[MANUAL_OPEN] {pair}: {_open_warning}")
                         elif _liq is None:
                             _open_warning = (f"Binance did not report the liquidation price — the {emergency:g} % emergency stop could not be checked "

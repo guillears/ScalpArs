@@ -214,3 +214,46 @@ def test_wiring_of_the_review_fixes():
     assert "status['sent'] = True" in bs and "'filled': float(order.get('filled') or 0)" in bs
     html = open(os.path.join(ROOT, "templates", "index.html"), encoding="utf-8").read()
     assert "Number(data.manual_max_open_positions) <= 0);" in html and "data.is_paper === false); }   // 🖐" not in html   # the panel shows in live
+
+
+# 🖐 (DECISION_LOG 872) the emergency stop moved inside liquidation: the trade is BOOKED, with its entry stamps — never closed again
+def _nostop_beyond_liq(monkeypatch, replace_status, *, backstop_id="algo-1", direction="SHORT"):
+    import services.trading_engine as T
+    run, log = _harness(monkeypatch)
+    liq = 2.01 * (1.10 if direction == "SHORT" else 0.90)                             # 10 % away: the default 15 % emergency stop is beyond it
+    async def _pos(symbol): return {"liquidation_price": liq}
+    async def _bk(pair, d, trigger):
+        log.append(("backstop", d, round(trigger, 5))); return backstop_id
+    async def _replace(self, pair, d, old_id, want_pct, want_trig):
+        log.append(("replace", old_id, round(want_pct, 4)))
+        return replace_status, {"replaced": "algo-2", "lost": None}.get(replace_status, old_id)
+    monkeypatch.setattr(T.binance_service, "get_position_for_symbol", _pos, raising=False)
+    monkeypatch.setattr(T.binance_service, "place_backstop_stop", _bk)
+    monkeypatch.setattr(T.TradingEngine, "_backstop_replace_one", _replace)
+    kind, o = asyncio.run(run(direction=direction, exit_mode="NOSTOP", emergency_stop=True, emergency_stop_pct=15))[:2]
+    return kind, o, log
+
+
+def test_live_nostop_with_the_emergency_stop_beyond_liquidation_is_booked(monkeypatch):
+    for direction in ("SHORT", "LONG"):
+        for status, algo, moved in (("replaced", "algo-2", True), ("lost", None, True), ("kept_old", "algo-1", False), ("crossed", "algo-1", False)):
+            with monkeypatch.context() as m:
+                kind, o, log = _nostop_beyond_liq(m, status, direction=direction)
+            assert kind == "OK", (direction, status, o)
+            kinds = [x[0] for x in log]
+            assert "flatten" not in kinds and "cancel_backstop" not in kinds and kinds.count("order") == 1 and kinds.count("replace") == 1
+            assert o.manual_exit_mode == "NOSTOP" and o.direction == direction and o.quantity == 1000.0 and o.backstop_algo_id == algo
+            assert (0 < o.manual_emergency_stop_pct < 10) if moved else o.manual_emergency_stop_pct == 15
+            if algo is None:
+                assert o.backstop_pct is None and o.backstop_trigger_price is None    # nothing rests: the sweep places and records it
+            else:                                                                     # the record = the stop that rests
+                sign = 1 if direction == "SHORT" else -1
+                assert o.backstop_pct == o.manual_emergency_stop_pct and abs(o.backstop_trigger_price - 2.01 * (1 + sign * o.backstop_pct / 100)) < 1e-6
+            assert o.entry_rsi is not None and o.entry_funding_rate is not None       # the entry stamps survived the stop's move
+
+
+def test_live_nostop_whose_first_stop_failed_is_booked_at_the_moved_distance(monkeypatch, caplog):
+    kind, o, log = _nostop_beyond_liq(monkeypatch, "replaced", backstop_id=None)      # nothing rests → nothing to move: the sweep places it
+    assert kind == "OK" and o.backstop_algo_id is None and 0 < o.manual_emergency_stop_pct < 10
+    assert not [x for x in log if x[0] in ("replace", "flatten")]
+    assert "NOT placed yet" in caplog.text and "moved inside it" not in caplog.text   # never told a stop moved when none rests

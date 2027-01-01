@@ -48,6 +48,7 @@ def test_render_groups_highlights_without_expanding():
     prog = "var window = {};\n" + fn + r"""
 function pad(n){return String(n).padStart(2,'0')}
 const d = new Date(Date.now() - 3 * 60000);
+const d0 = new Date(Date.now() - 40 * 86400000);   // never a fixed date: '01-01 00:00' was recent on New Year's night
 const lf = pad(d.getUTCMonth()+1)+'-'+pad(d.getUTCDate())+' '+pad(d.getUTCHours())+':'+pad(d.getUTCMinutes())+' WIDE opened';
 function render(data){ const _rowsArr = data.map(p => '<tr' + (p.frenzy ? ' class="frenzy-group-row' + (_frenzyGroupExpanded === true ? '' : ' hidden') + '"' : '') + '>' + p.pair + '</tr>');
 """ + grp + r"""
@@ -70,7 +71,7 @@ const out = {
   armedOpened: render([{pair:'VANAUSDT', open_positions:{long:1}, frenzy:{pair:'VANAUSDT', willy_pending: null, willy_ht_last: lf.replace('WIDE opened', 'WILLY HT A opened')}}]),
   blocked: render([{pair:'VANAUSDT', frenzy:{pair:'VANAUSDT', willy_pending:{trig:'A', exp_ms: Date.now()+40*60000, blocked: true}}}]),
   entryb: (window._cachedConfig = {thresholds: {frenzy_willy_enabled: true}}, render([{pair:'AUSDT', frenzy:{in_state:true, ready:true}}])),
-  old: _frenzyJustOpened({last_fire: '01-01 00:00 opened'}),
+  old: _frenzyJustOpened({last_fire: pad(d0.getUTCMonth()+1)+'-'+pad(d0.getUTCDate())+' 00:00 opened'}),
   refused: _frenzyJustOpened({last_fire: lf.replace('WIDE opened', 'refused: slots')}),
 };
 console.log(JSON.stringify(out));

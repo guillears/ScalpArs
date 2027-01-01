@@ -206,6 +206,7 @@ reports/SCOUT_DIST_FLAT_BTC_849.json
 reports/.dist_flat_btc_cache.json
 reports/SETTLE_SKIP_2026-12-24_data/
 reports/SCOUT_HT_FS_LINES_833.json
+reports/SCOUT_HT_LOW_VOLUME_873.json
 reports/SCOUT_NOSPOT_DDRSI_761.json
 reports/SCOUT_WILLY_SIZE_669.json
 # Route B signal-level loader caches + datasets (scripts/route_b_signals, research only)

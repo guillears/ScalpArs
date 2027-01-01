@@ -11,7 +11,7 @@ exchange bracket caps and the shared slots are not re-simulated.
 Funding: booked % carries it; the re-priced EXH / DIST / ENCORE walks do not → the settled rates between the fill and the modelled exit are added
 (funding_pct). Re-priced HT closes within hours at a price-only −4 / a net +6 → none added. Day = the close day (re-priced HT: the open day).
 Needs the local study data (reports/*_data, not in git) + public Binance reads (funding rates; klines for the MIRA DIST fill of 12-22).
-Re-run it after 12-23 13:01 UTC to settle MIRA, then scripts/build_master_pool.py.
+⚠ This writes the 12-22 rules. After any re-run, run scripts/build_b29_today_stack.py (rules up to 12-31), then scripts/build_master_pool.py.
 Usage: venv/bin/python -I scripts/build_b28_today_stack.py [orders export]"""
 import concurrent.futures as cf
 import glob
@@ -26,8 +26,8 @@ import pandas as pd
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(R, "scripts"), R]
-TODAY = dict(FRENZY_WILLY_HT=(.75, 8), FRENZY_WILLY=(.75, 5), EXHAUSTION_SHORT=(.5, 5), DISTRIBUTION_SHORT=(.5, 5), ENCORE_LONG=(.75, 5),
-             FLATBASE_SHORT=(.2, 1), NOSPOT_SHORT=(.2, 5))      # invest × leverage in trading_config.json on 2026-12-22 (DL 717 / 718 / 783 / 807 / 780 / 761)
+TODAY = dict(FRENZY_WILLY_HT=(.75, 8), FRENZY_WILLY=(.75, 5), EXHAUSTION_SHORT=(.5, 5), DISTRIBUTION_SHORT=(.5, 5), ENCORE_LONG=(.5, 5),
+             FLATBASE_SHORT=(.2, 1), NOSPOT_SHORT=(.2, 5))      # invest × leverage in trading_config.json (DL 717 / 718 / 853 / 807 / 780 / 761)
 ON = [s for s in TODAY if s not in ("FLATBASE_SHORT", "NOSPOT_SHORT")]
 B = .24375                                                       # share of the account behind an invest of 1 (4 slots)
 D0, D1 = pd.Timestamp("2026-11-18"), pd.Timestamp("2026-12-22")

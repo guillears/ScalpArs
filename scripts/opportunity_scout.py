@@ -1521,6 +1521,14 @@ def run():
     except Exception as _hdz_e:
         log(f"HT dip zone failed: {_hdz_e}")
         _rg_sec += ["## 🧱✂ HT DIP ZONE (DECISION_LOG 678)", "", f"Unavailable this run ({str(_hdz_e)[:120]}).", ""]
+    try:                                               # 💧 Dec-31 DL 873 HT on a thin coin (< $130M in 24 h; observe, booked, read once at 15 cases)
+        if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import scout_ht_low_volume_873 as _hlv
+        _rg_sec += _hlv.run(now_ms)
+    except Exception as _hlv_e:
+        log(f"HT thin coin failed: {_hlv_e}")
+        _rg_sec += ["## 💧 HT ON A THIN COIN (DECISION_LOG 873)", "", f"Unavailable this run ({str(_hlv_e)[:120]}).", ""]
     try:                                               # 🧊₿ Dec-24 DL 833 HT FAILED_SPIKE: two exceptions on watch (observe; frozen once at 15 new cases each)
         if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
